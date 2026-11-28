@@ -574,6 +574,7 @@ body.kopiert, body.kopiert *{cursor:copy !important;}
 .mfen .mf-b.frei{pointer-events:auto;background:repeating-linear-gradient(135deg,#fff 0 4px,#E9EDF1 4px 8px);color:#6B7178;border:1px dashed #C9CED5;} .mfen .mf-b.frei:hover .mf-x{display:flex;} /* Lieferwagen-Fenster (2026-11-28) */
 .mfen .mf-gr-ab{margin-top:14px;border-top:1px solid #DDE2E8;}
 .mfen .mf-leer{height:12px;border-bottom:0;}
+.mfen .mf-b.ausf{background:repeating-linear-gradient(135deg,#8B9097 0 4px,#A3A8AE 4px 8px);color:#fff;} .mfen .mf-b[data-stw]{pointer-events:auto;cursor:ew-resize;} .mfmenu{position:fixed;z-index:1000;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(50,62,78,.2);padding:8px;min-width:230px;max-height:70vh;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:2px;} .mfmenu b{padding:4px 8px 2px;} .mfmenu .mm-seg{display:flex;gap:4px;padding:4px 6px 6px;} .mfmenu .mm-seg button{all:unset;cursor:pointer;flex:1;text-align:center;padding:4px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;} .mfmenu .mm-seg button.on{background:#323E4E;color:#fff;border-color:#323E4E;} .mfmenu .mm-it{all:unset;cursor:pointer;padding:6px 8px;border-radius:6px;} .mfmenu .mm-it:hover{background:#F5F7F9;} .mfmenu .mm-sep{height:1px;background:#EEF1F4;margin:4px 0;} .mfmenu .mm-h{font-size:11px;color:#6B7178;padding:4px 8px 0;}
 .resrahmen{position:absolute;box-sizing:border-box;border:2px solid #D1DB5F;border-radius:5px;background:rgba(209,219,95,.08);pointer-events:none;z-index:3;} .resrahmen > span{display:none;position:absolute;left:5px;top:-1px;z-index:20;box-shadow:0 2px 6px rgba(35,43,53,.18);max-width:calc(100% - 10px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;font-weight:700;line-height:12px;color:#323E4E;background:#D1DB5F;padding:0 6px 1px;border-radius:0 0 4px 4px;} .resrahmen.zeig{z-index:30;} .resrahmen.zeig > span{display:block;} /* Platz reservieren (2026-11-28): Schild nur beim Darüberfahren, liegt über den Terminen */
 .teamband{position:absolute;bottom:0;height:4px;background:#323E4E;opacity:.85;border-radius:3px 3px 0 0;pointer-events:none;z-index:5;} /* Team-Tag: Band im Datumskopf */
 .row.teamz .azi{top:3px;} /* Arbeitsstart in der Team-Zeile */
@@ -2484,7 +2485,8 @@ function computeRU(){
   RU = {}; NEED = {};
   ALL.forEach(it => { if(it.kind === 'baustelle' && LAYS(it)) LAY[it.id].free.forEach(k => (NEED[it.mid] ??= new Set()).add(k)); });
   RES.concat(TYPEN).forEach(r => RU[r.id] = { list: [], cnt: {} });
-  RESE.forEach(z => { const u = RU[z.rid]; if(!u || z.art !== 'zuteilung') return; let s = z.s, e = z.e, b = null;
+  RESE.forEach(z => { const u = RU[z.rid]; if(u && z.art === 'ausfall' && z.s != null){ u.list.push({ id: z.id, z, ausfall: true, mid: null, s: z.s, e: z.e, slots: rSlots(z.s, z.e) }); return; } // Garage/Service/MFK (2026-11-28)
+    if(!u || z.art !== 'zuteilung') return; let s = z.s, e = z.e, b = null;
     if(z.eid){ b = byId(z.eid); if(!b) return;
       // Maschine an Baustelle: Lage relativ zu den Arbeits-Halbtagen der Baustelle (wandert mit), ohne Unterbrüche
       if(resById(z.rid)?.typ === 'maschine'){ const all = rSlots(b.s, b.e), n = all.length, ps = z.pz || [];
@@ -2494,7 +2496,7 @@ function computeRU(){
       if(s == null){ s = b.s; e = b.e; } }
     u.list.push({ id: z.id, z, bau: z.eid, mid: z.mid || b?.mid, s, e, slots: rSlots(s, e), own: z.s != null }); });
   RES.forEach(r => { if(r.typ !== 'fahrzeug' || !r.stamm_person_id || !P[r.stamm_person_id]?.aktiv || !RU[r.id]) return; const mid = r.stamm_person_id;
-    const weg = new Set(); RESE.forEach(z => { if(z.rid === r.id && z.art === 'stamm_weg') rSlots(z.s, z.e).forEach(k => weg.add(k)); });
+    const weg = new Set(); RESE.forEach(z => { if(z.rid === r.id && (z.art === 'stamm_weg' || z.art === 'ausfall')) rSlots(z.s, z.e).forEach(k => weg.add(k)); }); // Freigabe oder Garage: nicht beim Stamm-Fahrer
     // Stammfahrzeug gehört zur Person: an allen Arbeitstagen bei ihr (nicht nur an Baustellentagen), ausser freigegeben
     const slots = []; for(let d = 0; d < NDAYS; d++){ if(isOff(d)) continue; if(!weg.has(d * 2)) slots.push(d * 2); if(!weg.has(d * 2 + 1)) slots.push(d * 2 + 1); }
     // Fahrer abwesend (Ferien, krank, frei …): Stammfahrzeug «evtl. verfügbar» (heller), zählt nicht als Konflikt
@@ -2879,9 +2881,9 @@ function ovRows(W, bgx, typ = layer, focusMid = null){
         Object.entries(gr).forEach(([cls, sl]) => segsOf(sl).forEach(sg => { sg = [Math.max(sg[0], b.s), Math.min(sg[1], b.e)]; if(sg[1] - sg[0] < 1e-6) return; const l = X(sg[0]) + 1, w = Math.max(3, XW(sg[0], sg[1]) - 2);
           bars += `<div class="band mres${x.fest ? ' fest' : ' vorl'}${x.ghost ? ' mgeist' : ''}${cls}${mv ? ' ed' : ''}"${x.ghost ? '' : ` data-rz="${x.id}" data-rid="${r.id}"`} style="left:${l}px;width:${w}px;top:${top0 + ln * (bh + 1)}px;height:${bh}px;--c:${c}" title="${esc(tip + (cls === ' cfr' ? '\nDoppelt fest belegt!' : cls === ' cfo' ? '\nÜberschneidung (vorläufig)' : ''))}">${mv && w >= 30 ? '<span class="hl"></span>' : ''}${w > 24 && bh > 9 ? `<span>${lab}</span>` : ''}${mv && w >= 30 ? '<span class="hr"></span>' : ''}</div>`; }));
         return; }
-      const lab = typ === 'maschine' ? (b ? `${first(P[b.mid]?.name)} · ${labOf(b)}` : '?') : `${first(P[x.mid]?.name)}`;
+      const lab = x.ausfall ? (x.z.txt || 'Nicht verfügbar') : typ === 'maschine' ? (b ? `${first(P[b.mid]?.name)} · ${labOf(b)}` : '?') : `${first(P[x.mid]?.name)}`;
       const fremd = focusMid && typ === 'maschine' && b && b.mid !== focusMid; // unter einer Person: Baustellen anderer nur anzeigen, nicht bearbeiten
-      const bg = typ === 'maschine' ? (b ? resCol(b.mid) : '#8B9097') : resCol(x.mid);
+      const bg = x.ausfall ? '#8B9097' : typ === 'maschine' ? (b ? resCol(b.mid) : '#8B9097') : resCol(x.mid);
       const tip = `${resName(r)}\n${typ === 'maschine' ? `${b ? titleOf(b) + ' · ' + (P[b.mid]?.name || '') : ''}\n${x.own ? 'eigene Dauer' : 'ganze Baustelle'}` : (P[x.mid]?.name || '') + (x.stamm ? ' · Stammfahrzeug' : '')}`;
       const cf = new Set(x.slots.filter(k => (u.cnt[k] || 0) > 1)); const ev = x.evtl || new Set();
       const parts = [[x.slots.filter(k => !cf.has(k) && !ev.has(k)), ''], [[...cf].filter(k => !ev.has(k)), ' cf'], [x.slots.filter(k => ev.has(k)), ' ev']];
@@ -3068,12 +3070,12 @@ function mfDaten(){
   return { it, a, b, d0, d1, DW, px, ux, LW: Math.ceil(cum[d1 - d0]), all, n, masch, modus, auto, sicht, modi, wagen, N, start, span, kern: start + 2 + K };
 }
 // Halbtage → Abschnitte in Pixeln; über Wochenende/Feiertag hinweg zusammenhängend (wie im Planer)
-function mfSegs(slots, D){
+function mfSegs(slots, D, trennen){ // trennen: am Wochenende/Feiertag neuer Balken (Lieferwagen, 2026-11-28)
   const ks = [...slots].filter(k => (k >> 1) >= D.d0 && (k >> 1) < D.d1).sort((a, b) => a - b), out = [];
   ks.forEach(k => { const L = out[out.length - 1]; let an = !!L && L[1] === k;
-    if(L && !an && L[1] % 2 === 0 && k % 2 === 0){ an = true; for(let d = L[1] / 2; d < k / 2; d++) if(!isOff(d)){ an = false; break; } }
+    if(L && !an && !trennen && L[1] % 2 === 0 && k % 2 === 0){ an = true; for(let d = L[1] / 2; d < k / 2; d++) if(!isOff(d)){ an = false; break; } }
     if(an) L[1] = k + 1; else out.push([k, k + 1]); });
-  return out.map(([a, b]) => [D.px(a / 2), D.px(b / 2)]);
+  return out.map(([a, b]) => [D.px(a / 2), D.px(b / 2), a, b]);
 }
 const mfBar = (a, b, cls, t, tip, st2 = '', attr = '', x = '') => `<div class="mf-b ${cls}"${attr} style="left:${a + 1}px;width:${Math.max(3, b - a - 2)}px;${st2}" title="${esc(tip)}">${t ? `<span class="mf-t">${esc(t)}</span>` : ''}${x}</div>`; // Name klebt am sichtbaren linken Rand
 const mfX = (attr, tip) => `<button type="button" class="mf-x" ${attr} title="${tip}" aria-label="${tip}">${I('x')}</button>`;
@@ -3144,10 +3146,12 @@ function wfZeilen(D){
     const lst = RU[r.id]?.list || [], bars = [];
     lst.forEach(x => { const mine = x.mid === mid, nm = first(P[x.mid]?.name || '');
       if(x.stamm && !mine && x.evtl?.size) mfSegs([...x.evtl], D).forEach(([a, c]) => bars.push(mfBar(a, c, 'frei', nm + ' abwesend', 'Stammfahrzeug von ' + (P[x.mid]?.name || '') + ' – Fahrer/in abwesend, eventuell verfügbar')));
-      if(x.stamm){ mfSegs([...x.slots].filter(k => !x.evtl?.has(k)), D).forEach(([a, c]) => bars.push(mfBar(a, c, mine ? 'hier' : 'and', mine ? 'Stammfahrzeug ' + nm : nm, mine ? 'Stammfahrzeug ' + nm + ' – in der Zeile aufziehen = freigeben' : 'Stammfahrzeug von ' + (P[x.mid]?.name || ''), mine ? farbe + ';opacity:.85' : ''))); return; }
+      if(x.ausfall){ bars.push(mfBar(px(x.s), px(x.e), 'ausf', x.z.txt || 'Nicht verfügbar', (x.z.txt || 'Nicht verfügbar') + ' – Rechtsklick: aufheben')); return; }
+      // Stammfahrzeug wochenweise (am Wochenende getrennt): beim eigenen die Enden ziehen = Tage am Wochenanfang/-ende freigeben
+      if(x.stamm){ mfSegs([...x.slots].filter(k => !x.evtl?.has(k)), D, true).forEach(([a, c, ka, kb]) => bars.push(mfBar(a, c, mine ? 'hier' : 'and', mine ? 'Stammfahrzeug ' + nm : nm, mine ? 'Stammfahrzeug ' + nm + ' – Ende ziehen oder Rechtsklick = freigeben' : 'Stammfahrzeug von ' + (P[x.mid]?.name || ''), mine ? farbe + ';opacity:.85' : '', mine ? ` data-stw="${r.id}" data-ka="${ka}" data-kb="${kb - 1}"` : ''))); return; }
       if(x.s == null) return; const eigen = mine && !x.z?.eid;
       bars.push(mfBar(px(x.s), px(x.e), mine ? 'hier' : 'and', nm, mine ? 'Ziehen = verschieben · Enden ziehen = kürzen/verlängern' : 'Bei ' + (P[x.mid]?.name || ''), mine ? farbe : '', eigen ? ` data-wseg="${x.id}"` : '', eigen ? mfX(`data-wsegx="${x.id}"`, 'Zuteilung löschen') : '')); });
-    if(r.stamm_person_id === mid) RESE.filter(z => z.rid === r.id && z.art === 'stamm_weg' && z.e > D.d0 && z.s < D.d1).forEach(z => bars.push(mfBar(px(z.s), px(z.e), 'frei', 'freigegeben', 'Freigegeben – × hebt die Freigabe auf', '', '', mfX(`data-wegx="${z.id}"`, 'Freigabe aufheben'))));
+    if(r.stamm_person_id === mid) RESE.filter(z => z.rid === r.id && z.art === 'stamm_weg' && z.e > D.d0 && z.s < D.d1 && !RESE.some(o => o.art === 'zuteilung' && o.rid === r.id && o.s === z.s && o.e === z.e)).forEach(z => bars.push(mfBar(px(z.s), px(z.e), 'frei', 'freigegeben', 'Freigegeben – × oder Rechtsklick hebt die Freigabe auf', '', '', mfX(`data-wegx="${z.id}"`, 'Freigabe aufheben'))));
     const dop = Object.entries(RU[r.id]?.cnt || {}).filter(([, c]) => c > 1).map(([k]) => +k); mfSegs(dop, D).forEach(([a, c]) => bars.push(mfBar(a, c, 'dop', '', 'Doppelt vergeben')));
     return `<div class="mf-zeile"><div class="mf-n${r.stamm_person_id === mid ? ' an' : ''}" style="${vberStreifen(r)};${vberNameGrund(r)}" title="${esc(FZTYP[r.bereich]?.[0] || '')}"><span>${esc(resName(r))}</span></div><div class="mf-l" data-wfl="${r.id}" style="width:${D.LW}px">${bars.join('')}</div></div>`;
   };
@@ -3222,6 +3226,7 @@ function mfZiehStart(e){
 }
 // Lieferwagen: aufziehen = zuteilen (eigenes Stammfahrzeug: freigeben), eigene Zuteilung verschieben / Enden ziehen
 function wfZiehStart(e){
+  const stw = e.target.closest('[data-stw]'); if(stw && e.button === 0 && canEditRes('fahrzeug')){ e.preventDefault(); return wStammZiehen(e, stw); }
   if(!canEditRes('fahrzeug')) return;
   const lane = e.target.closest('[data-wfl]'); if(!lane) return;
   e.preventDefault(); const rid = lane.dataset.wfl, R = lane.getBoundingClientRect(), D = MF.D, mid = MF.id, r = resById(rid);
@@ -3257,6 +3262,114 @@ function wfZiehStart(e){
     await assignVeh(r, s, en, mid); computeRU(); mfZeichnen(); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
+// ---------------------------------------------------------------------------
+// Lieferwagen umplanen (2026-11-28): Stamm-Enden ziehen = freigeben; Rechtsklick auf einen Tag = Menü
+// (mit …, mit … tauschen, freigeben, Garage/Service/MFK/Reparatur, aufheben). Gleiches Menü in der Ansicht Fahrzeuge.
+// ---------------------------------------------------------------------------
+const WAUS = ['Garage', 'Service', 'MFK', 'Reparatur'];
+const wTag = d => `${WD[dDate(d).getDay()]} ${dDate(d).getDate()}.`;
+const wFreitag = d => { let e = d; while(dDate(e).getDay() !== 5 && e < d + 6) e++; return e; };
+// Fahrer (Personen, die Lieferwagen fahren): zuerst Vorarbeiter und wer ein Stammfahrzeug hat, dann alle anderen
+function wFahrer(){ const st = new Set(RES.filter(r => r.typ === 'fahrzeug' && r.stamm_person_id).map(r => r.stamm_person_id));
+  return PERSONEN.filter(p => p.aktiv && !p.archiviert_am && mkKat(p.id) === 'p').sort((a, b) => ((b.ist_vorarbeiter || st.has(b.id)) - (a.ist_vorarbeiter || st.has(a.id))) || a.name.localeCompare(b.name, 'de')); }
+// wer hat Wagen r am Tag d (ganzer Tag oder Vormittag)
+function wBelegt(r, d){ const ks = [d * 2, d * 2 + 1]; return (RU[r.id]?.list || []).filter(x => x.slots.some(k => ks.includes(k)) && !(x.evtl && ks.every(k => x.evtl.has(k) || !x.slots.includes(k)))); }
+// Zeitraum [a, b) aus einer Zeile (Zuteilung, Freigabe, Garage) herausnehmen: löschen, kürzen oder teilen
+async function wHeraus(z, a, b){
+  if(!z || String(z.id).startsWith('tmp')) return;
+  const tab = sb.from('planer_ressource_einsatz');
+  if(a <= z.s + 1e-9 && b >= z.e - 1e-9) return tab.delete().eq('id', z.id);
+  if(a <= z.s + 1e-9) return tab.update({ beginn: fromU(b) }).eq('id', z.id);
+  if(b >= z.e - 1e-9) return tab.update({ ende: fromU(a, true) }).eq('id', z.id);
+  await tab.update({ ende: fromU(a, true) }).eq('id', z.id);
+  return tab.insert({ ressource_id: z.rid, art: z.art, person_id: z.mid || null, beginn: fromU(b), ende: fromU(z.e, true), freitext: z.txt || null });
+}
+// Zuteilung (und eine dazu gehörende Freigabe beim Stamm-Fahrer) für [a, b) wegnehmen
+async function wWegnehmen(x, a, b){ const z = x?.z; if(!z || x.stamm) return; const weg = RESE.find(o => o.rid === z.rid && o.art === 'stamm_weg' && o.s === z.s && o.e === z.e);
+  await wHeraus(z, a, b); if(weg) await wHeraus(weg, a, b); }
+async function wFreigeben(r, a, b){ const { error } = await sb.from('planer_ressource_einsatz').insert({ ressource_id: r.id, art: 'stamm_weg', person_id: r.stamm_person_id, beginn: fromU(a), ende: fromU(b, true) }); if(error) fehler(error, 'Freigeben'); }
+// Wagen r an Person pid geben für [a, b): wer ihn dort hat, verliert ihn an diesen Tagen (Stamm: Freigabe, sonst Zuteilung kürzen)
+async function wGeben(r, a, b, pid){
+  for(const x of (RU[r.id]?.list || []).filter(x => !x.stamm && !x.ausfall && x.mid && x.mid !== pid && x.s != null && x.e > a && x.s < b)) await wWegnehmen(x, a, b);
+  await neuLaden(); if(r.stamm_person_id === pid) return; // eigenes Stammfahrzeug ist wieder da
+  await assignVeh(r, a, b, pid);
+}
+// Wagen, den Person pid am Tag d hat
+const wWagenVon = (pid, d) => RES.find(r => r.typ === 'fahrzeug' && wBelegt(r, d).some(x => x.mid === pid && !x.ausfall));
+async function wTauschen(rB, pB, pA, a, b){ // pA bekommt rB, pB bekommt den Wagen von pA (nur an diesen Tagen)
+  const rA = wWagenVon(pA, a); await wGeben(rB, a, b, pA); if(rA && rA.id !== rB.id) await wGeben(rA, a, b, pB);
+  toast(`${wTag(a)}${b - a > 1 ? '–' + wTag(b - 1) : ''}: ${first(P[pA]?.name)} ↔ ${first(P[pB]?.name)} getauscht`);
+}
+function wMenuZu(){ document.querySelector('.mfmenu')?.remove(); removeEventListener('pointerdown', wMenuAussen, true); }
+function wMenuAussen(e){ if(!e.target.closest('.mfmenu')) wMenuZu(); }
+// Menü für Wagen r am Tag d; mid = Person des Fensters (null in der Ansicht Fahrzeuge)
+function wagenMenu(r, d, mid, x, y){
+  wMenuZu(); if(!canEditRes('fahrzeug')) return; if(isOff(d)){ toast('Am Wochenende/Feiertag wird nichts geplant'); return; }
+  const m = document.createElement('div'); m.className = 'mfmenu'; document.body.appendChild(m); let bis = false, liste = null;
+  const zeichne = () => {
+    const a = d, b = bis ? wFreitag(d) + 1 : d + 1, wann = bis ? `${wTag(a)}–${wTag(b - 1)}` : wTag(a);
+    const bel = wBelegt(r, d), aus = bel.find(x => x.ausfall), fremd = bel.find(x => !x.ausfall && x.mid && x.mid !== mid), eigen = bel.find(x => !x.ausfall && x.mid === mid);
+    const weg = RESE.find(z => z.rid === r.id && z.art === 'stamm_weg' && z.s <= d + 1e-9 && z.e >= d + 1 - 1e-9 && !RESE.some(o => o.art === 'zuteilung' && o.rid === r.id && o.s === z.s && o.e === z.e));
+    const it = (k, t) => `<button type="button" class="mm-it" data-mm="${k}">${esc(t)}</button>`, its = [];
+    if(liste) { its.push(`<span class="mm-h">${esc(wann)} mit …</span>`, ...wFahrer().filter(p => p.id !== (fremd?.mid)).map(p => `<button type="button" class="mm-it" data-mmp="${p.id}">${esc(p.name)}</button>`), it('zurueck', '‹ zurück')); }
+    else {
+      if(aus) its.push(it('ausx', `${aus.z.txt || 'Nicht verfügbar'} aufheben`));
+      if(weg && r.stamm_person_id) its.push(it('wegx', `Freigabe ${wann} aufheben`));
+      if(fremd && mid){ its.push(it('tausch', `${wann} mit ${first(P[fremd.mid]?.name)} tauschen`)); its.push(it('mitmir', `${wann} mit ${first(P[mid]?.name)}`)); }
+      else if(!eigen && mid && !aus) its.push(it('mitmir', `${wann} mit ${first(P[mid]?.name)}`));
+      if((eigen && eigen.stamm) || (!mid && bel.some(x => x.stamm))) its.push(it('frei', `${wann} freigeben`));
+      if(eigen && !eigen.stamm && eigen.z) its.push(it('eigenx', `${wann} nicht mehr mit ${first(P[mid]?.name)}`));
+      if(!mid && fremd && !fremd.stamm) its.push(it('fremdx', `${wann} nicht mehr mit ${first(P[fremd.mid]?.name)}`));
+      if(!aus) its.push(it('mit', `${wann} mit …`));
+      if(!aus) its.push('<div class="mm-sep"></div>', ...WAUS.map(t => it('aus:' + t, `${t} ${wann}`)));
+    }
+    m.innerHTML = `<b>${esc(resName(r))}</b><div class="mm-seg"><button type="button" data-mmb="0" class="${bis ? '' : 'on'}">${esc(wTag(d))}</button><button type="button" data-mmb="1" class="${bis ? 'on' : ''}">bis ${esc(wTag(wFreitag(d)))}</button></div>${its.join('')}`;
+    const R = m.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(x, innerWidth - R.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - R.height - 8)) + 'px';
+  };
+  zeichne(); setTimeout(() => addEventListener('pointerdown', wMenuAussen, true));
+  m.addEventListener('click', async e => {
+    const sb2 = e.target.closest('[data-mmb]'); if(sb2){ bis = sb2.dataset.mmb === '1'; zeichne(); return; }
+    const pp = e.target.closest('[data-mmp]'), k = e.target.closest('[data-mm]')?.dataset.mm; if(!pp && !k) return;
+    if(k === 'mit'){ liste = true; zeichne(); return; } if(k === 'zurueck'){ liste = null; zeichne(); return; }
+    const a = d, b = bis ? wFreitag(d) + 1 : d + 1, bel = wBelegt(r, d), fremd = bel.find(x => !x.ausfall && x.mid && x.mid !== mid); wMenuZu();
+    try {
+      if(pp) await wGeben(r, a, b, pp.dataset.mmp);
+      else if(k === 'mitmir') await wGeben(r, a, b, mid);
+      else if(k === 'tausch') await wTauschen(r, fremd.mid, mid, a, b);
+      else if(k === 'frei') await wFreigeben(r, a, b);
+      else if(k === 'eigenx') await wWegnehmen(bel.find(x => x.mid === mid && !x.stamm), a, b);
+      else if(k === 'fremdx') await wWegnehmen(fremd, a, b);
+      else if(k === 'wegx'){ const z = RESE.find(z => z.rid === r.id && z.art === 'stamm_weg' && z.s <= d + 1e-9 && z.e >= d + 1 - 1e-9); await wHeraus(z, a, b); }
+      else if(k === 'ausx') await wHeraus(bel.find(x => x.ausfall)?.z, a, b);
+      else if(k.startsWith('aus:')){ const { error } = await sb.from('planer_ressource_einsatz').insert({ ressource_id: r.id, art: 'ausfall', beginn: fromU(a), ende: fromU(b, true), freitext: k.slice(4) }); if(error) fehler(error, 'Speichern'); else toast(`${resName(r)}: ${k.slice(4)} ${wTag(a)}${b - a > 1 ? '–' + wTag(b - 1) : ''}`); }
+    } catch(err){ fehler(err, 'Lieferwagen'); }
+    await neuLaden(); if(MF) mfZeichnen();
+  });
+}
+// Rechtsklick im Lieferwagen-Fenster
+function wfKontext(e){ const lane = e.target.closest('[data-wfl]'); if(!lane || !MF?.D) return; e.preventDefault();
+  const R = lane.getBoundingClientRect(), d = Math.floor(MF.D.ux(Math.max(0, e.clientX - R.left))); wagenMenu(resById(lane.dataset.wfl), d, MF.id, e.clientX, e.clientY); }
+// Rechtsklick in der Ansicht Fahrzeuge (Zeile eines Lieferwagens)
+addEventListener('contextmenu', e => {
+  if(layer !== 'fahrzeug' || VIEW !== 'plan' || MF) return; const lane = e.target.closest?.('#tl .lane[data-rid]'); if(!lane) return;
+  const r = resById(lane.dataset.rid); if(!r || r.typ !== 'fahrzeug') return;
+  e.preventDefault(); e.stopPropagation(); const R = lane.getBoundingClientRect(); wagenMenu(r, Math.floor(UX(e.clientX - R.left)), null, e.clientX, e.clientY);
+}, true);
+// Stammfahrzeug: Ende eines Wochenbalkens ziehen = Tage am Wochenanfang/-ende freigeben
+function wStammZiehen(e, bar){
+  const D = MF.D, r = resById(bar.dataset.stw), ka0 = +bar.dataset.ka, kb0 = +bar.dataset.kb, sr = bar.getBoundingClientRect(), lane = bar.closest('[data-wfl]'), R = lane.getBoundingClientRect();
+  const seite = e.clientX - sr.left < sr.width / 2 ? 'l' : 'r'; let ka = ka0, kb = kb0;
+  const kAt = cx => Math.floor(D.ux(Math.max(0, cx - R.left)) * 2);
+  const zeig = () => { const L = D.px(ka / 2), Rr = D.px((kb + 1) / 2); bar.style.left = L + 1 + 'px'; bar.style.width = Math.max(3, Rr - L - 2) + 'px'; };
+  MF.zieht = true;
+  const mv = ev => { const k = kAt(ev.clientX); if(seite === 'l') ka = Math.max(ka0, Math.min(k, kb0 + 1)); else kb = Math.min(kb0, Math.max(k, ka0 - 1)); zeig(); };
+  const up = async () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); MF.zieht = false;
+    if(seite === 'l' && ka > ka0) await wFreigeben(r, ka0 / 2, ka / 2);
+    else if(seite === 'r' && kb < kb0) await wFreigeben(r, (kb + 1) / 2, (kb0 + 1) / 2);
+    else { mfZeichnen(); return; }
+    toast(`${resName(r)} freigegeben`); await neuLaden(); mfZeichnen(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
 // Lieferwagen-Fenster einer Person (Rechtsklick in ihre Zeile › Lieferwagen), Woche des Klicks
 function wagenFenster(mid, u){
   if(!P[mid]) return; schliesseMF();
@@ -3264,7 +3377,7 @@ function wagenFenster(mid, u){
   document.body.appendChild(el); MF = { art: 'wagen', id: mid, el, modus: null, zentrieren: true, fokus: montagVon(Math.floor(u ?? TODAY)) };
   const w = Math.min(innerWidth - 48, 1700); el.style.width = w + 'px'; el.style.left = Math.round((innerWidth - w) / 2) + 'px';
   el.style.top = '64px'; el.style.height = Math.max(360, innerHeight - 96) + 'px';
-  el.addEventListener('click', mfKlick); el.addEventListener('pointerdown', mfZiehStart); el.addEventListener('pointermove', mfHover);
+  el.addEventListener('click', mfKlick); el.addEventListener('pointerdown', mfZiehStart); el.addEventListener('pointermove', mfHover); el.addEventListener('contextmenu', wfKontext);
   mfZeichnen();
 }
 async function resInsert(row){ const { data, error } = await sb.from('planer_ressource_einsatz').insert(row).select().single(); if(error){ fehler(error, 'Zuteilen'); return null; } await neuLaden(); return data; }
