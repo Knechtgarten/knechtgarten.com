@@ -2964,24 +2964,27 @@ function fzPersonRows(W, bgx){ const halb = zoom === 'woche' || zoom === 'tag';
   const veh = RES.filter(r => r.typ === 'fahrzeug' && r.aktiv), bg = `${bgx.replace(/#F3F5F7/g, '#D9DEE3')}background-color:#E9ECEF;`;
   const ord = r => r.bereich === 'reserve' ? 0 : 1 + Object.keys(FZTYP).indexOf(r.bereich);
   let h = `<div class="row ov mgrpk fzfk"><div class="nm">Frei</div><div class="lane" data-fzfrei="1" style="width:${W}px;height:20px"></div></div>`;
-  veh.slice().sort((a, b) => ord(a) - ord(b) || a.sortierung - b.sortierung).forEach(r => { const { frei, evtl } = fzFrei(r);
-    if(!frei.concat(evtl).some(k => k >= TODAY * 2)) return; let bars = '';
+  const ph = phGruppe(), grps = GRUPPEN.filter(g => g !== ph && !/allgemein/i.test(g.name)).concat([{ id: '_ohne', name: 'Ohne Gruppe' }]);
+  const zeigP = p => p.aktiv && !p.archiviert_am && !p.ist_ablage && mkKat(p.id) === 'p' && !istTeamZeile(p.id), gezeigt = new Set(PERSONEN.filter(p => zeigP(p) && grps.some(g => (p.gruppe_id || '_ohne') === g.id)).map(p => p.id));
+  // oben nur Wagen ohne (sichtbaren) Stammfahrer: Reserve, Dacia … – Stammwagen stehen immer unten in der Zeile ihres Fahrers
+  veh.filter(r => !gezeigt.has(r.stamm_person_id)).sort((a, b) => ord(a) - ord(b) || a.sortierung - b.sortierung).forEach(r => { const { frei, evtl } = fzFrei(r); let bars = '';
     segsOf(frei).forEach(([a, b]) => bars += fzBar(r, a, b, 2, 13, 'data-fzm=""', '', `${resName(r)}\nfrei – auf eine Person ziehen`, fzLab(r)));
     segsOf(evtl).forEach(([a, b]) => bars += fzBar(r, a, b, 2, 13, 'data-fzm=""', ' ev', `${resName(r)}\n${P[r.stamm_person_id]?.name || ''} abwesend – Wagen vielleicht frei, auf eine Person ziehen`, fzLab(r)));
     h += `<div class="row ov fzfr"><div class="nm" style="${vberStreifen(r)}" title="${esc(resName(r))}">${r.nummer ? `<span class="z" style="font-weight:700;color:var(--primary)">${esc(r.nummer)}</span>` : ''}<span class="n">${esc(fzLab(r))}</span></div><div class="lane fzl" data-fzfrei="1" style="width:${W}px;height:17px;${bgx}">${feierHTML()}${bars}</div></div>`; });
-  const ph = phGruppe(), grps = GRUPPEN.filter(g => g !== ph && !/allgemein/i.test(g.name)).concat([{ id: '_ohne', name: 'Ohne Gruppe' }]);
-  grps.forEach(g => { const ps = PERSONEN.filter(p => p.aktiv && !p.archiviert_am && !p.ist_ablage && (p.gruppe_id || '_ohne') === g.id && mkKat(p.id) === 'p' && !istTeamZeile(p.id)).sort((a, b) => a.sortierung - b.sortierung || a.name.localeCompare(b.name));
+  grps.forEach(g => { const ps = PERSONEN.filter(p => zeigP(p) && (p.gruppe_id || '_ohne') === g.id).sort((a, b) => a.sortierung - b.sortierung || a.name.localeCompare(b.name));
     if(!ps.length) return;
     h += `<div class="row ov fzsep"><div class="nm"></div><div class="lane" style="width:${W}px;height:6px"></div></div>`; // nur kleiner Abstand statt Gruppentitel
     ps.forEach(p => {
       let weiss = ''; const need = new Set(); wagenBedarf(p.id).forEach(o => { o.slots.forEach(k => need.add(k)); const osl = halb ? o.slots : [...new Set(o.slots.flatMap(k => [k & ~1, k | 1]))];
         segsOf(osl).forEach(([a, b]) => weiss += `<div class="fzw" data-fzi="${esc(o.id)}" style="left:${X(a)}px;width:${XW(a, b)}px" title="${esc(o.lab)}"></div>`); });
       const ents = []; veh.forEach(r => (RU[r.id]?.list || []).forEach(x => { if(x.mid === p.id && !x.ausfall && x.slots.length) ents.push({ r, x, f: Math.min(...x.slots) }); }));
+      veh.filter(r => r.stamm_person_id === p.id).forEach(r => { const fr = fzFrei(r).frei; if(fr.length) ents.push({ r, x: { slots: fr, frei: true }, f: Math.min(...fr) }); }); // freigegebene Tage, die niemand genommen hat
       ents.sort((a, b) => (b.x.stamm - a.x.stamm) || a.f - b.f);
       const lanes = []; ents.forEach(o => { let l = lanes.findIndex(L => !o.x.slots.some(k => L.has(k))); if(l < 0){ l = lanes.length; lanes.push(new Set()); } o.x.slots.forEach(k => lanes[l].add(k)); o.ln = l; });
       const n = Math.max(2, lanes.length), bh = 11, rowH = n * 12 + 2; let bars = ''; // immer Platz für zwei Wagen
       ents.forEach(({ r, x, ln }) => { const ev = x.evtl || new Set(), top = 1 + ln * 12, at = `data-fzm="${p.id}" data-st="${x.stamm ? 1 : 0}"`;
-        const tip = `${resName(r)}\n${p.name}${x.stamm ? ' · Stammfahrzeug' : ''}\nZiehen: anderer Person geben oder nach oben in «Frei» · Enden: kürzen/verlängern · Rechtsklick: mehr`;
+        if(x.frei){ segsOf(x.slots).forEach(([a, b]) => bars += fzBar(r, a, b, top, bh, 'data-fzm=""', ' pv', `${resName(r)}\nfreigegeben – zu einer Person ziehen · in die eigene Zeile zurück = wieder bei ${first(p.name)}`, fzLab(r))); return; }
+        const tip = `${resName(r)}\n${p.name}${x.stamm ? ' · Stammfahrzeug' : ''}\nZiehen: anderer Person geben · Enden: kürzen/verlängern`;
         // Stammwagen: wo die Person einen Einsatz hat = voll, sonst (kein Einsatz, abwesend) nur gestrichelter Rand = provisorisch
         const okK = k => need.has(k) && !ev.has(k), voll = k => !x.stamm || (halb ? okK(k) : okK(k & ~1) || okK(k | 1)); // Woche/Tag: pro Halbtag, sonst pro ganzen Tag
         segsOf(x.slots.filter(voll)).forEach(([a, b]) => bars += fzBar(r, a, b, top, bh, at, '', tip, fzLab(r)));
