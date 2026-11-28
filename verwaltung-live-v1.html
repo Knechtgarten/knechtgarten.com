@@ -366,7 +366,7 @@ input[type=checkbox].modulCheck:checked::after{content:'';position:absolute;left
 </div>
 
 <nav class="subnav" id="subnav"><div class="wrap">
-  <a data-seite="gruppen" class="on">Gruppen &amp; Rechte</a><a data-seite="infos">Infos an Mitarbeitende</a><a data-seite="anmeldung">Anmeldung</a><a data-seite="links">Externe Links</a><a data-seite="mwst">MwSt-Sätze</a>
+  <a data-seite="gruppen" class="on">Gruppen &amp; Rechte</a><a data-seite="infos">Infos an Mitarbeitende</a><a data-seite="anmeldung">Anmeldung</a><a data-seite="links">Externe Links</a><a data-seite="mwst">MwSt-Sätze</a><a data-seite="merkmale">Merkmale</a>
 </div></nav>
 <main class="wrap hidden" id="appMain">
   <!-- Personen und Logins: Kontakte › Mitarbeitende. Hier nur Gruppen, Infos, Anmeldung und externe Links. -->
@@ -415,6 +415,20 @@ input[type=checkbox].modulCheck:checked::after{content:'';position:absolute;left
         <button class="btn" id="mwstNeuBtn">+ Satz hinzufügen</button>
       </div>
       <div class="status" id="mwstStatus"></div>
+    </div>
+  </section>
+  <section class="seite" id="s-merkmale" hidden>
+    <div class="pagesub">Merkmale der Mitarbeitenden (z. B. Projektleiter, Vorarbeiter). Pro Person anklicken in <a href="tool-d-kunden-live-v1.html?modus=mitarbeitende">Kontakte › Mitarbeitende</a>. Merkmale mit Schloss braucht das System (z. B. die Doku-Tools) – umbenennen geht, löschen nicht.</div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Merkmal</th><th style="width:120px">Personen</th><th style="width:60px"></th></tr></thead>
+        <tbody id="mkBody"></tbody>
+      </table>
+      <div class="row" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px">
+        <div class="fld"><label>Neues Merkmal</label><input id="mkNeuName" type="text" style="width:240px" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"></div>
+        <button class="btn" id="mkNeuBtn">+ Merkmal hinzufügen</button>
+      </div>
+      <div class="status" id="mkStatus"></div>
     </div>
   </section>
   <section class="seite" id="s-links" hidden>
@@ -843,6 +857,29 @@ $('mwstNeuBtn')?.addEventListener('click', async () => {
   $('mwstNeuSatz').value = ''; $('mwstNeuAb').value = ''; $('mwstStatus').textContent = 'Gespeichert.'; ladeMwst();
 });
 setTimeout(ladeMwst, 800);
+// Merkmale der Mitarbeitenden (2026-11-28): anlegen, umbenennen, löschen (Systemmerkmale mit «schluessel» nicht löschbar)
+async function ladeMerkmale(){
+  const body = $('mkBody'); if(!body) return;
+  const [{ data: mk, error }, { data: bm }] = await Promise.all([sb.from('merkmal').select('id,name,schluessel,sortierung').order('sortierung'), sb.from('benutzer_merkmal').select('merkmal_id')]);
+  if(error){ body.innerHTML = `<tr><td colspan="3" class="hint">${error.message}</td></tr>`; return; }
+  const n = id => (bm || []).filter(x => x.merkmal_id === id).length, ic = (k, s) => typeof KG !== 'undefined' ? KG.icon(k, s) : '';
+  body.innerHTML = (mk || []).map(m => `<tr class="kg-zeile"><td><input type="text" value="${String(m.name).replace(/"/g, '&quot;')}" data-mkname="${m.id}" style="width:100%;max-width:320px" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"></td><td>${n(m.id)}</td>
+    <td>${m.schluessel ? `<span title="Wird vom System gebraucht (${m.schluessel}) – nicht löschbar" style="color:var(--muted)">${ic('lock', 14)}</span>` : `<button class="kg-ibtn danger kg-hover" data-mkdel="${m.id}" data-n="${n(m.id)}" title="Merkmal löschen">${ic('trash', 14)}</button>`}</td></tr>`).join('') || '<tr><td colspan="3" class="hint">Noch keine Merkmale.</td></tr>';
+  body.querySelectorAll('[data-mkname]').forEach(i => { const alt = i.value;
+    const sp = async () => { const v = i.value.trim(); if(!v){ i.value = alt; return; } if(v === alt) return; const { error: ue } = await sb.from('merkmal').update({ name: v }).eq('id', i.dataset.mkname); $('mkStatus').textContent = ue ? friendlyError(ue) : 'Gespeichert.'; if(!ue) ladeMerkmale(); };
+    i.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); i.blur(); } if(e.key === 'Escape'){ i.value = alt; i.blur(); } }); i.addEventListener('blur', sp); });
+  body.onclick = async e => { const b = e.target.closest('[data-mkdel]'); if(!b) return; const anz = +b.dataset.n;
+    if(!(await confirmDialog(anz ? `Merkmal löschen? ${anz} Person${anz === 1 ? '' : 'en'} verlieren es.` : 'Merkmal löschen?'))) return;
+    await sb.from('benutzer_merkmal').delete().eq('merkmal_id', b.dataset.mkdel); const { error: de } = await sb.from('merkmal').delete().eq('id', b.dataset.mkdel);
+    $('mkStatus').textContent = de ? friendlyError(de) : 'Gelöscht.'; ladeMerkmale(); };
+}
+$('mkNeuBtn')?.addEventListener('click', async () => {
+  const name = $('mkNeuName').value.trim(); if(!name){ $('mkStatus').textContent = 'Bitte einen Namen eingeben.'; return; }
+  const { data: mx } = await sb.from('merkmal').select('sortierung').order('sortierung', { ascending: false }).limit(1);
+  const { error } = await sb.from('merkmal').insert({ name, sortierung: ((mx || [])[0]?.sortierung || 0) + 1 });
+  if(error){ $('mkStatus').textContent = friendlyError(error); return; } $('mkNeuName').value = ''; $('mkStatus').textContent = 'Hinzugefügt.'; ladeMerkmale();
+});
+$('mkNeuName')?.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('mkNeuBtn').click(); } });
 $('addDomainBtn').addEventListener('click', async () => {
   const domain = $('newDomain').value.trim().toLowerCase().replace(/^@/, '');
   if(!domain){ $('domainStatus').textContent = 'Bitte eine Domain eingeben.'; $('domainStatus').className = 'status err'; return; }
@@ -1150,7 +1187,7 @@ async function pruefeAnmeldung(){
   // Reiter: Gruppen & Rechte | Infos an Mitarbeitende | Anmeldung | Externe Links (Hash merkt den Reiter)
   const zeigeSeite = s => { if(!document.getElementById('s-' + s)) s = 'gruppen';
     document.querySelectorAll('#subnav a[data-seite]').forEach(a => a.classList.toggle('on', a.dataset.seite === s));
-    document.querySelectorAll('#appMain .seite').forEach(x => { x.hidden = x.id !== 's-' + s; }); if(s === 'mwst' && typeof ladeMwst === 'function') ladeMwst(); };
+    document.querySelectorAll('#appMain .seite').forEach(x => { x.hidden = x.id !== 's-' + s; }); if(s === 'mwst' && typeof ladeMwst === 'function') ladeMwst(); if(s === 'merkmale' && typeof ladeMerkmale === 'function') ladeMerkmale(); };
   document.querySelectorAll('#subnav a[data-seite]').forEach(a => a.addEventListener('click', () => { if(location.hash.slice(1) !== a.dataset.seite) history.pushState(null, '', '#' + a.dataset.seite); zeigeSeite(a.dataset.seite); }));
   zeigeSeite(location.hash.slice(1));
   addEventListener('popstate', () => zeigeSeite(location.hash.slice(1)));   // Browser-Zurück wechselt den Reiter
