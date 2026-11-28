@@ -3085,22 +3085,28 @@ function fzAusBar(r, z, a, b, top, hgt, rot){ const l = X(a) + 1, w = Math.max(3
   return `<div class="fzaus${rot ? ' rot' : ''}" data-fzaus="${z.id}" data-a="${a}" data-b="${b}" style="left:${l}px;width:${w}px;top:${top}px;height:${hgt}px" title="${esc(`${resName(r)} · ${t}${rot ? '\nFahrer braucht an diesem Tag einen anderen Wagen' : ''}\nRechtsklick: ändern oder aufheben · Enden ziehen: mehr/weniger Tage`)}">${ed && w >= 12 ? '<i class="fzh l"></i>' : ''}${w > 14 ? I('wrench') : ''}${w > 34 ? `<span>${esc(t)}</span>` : ''}${ed && w >= 12 ? '<i class="fzh r"></i>' : ''}</div>`; }
 const WS_SCHNELL = ['Service', 'Reparatur', 'MFK'];
 function fzMenuPos(m, x, y){ const R = m.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(x, innerWidth - R.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - R.height - 8)) + 'px'; setTimeout(() => addEventListener('pointerdown', wMenuAussen, true)); }
-// Werkstatt-Fenster: neu (r, d) oder bestehend (z): Textfeld + Schnellknöpfe, Speichern; bestehend zusätzlich «Aufheben»
+// Werkstatt-Fenster: oben Service | Reparatur | MFK (Klick = sofort gespeichert), darunter Notiz (optional, speichert beim Tippen),
+// unten «Aufheben». freitext = «Typ» oder «Typ: Notiz». (2026-11-28)
 function fzWerkstatt(r, d, z, x, y){
   wMenuZu(); const m = document.createElement('div'); m.className = 'mfmenu'; document.body.appendChild(m);
-  m.innerHTML = `<span class="mm-dat">${esc(fzLab(r))} · Werkstatt${z ? '' : ' ' + esc(wTag(d))}</span>
-    <input type="text" id="fzwTxt" value="${esc(z?.txt || '')}" placeholder="z. B. Service, Pneu, Spiegel, MFK" style="margin:4px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit">
-    <div class="mm-seg">${WS_SCHNELL.map(t => `<button type="button" data-fzs="${t}">${t}</button>`).join('')}</div>
-    <button type="button" class="mm-kn prim" data-fzw="ok">Speichern</button>${z ? '<button type="button" class="mm-kn" data-fzw="weg">Aufheben</button>' : ''}`;
-  fzMenuPos(m, x, y); const inp = m.querySelector('#fzwTxt'); setTimeout(() => inp.focus());
-  m.addEventListener('click', async ev => { const s = ev.target.closest('[data-fzs]'); if(s){ const v = inp.value.trim(); inp.value = !v || WS_SCHNELL.includes(v) ? s.dataset.fzs : s.dataset.fzs + ' ' + v; inp.focus(); return; }
-    const k = ev.target.closest('[data-fzw]')?.dataset.fzw; if(!k) return; const tab = () => sb.from('planer_ressource_einsatz');
-    if(k === 'weg'){ wMenuZu(); RESE = RESE.filter(o => o !== z); fzNachher0(); const { error } = await tab().delete().eq('id', z.id); if(error) fehler(error, 'Aufheben'); else toast(`${fzLab(r)}: Werkstatt aufgehoben`); fzNachher(); return; }
-    const txt = inp.value.trim() || 'Werkstatt'; wMenuZu();
-    if(z){ z.txt = txt; fzNachher0(); const { error } = await tab().update({ freitext: txt }).eq('id', z.id); if(error) fehler(error, 'Speichern'); fzNachher(); return; }
-    const { data: neu, error } = await tab().insert({ ressource_id: r.id, art: 'ausfall', beginn: fromU(d), ende: fromU(d + 1, true), freitext: txt }).select('id').single();
-    if(error) return fehler(error, 'Speichern'); RESE.push({ id: neu.id, rid: r.id, art: 'ausfall', s: d, e: d + 1, txt, mid: null, eid: null, pz: [] }); toast(`${fzLab(r)}: ${txt} ${wTag(d)}`); fzNachher(); });
-  m.addEventListener('keydown', ev => { if(ev.key === 'Enter' && ev.target.id === 'fzwTxt'){ ev.preventDefault(); m.querySelector('[data-fzw="ok"]').click(); } });
+  const teile = t => { const i = (t || '').indexOf(': '); return i < 0 ? [t || '', ''] : [t.slice(0, i), t.slice(i + 2)]; };
+  let [typ, notiz] = teile(z?.txt); const tab = () => sb.from('planer_ressource_einsatz');
+  const zeichne = () => { m.innerHTML = `<span class="mm-dat">${esc(fzLab(r))} · Werkstatt${z ? '' : ' ' + esc(wTag(d))}</span>
+    <div class="mm-seg">${WS_SCHNELL.map(t => `<button type="button" data-fzs="${t}" class="${t === typ ? 'on' : ''}">${t}</button>`).join('')}</div>
+    ${z ? `<textarea id="fzwTxt" rows="3" placeholder="Notiz (optional), z. B. Pneu, Spiegel" style="margin:4px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;resize:vertical">${esc(notiz)}</textarea>
+    <button type="button" class="mm-kn" data-fzw="weg">Aufheben</button>` : '<span class="mm-h">Art wählen – Notiz danach möglich</span>'}`; };
+  zeichne(); fzMenuPos(m, x, y);
+  const text = () => typ + (notiz.trim() ? ': ' + notiz.trim() : '');
+  const speichern = async () => { if(!z) return; z.txt = text(); const { error } = await tab().update({ freitext: z.txt }).eq('id', z.id); if(error) fehler(error, 'Speichern'); };
+  let tt = null; m.addEventListener('input', ev => { if(ev.target.id !== 'fzwTxt') return; notiz = ev.target.value; clearTimeout(tt); tt = setTimeout(() => { speichern(); fzNachher0(); }, 700); });
+  m.addEventListener('click', async ev => { const s = ev.target.closest('[data-fzs]');
+    if(s){ typ = s.dataset.fzs;
+      if(z){ await speichern(); fzNachher0(); zeichne(); return; }
+      const { data: neu, error } = await tab().insert({ ressource_id: r.id, art: 'ausfall', beginn: fromU(d), ende: fromU(d + 1, true), freitext: typ }).select('id').single();
+      if(error) return fehler(error, 'Speichern'); z = { id: neu.id, rid: r.id, art: 'ausfall', s: d, e: d + 1, txt: typ, mid: null, eid: null, pz: [] }; RESE.push(z);
+      fzNachher0(); zeichne(); setTimeout(() => m.querySelector('#fzwTxt')?.focus()); return; }
+    if(ev.target.closest('[data-fzw="weg"]')){ clearTimeout(tt); wMenuZu(); RESE = RESE.filter(o => o !== z); fzNachher0(); const { error } = await tab().delete().eq('id', z.id); if(error) fehler(error, 'Aufheben'); else toast(`${fzLab(r)}: Werkstatt aufgehoben`); fzNachher(); } });
+  m.addEventListener('focusout', ev => { if(ev.target.id === 'fzwTxt' && tt){ clearTimeout(tt); tt = null; speichern().then(fzNachher0); } });
 }
 function fzNachher0(){ computeRU(); computeWagenFehlt(); renderRows(); }
 // Rechtsklick (Planen): auf Wagen = in die Werkstatt; auf Werkstatt-Balken = ändern/aufheben – alles andere geht mit Ziehen
