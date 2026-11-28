@@ -3265,9 +3265,9 @@ function wfZiehStart(e){
       if(error){ fehler(error, 'Freigeben'); RESE = RESE.filter(o => o !== tmp); computeRU(); mfZeichnen(); return; } tmp.id = data.id;
       toast(`${resName(r)} freigegeben: ${spanLabel({ s, e: en })}`); return; }
     await assignVeh(r, s, en, mid); computeRU(); mfZeichnen(); };
-    if(stammVon) bestaetige(`${resName(r)} für ${first(P[mid]?.name)}?`, `<div>${esc(first(P[stammVon.mid]?.name || ''))} hat das Stammfahrzeug ${esc(spanLabel({ s, e: en }))} und hat dann an diesen Tagen keinen Wagen.</div>`, 'Trotzdem', weiter);
-    else await weiter();
-    if(stammVon) mfZeichnen(); };
+    // ohne Rückfrage (Wunsch 2026-11-28): Stamm-Fahrer gibt den Wagen an diesen Tagen ab, Markierung dafür folgt
+    await weiter();
+    };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
 // ---------------------------------------------------------------------------
@@ -3282,28 +3282,34 @@ function wFahrer(){ const st = new Set(RES.filter(r => r.typ === 'fahrzeug' && r
   return PERSONEN.filter(p => p.aktiv && !p.archiviert_am && mkKat(p.id) === 'p').sort((a, b) => ((b.ist_vorarbeiter || st.has(b.id)) - (a.ist_vorarbeiter || st.has(a.id))) || a.name.localeCompare(b.name, 'de')); }
 // wer hat Wagen r am Tag d (ganzer Tag oder Vormittag)
 function wBelegt(r, d){ const ks = [d * 2, d * 2 + 1]; return (RU[r.id]?.list || []).filter(x => x.slots.some(k => ks.includes(k)) && !(x.evtl && ks.every(k => x.evtl.has(k) || !x.slots.includes(k)))); }
-// Zeitraum [a, b) aus einer Zeile (Zuteilung, Freigabe, Garage) herausnehmen: löschen, kürzen oder teilen
+// Zeitraum [a, b) aus einer Zeile (Zuteilung, Freigabe, Garage) herausnehmen: löschen, kürzen oder teilen.
+// Sofort lokal (RESE) und dann in der Datenbank – kein Neuladen nötig (schnell).
 async function wHeraus(z, a, b){
   if(!z || String(z.id).startsWith('tmp')) return;
-  const tab = sb.from('planer_ressource_einsatz');
-  if(a <= z.s + 1e-9 && b >= z.e - 1e-9) return tab.delete().eq('id', z.id);
-  if(a <= z.s + 1e-9) return tab.update({ beginn: fromU(b) }).eq('id', z.id);
-  if(b >= z.e - 1e-9) return tab.update({ ende: fromU(a, true) }).eq('id', z.id);
-  await tab.update({ ende: fromU(a, true) }).eq('id', z.id);
-  return tab.insert({ ressource_id: z.rid, art: z.art, person_id: z.mid || null, beginn: fromU(b), ende: fromU(z.e, true), freitext: z.txt || null });
+  const tab = () => sb.from('planer_ressource_einsatz');
+  if(a <= z.s + 1e-9 && b >= z.e - 1e-9){ RESE = RESE.filter(o => o !== z); computeRU(); return tab().delete().eq('id', z.id); }
+  if(a <= z.s + 1e-9){ z.s = b; computeRU(); return tab().update({ beginn: fromU(b) }).eq('id', z.id); }
+  if(b >= z.e - 1e-9){ z.e = a; computeRU(); return tab().update({ ende: fromU(a, true) }).eq('id', z.id); }
+  const ende = z.e, neu = { ...z, id: 'tmp' + Date.now() + Math.random(), s: b, e: ende }; z.e = a; RESE.push(neu); computeRU();
+  await tab().update({ ende: fromU(a, true) }).eq('id', z.id);
+  const { data } = await tab().insert({ ressource_id: z.rid, art: z.art, person_id: z.mid || null, beginn: fromU(b), ende: fromU(ende, true), freitext: z.txt || null }).select('id').single(); if(data) neu.id = data.id;
 }
 // Zuteilung (und eine dazu gehörende Freigabe beim Stamm-Fahrer) für [a, b) wegnehmen
 async function wWegnehmen(x, a, b){ const z = x?.z; if(!z || x.stamm) return; const weg = RESE.find(o => o.rid === z.rid && o.art === 'stamm_weg' && o.s === z.s && o.e === z.e);
   await wHeraus(z, a, b); if(weg) await wHeraus(weg, a, b); }
-async function wFreigeben(r, a, b){ const { error } = await sb.from('planer_ressource_einsatz').insert({ ressource_id: r.id, art: 'stamm_weg', person_id: r.stamm_person_id, beginn: fromU(a), ende: fromU(b, true) }); if(error) fehler(error, 'Freigeben'); }
+async function wFreigeben(r, a, b){ const tmp = { id: 'tmpw' + Date.now(), rid: r.id, art: 'stamm_weg', mid: r.stamm_person_id, s: a, e: b, pz: [] }; RESE.push(tmp); computeRU();
+  const { data, error } = await sb.from('planer_ressource_einsatz').insert({ ressource_id: r.id, art: 'stamm_weg', person_id: r.stamm_person_id, beginn: fromU(a), ende: fromU(b, true) }).select('id').single();
+  if(error){ RESE = RESE.filter(o => o !== tmp); computeRU(); fehler(error, 'Freigeben'); } else tmp.id = data.id; }
 // Wagen r an Person pid geben für [a, b): wer ihn dort hat, verliert ihn an diesen Tagen (Stamm: Freigabe, sonst Zuteilung kürzen)
 async function wGeben(r, a, b, pid){
   for(const x of (RU[r.id]?.list || []).filter(x => !x.stamm && !x.ausfall && x.mid && x.mid !== pid && x.s != null && x.e > a && x.s < b)) await wWegnehmen(x, a, b);
-  await neuLaden(); if(r.stamm_person_id === pid) return; // eigenes Stammfahrzeug ist wieder da
+  if(r.stamm_person_id === pid){ // eigenes Stammfahrzeug zurück: Freigaben an diesen Tagen aufheben
+    for(const z of RESE.filter(z => z.rid === r.id && z.art === 'stamm_weg' && z.e > a && z.s < b && !RESE.some(o => o.art === 'zuteilung' && o.rid === r.id && o.s === z.s && o.e === z.e))) await wHeraus(z, a, b);
+    return; }
   await assignVeh(r, a, b, pid);
 }
-// Wagen, den Person pid am Tag d hat
-const wWagenVon = (pid, d) => RES.find(r => r.typ === 'fahrzeug' && wBelegt(r, d).some(x => x.mid === pid && !x.ausfall));
+// Wagen, den Person pid am Tag d hat – das eigene Stammfahrzeug hat Vorrang
+const wWagenVon = (pid, d) => { const l = RES.filter(r => r.typ === 'fahrzeug' && wBelegt(r, d).some(x => x.mid === pid && !x.ausfall)); return l.find(r => r.stamm_person_id === pid) || l[0]; };
 async function wTauschen(rB, pB, pA, a, b){ // pA bekommt rB, pB bekommt den Wagen von pA (nur an diesen Tagen)
   const rA = wWagenVon(pA, a); await wGeben(rB, a, b, pA); if(rA && rA.id !== rB.id) await wGeben(rA, a, b, pB);
   toast(`${wTag(a)}${b - a > 1 ? '–' + wTag(b - 1) : ''}: ${first(P[pA]?.name)} ↔ ${first(P[pB]?.name)} getauscht`);
@@ -3349,9 +3355,9 @@ function wagenMenu(r, d, mid, x, y){
       else if(k === 'fremdx') await wWegnehmen(fremd, a, b);
       else if(k === 'wegx'){ const z = RESE.find(z => z.rid === r.id && z.art === 'stamm_weg' && z.s <= d + 1e-9 && z.e >= d + 1 - 1e-9); await wHeraus(z, a, b); }
       else if(k === 'ausx') await wHeraus(bel.find(x => x.ausfall)?.z, a, b);
-      else if(k.startsWith('aus:')){ const { error } = await sb.from('planer_ressource_einsatz').insert({ ressource_id: r.id, art: 'ausfall', beginn: fromU(a), ende: fromU(b, true), freitext: k.slice(4) }); if(error) fehler(error, 'Speichern'); else toast(`${resName(r)}: ${k.slice(4)} ${wTag(a)}${b - a > 1 ? '–' + wTag(b - 1) : ''}`); }
+      else if(k.startsWith('aus:')){ const { data: neu, error } = await sb.from('planer_ressource_einsatz').insert({ ressource_id: r.id, art: 'ausfall', beginn: fromU(a), ende: fromU(b, true), freitext: k.slice(4) }).select('id').single(); if(!error) RESE.push({ id: neu.id, rid: r.id, art: 'ausfall', s: a, e: b, txt: k.slice(4), mid: null, eid: null, pz: [] }); if(error) fehler(error, 'Speichern'); else toast(`${resName(r)}: ${k.slice(4)} ${wTag(a)}${b - a > 1 ? '–' + wTag(b - 1) : ''}`); }
     } catch(err){ fehler(err, 'Lieferwagen'); }
-    await neuLaden(); if(MF) mfZeichnen();
+    computeRU(); if(MF) mfZeichnen(); setTimeout(() => { if(VIEW === 'plan') renderRows(); }); neuLaden(); // sofort zeigen, Abgleich im Hintergrund
   });
 }
 // Rechtsklick im Lieferwagen-Fenster
