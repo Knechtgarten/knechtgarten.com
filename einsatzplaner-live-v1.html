@@ -4095,6 +4095,16 @@ addEventListener('contextmenu', e => {
     const { error } = await sb.from('pflege_einsatz_status').upsert({ kunde_kategorie_id: p.kk, jahr: p.y, kw: p.w, buendel: p.b, erledigt_von: ME || null }, { onConflict: 'kunde_kategorie_id,jahr,kw,buendel', ignoreDuplicates: true });
     if(error) return fehler(error, 'Termin löschen'); PF.st.add(pfKey(p.kk, p.y, p.w, p.b)); renderRows(); toast(`${kName(KUNDEN[p.kid])}: Termin KW ${p.w} gelöscht (nur dieses Jahr)`); });
 }, true);
+// Fixer Tag eines Pflege-Vorschlags verschoben: fragen, ob auch die Folgejahre (fixer Tag in der Pflegekarte) mitgehen
+function fixFolgejahre(p, nd){
+  const nKw = kw(nd), nWt = ((dDate(nd).getDay() + 6) % 7) + 1, alt = `${WD[p.fd % 7]} KW ${p.w}`, neu = `${WD[nWt % 7]} KW ${nKw}`;
+  const bnd = p.b === '-' ? null : p.b, liste = (PF?.ka || []).filter(a => a.kunde_kategorie_id === p.kk && (a.zustaendig_id || null) === bnd && (Array.isArray(a.fixe_tage) ? a.fixe_tage : []).some(f => f && f.kw === p.w));
+  if(!liste.length) return;
+  bestaetige('Auch in den Folgejahren?', `<div>${esc(kName(KUNDEN[p.kid]))}: verschoben von <b>${esc(alt)}</b> auf <b>${esc(neu)}</b>.</div><div class="small muted" style="margin-top:6px">Ohne Bestätigung gilt das nur für dieses Jahr. Mit «Auch Folgejahre» wird der fixe Tag in der Pflegekarte geändert.</div>`, 'Auch Folgejahre', async () => {
+    for(const a of liste){ const ft = a.fixe_tage.map(f => f && f.kw === p.w ? { ...f, kw: nKw, wt: nWt } : f);
+      const { error } = await sb.from('pflege_kunde_arbeit').update({ fixe_tage: ft }).eq('id', a.id); if(error) return fehler(error, 'Fixer Tag'); a.fixe_tage = ft; }
+    toast(`Fixer Tag geändert: ab nächstem Jahr ${neu}`); renderRows(); });
+}
 async function provToEinsatz(pid, mid, s, e, ok, pl, ueber, weicht, fw){
   const p = PROV.find(x => x.id === pid); if(!p) return;
   const neu = await neuerEinsatz({ mid, kind: 'termin', s: r48(s), e: r48(e), kid: p.kid, title: `${p.kat.name}: ${p.arb.join(', ')}`, text: VNOT[p.id]?.n || '', ok, pl: pl !== undefined ? pl : VNOT[p.id]?.pl || provPl(p), pkk: p.kk, pb: p.b, pj: p.y, pkw: p.w, ueber: !!ueber, weicht: !!weicht, allein: !!p.allein, fw: !!fw }, false); // «Allein» aus dem Pflege-Tool
@@ -4769,7 +4779,9 @@ function bindWindow(){
         const oben = ln.dataset.off !== '1', okZ = oben, fwZ = false; // Zeile bestimmt: Hauptzeile = fix, Zeile «offen» = offen (Entscheid 2026-11-27) // fixe Woche mit Anmeldung: oben, aber gestrichelt // Personenzeile = abgemacht, offene Linie = offen
         const tmp = { id: '_tmp', mid: ln.dataset.mid, kind: 'termin', s: r48(s), e: r48(s + len), title: '', ok: okZ, _prov: true }; EINS.push(tmp); // erst prüfen: übereinander / reinschieben / dritter Termin
         const pr = await ablegenPruefen(tmp, { x: e.clientX, y: e.clientY }); EINS = EINS.filter(x => x !== tmp); renderRows();
-        if(pr !== 'ab') await provToEinsatz(p.id, ln.dataset.mid, s, s + len, okZ, undefined, tmp.ueber, tmp.weicht, fwZ); }
+        if(pr !== 'ab'){ await provToEinsatz(p.id, ln.dataset.mid, s, s + len, okZ, undefined, tmp.ueber, tmp.weicht, fwZ);
+          // fixer Tag auf einen anderen Tag gezogen: nur dieses Jahr (Standard) oder auch in den Folgejahren (fixer Tag in der Pflegekarte ändern) (2026-11-28)
+          const nd = Math.floor(s + 1e-9); if(p.fdTag != null && nd !== p.fdTag) fixFolgejahre(p, nd); } }
       return;
     }
     if(d.kind === 'mag'){
