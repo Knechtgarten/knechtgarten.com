@@ -2851,6 +2851,8 @@ function ovRows(W, bgx, typ = layer, focusMid = null){
   if(typ === 'maschine'){ const gs = { Bagger: [], Dumper: [], 'Diverse Maschinen': [] }; rs.forEach(r => gs[maschGruppe(r)].push(r)); rs = [];
     const dv = gs['Diverse Maschinen'], DL = divLayout(), nDv = dv.length + DL.n; for(let i = 0; i < Math.max(4, DL.lanes.length + 1); i++) dv.push({ div: i, list: DL.lanes[i] || [] });
     Object.entries(gs).forEach(([g, l]) => { if(!l.length) return; if(g === 'Diverse Maschinen') l.n = nDv; const zu = focusMid ? !MGRP_AUF.has(g) : MGRP_ZU.has(g); rs.push({ kopf: g, n: l.n ?? l.length, zu }); if(!zu) rs.push(...l); }); }
+  if(typ === 'fahrzeug' && rs.some(r => r.bereich)){ const gs = {}; rs.forEach(r => (gs[FZTYP[r.bereich] ? r.bereich : '_'] ||= []).push(r)); rs = []; // nach Fahrzeug-Typ gruppiert
+    [...Object.keys(FZTYP), '_'].forEach(k => { const l = gs[k]; if(!l) return; const g = FZTYP[k]?.[0] || 'Ohne Typ', zu = MGRP_ZU.has(g); rs.push({ kopf: g, n: l.length, zu }); if(!zu) rs.push(...l); }); }
   rs.forEach(r => { if(r.kopf){ h += `<div class="row ov mgrpk${focusMid ? ' fov' : ''}${r.zu ? ' zu' : ''}" data-mgrp="${r.kopf}"><div class="nm">${I('chev')}${r.kopf} <span style="opacity:.75;font-weight:400">(${r.n})</span></div><div class="lane" style="width:${W}px;height:20px"></div></div>`; return; }
     if(r.div != null){ let bars = ''; // freier Text: Rahmen in der Farbe der Person, andere Baustellen (unter einer Person) grau
       r.list.forEach(e => { const b = e.b, grau = focusMid && b.mid !== focusMid, c = grau ? '#9AA1A8' : resCol(b.mid), lab = e.z.txt + (focusMid ? '' : ' · ' + labOf(b));
@@ -2886,6 +2888,7 @@ function ovRows(W, bgx, typ = layer, focusMid = null){
         bars += `<div class="band rahmen${cls}${ed && !fremd && !x.stamm && (x.own || typ !== 'maschine') ? ' ed' : ''}" data-rz="${x.id}" data-rid="${r.id}" style="left:${l}px;width:${w}px;top:${top0 + ln * (bh + 1)}px;height:${bh}px;--c:${bg};color:var(--ink)" title="${esc((fremd ? 'Belegt durch ' + (P[b.mid]?.name || '') + '\n' : '') + tip + (cls === ' cf' ? '\nDoppelt verplant!' : cls === ' ev' ? '\nFahrer abwesend: evtl. verfügbar' : ''))}">${ed && !fremd && !x.stamm && x.own !== false && w >= 30 ? '<span class="hl"></span>' : ''}${w > 24 && bh > 9 ? `<span>${esc(lab)}</span>` : ''}${ed && !fremd && !x.stamm && x.own !== false && w >= 30 ? '<span class="hr"></span>' : ''}</div>`; })); });
     // Maschine unter einer Person: links Häkchen (vorläufig) und Schloss (fest), Rahmen wie rechts; fest bei anderen = Name hell
     let nmCls = '', nmSt = '', ctl = ''; const warn = typ === 'maschine' ? MW.res[r.id]?.l : null;
+    if(typ === 'fahrzeug' && FZTYP[r.bereich]) nmSt = ` style="${vberStreifen(r)}"`; // Farbstreifen Fahrzeug-Typ
     if(typ === 'maschine' && focusMid){
       const akt = aktiveBaustelle(), mine = u.list.concat(gh).filter(x => x.masch && akt && x.bau === akt.id), vorl = mine.some(x => !x.fest), fest = mine.some(x => x.fest);
       const fw = new Set(akt ? rSlots(akt.s, akt.e) : []);
@@ -3019,6 +3022,10 @@ const ziel = rid => String(rid).startsWith('T:') ? { typ_eintrag_id: rid.slice(2
 // Zeilen = alle Maschinen; grau = anderswo eingeplant (Kunde · Vorarbeiter), dunkel = hier, orange = doppelt.
 // Klick auf den Namen = ganze Dauer ein/aus, in der Zeile ziehen = nur diese Tage. Nur noch fix (kein vorläufig, kein Schloss).
 // ---------------------------------------------------------------------------
+// Fahrzeug-Typen (planer_ressource.bereich): Name + Farbe, abgestimmt auf die Team-Farben im Planer (2026-11-28)
+const FZTYP = { bau: ['Gartenbau', (window.KG?.palette?.violett || [])[1] || '#5C3F94'], pflege: ['Gartenpflege', (window.KG?.palette?.gold || [])[2] || '#E0AE24'], service: ['Service', (window.KG?.palette?.petrol || [])[1] || '#2A7570'], reserve: ['Reserve', '#8B9097'] };
+const vberIdx = r => { const i = Object.keys(FZTYP).indexOf(r.bereich); return i < 0 ? 9 : i; };
+const vberStreifen = r => FZTYP[r.bereich] ? `box-shadow:inset 4px 0 0 ${FZTYP[r.bereich][1]}` : '';
 let MF = null; // { id, el }
 const MF_GRP = ['Bagger', 'Dumper', 'Diverse Maschinen'];
 // Eigene Zeitachse, nach der Baustelle ausgerichtet: Ansicht Woche / 3 Wochen / Monat / Quartal (automatisch oder von Hand),
@@ -3053,7 +3060,7 @@ function mfDaten(){
   const ux = x => { let lo = 0, hi = d1 - d0; while(lo < hi){ const m = (lo + hi) >> 1; if(cum[m + 1] <= x) lo = m + 1; else hi = m; } const w = cum[lo + 1] - cum[lo] || 1; return d0 + lo + Math.max(0, Math.min(1, (x - cum[lo]) / w)); };
   const all = it ? rSlots(it.s, it.e) : [], n = all.length;
   const typ = wagen ? 'fahrzeug' : 'maschine';
-  const masch = RES.filter(r => r.typ === typ && r.aktiv !== false).sort((x, y) => wagen ? resName(x).localeCompare(resName(y), 'de', { numeric: true }) : String(x.nummer || x.name).localeCompare(String(y.nummer || y.name), 'de', { numeric: true }));
+  const masch = RES.filter(r => r.typ === typ && r.aktiv !== false).sort((x, y) => wagen ? vberIdx(x) - vberIdx(y) || resName(x).localeCompare(resName(y), 'de', { numeric: true }) : String(x.nummer || x.name).localeCompare(String(y.nummer || y.name), 'de', { numeric: true }));
 
   return { it, a, b, d0, d1, DW, px, ux, LW: Math.ceil(cum[d1 - d0]), all, n, masch, modus, auto, sicht, modi, wagen, N, start, span, kern: start + 2 + K };
 }
@@ -3139,7 +3146,7 @@ function wfZeilen(D){
       bars.push(mfBar(px(x.s), px(x.e), mine ? 'hier' : 'and', mine ? resName(r) : nm, mine ? 'Ziehen = verschieben · Enden ziehen = kürzen/verlängern' : 'Bei ' + (P[x.mid]?.name || ''), mine ? farbe : '', eigen ? ` data-wseg="${x.id}"` : '', eigen ? mfX(`data-wsegx="${x.id}"`, 'Zuteilung löschen') : '')); });
     if(r.stamm_person_id === mid) RESE.filter(z => z.rid === r.id && z.art === 'stamm_weg' && z.e > D.d0 && z.s < D.d1).forEach(z => bars.push(mfBar(px(z.s), px(z.e), 'frei', 'freigegeben', 'Freigegeben – × hebt die Freigabe auf', '', '', mfX(`data-wegx="${z.id}"`, 'Freigabe aufheben'))));
     const dop = Object.entries(RU[r.id]?.cnt || {}).filter(([, c]) => c > 1).map(([k]) => +k); mfSegs(dop, D).forEach(([a, c]) => bars.push(mfBar(a, c, 'dop', '', 'Doppelt vergeben')));
-    return `<div class="mf-zeile"><div class="mf-n${r.stamm_person_id === mid ? ' an' : ''}"><span>${esc(resName(r))}</span></div><div class="mf-l" data-wfl="${r.id}" style="width:${D.LW}px">${bars.join('')}</div></div>`;
+    return `<div class="mf-zeile"><div class="mf-n${r.stamm_person_id === mid ? ' an' : ''}" style="${vberStreifen(r)}" title="${esc(FZTYP[r.bereich]?.[0] || '')}"><span>${esc(resName(r))}</span></div><div class="mf-l" data-wfl="${r.id}" style="width:${D.LW}px">${bars.join('')}</div></div>`;
   };
   h += `<div class="mf-gr"><span>Bei ${esc(first(p.name))}</span></div>` + (bei.length ? bei.map(zeile).join('') : `<div class="mf-zeile"><div class="mf-n"><span class="muted small">noch kein Lieferwagen</span></div></div>`);
   // Pool geordnet nach Verfügbarkeit im sichtbaren Zeitraum: frei – eventuell verfügbar – verplant (2026-11-28)
