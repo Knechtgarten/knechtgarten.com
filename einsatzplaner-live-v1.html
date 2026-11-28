@@ -3022,7 +3022,7 @@ let MF = null; // { id, el }
 const MF_GRP = ['Bagger', 'Dumper', 'Diverse Maschinen'];
 // Eigene Zeitachse, nach der Baustelle ausgerichtet: Ansicht Woche / 3 Wochen / Monat / Quartal (automatisch oder von Hand),
 // Wochenenden schmal, Kalender füllt die ganze Breite, seitwärts scrollbar (Vergangenheit/Zukunft). (2026-11-28)
-const MF_MODI = [['woche', 'Woche', 12], ['w3', '3 Wochen', 21], ['monat', 'Monat', 31], ['quartal', 'Quartal', 92], ['halbjahr', 'Halbjahr', 183]];
+const MF_MODI = [['woche', 'Woche', 1], ['w3', '3 Wochen', 3], ['monat', 'Monat', 5], ['quartal', 'Quartal', 13], ['halbjahr', 'Halbjahr', 26]]; // Anzahl ganzer Wochen (Mo–So), die genau ins Fenster passen
 const MF_WE = .35, MF_NW = 230; // Breite Wochenende (Anteil Werktag), Breite Namensspalte
 function maschFenster(it, rect){
   if(!it) return; schliesseMF();
@@ -3039,18 +3039,19 @@ function mfDaten(){
   const wagen = MF.art === 'wagen', it = wagen ? null : byId(MF.id); if(!wagen && !it) return null; if(wagen && !P[MF.id]) return null;
   const a = wagen ? MF.fokus : Math.floor(it.s + 1e-9), b = wagen ? MF.fokus + 7 : Math.ceil(it.e - 1e-9), lang = b - a;
   const modi = wagen ? MF_MODI.slice(0, 3) : MF_MODI;
-  const auto = wagen ? 'woche' : (modi.find(m => m[2] >= lang / .6) || modi[modi.length - 1])[0], modus = MF.modus || auto, N = modi.find(m => m[0] === modus)[2];
-  const sicht = Math.max(300, MF.el.clientWidth - MF_NW - 20);
+  const auto = wagen ? 'woche' : (modi.find(m => m[2] * 7 >= lang / .6) || modi[modi.length - 1])[0], modus = MF.modus || auto, N = modi.find(m => m[0] === modus)[2];
+  const scEl = MF.el.querySelector(".mf-scroll"), sicht = Math.max(300, (scEl ? scEl.clientWidth : MF.el.clientWidth - 18) - MF_NW); // sichtbare Breite neben den Namen
   const gew = d => isOff(d) && !FEIER.has(d) ? MF_WE : 1; // Wochenende schmal, Feiertage normal breit (grau)
-  let su = 0; for(let i = 0; i < N; i++) su += [1, 1, 1, 1, 1, MF_WE, MF_WE][i % 7];
-  const DW = sicht / su, rand = Math.max(N * 2, 28), d0 = a - rand, d1 = b + rand;
+  const su = N * (5 + 2 * MF_WE); // genau N ganze Wochen sichtbar
+  const DW = sicht / su, rand = Math.max(N * 14, 28), d0 = a - rand, d1 = b + rand;
   const cum = [0]; for(let d = d0; d < d1; d++) cum.push(cum[cum.length - 1] + gew(d) * DW);
   const px = u => { const i = Math.max(0, Math.min(d1 - d0, Math.floor(u) - d0)); return i >= d1 - d0 ? cum[d1 - d0] : cum[i] + (u - (d0 + i)) * (cum[i + 1] - cum[i]); };
   const ux = x => { let lo = 0, hi = d1 - d0; while(lo < hi){ const m = (lo + hi) >> 1; if(cum[m + 1] <= x) lo = m + 1; else hi = m; } const w = cum[lo + 1] - cum[lo] || 1; return d0 + lo + Math.max(0, Math.min(1, (x - cum[lo]) / w)); };
   const all = it ? rSlots(it.s, it.e) : [], n = all.length;
   const typ = wagen ? 'fahrzeug' : 'maschine';
   const masch = RES.filter(r => r.typ === typ && r.aktiv !== false).sort((x, y) => wagen ? resName(x).localeCompare(resName(y), 'de', { numeric: true }) : String(x.nummer || x.name).localeCompare(String(y.nummer || y.name), 'de', { numeric: true }));
-  return { it, a, b, d0, d1, DW, px, ux, LW: Math.ceil(cum[d1 - d0]), all, n, masch, modus, auto, sicht, modi, wagen };
+  const mitte = wagen ? MF.fokus : Math.floor((it.s + it.e) / 2), start = montagVon(mitte) - Math.floor((N - 1) / 2) * 7; // erster sichtbarer Montag
+  return { it, a, b, d0, d1, DW, px, ux, LW: Math.ceil(cum[d1 - d0]), all, n, masch, modus, auto, sicht, modi, wagen, N, start };
 }
 // Halbtage → Abschnitte in Pixeln; über Wochenende/Feiertag hinweg zusammenhängend (wie im Planer)
 function mfSegs(slots, D){
@@ -3090,7 +3091,7 @@ function mfZeichnen(){
     <span class="mf-tip">${D.wagen ? 'In der Zeile aufziehen = zuteilen (beim Stammfahrzeug: freigeben) · Balken ziehen = verschieben · Enden ziehen = kürzen · × = löschen' : 'In der Zeile aufziehen = einplanen · Balken ziehen = verschieben · Enden ziehen = kürzen · × = löschen'}</span><button type="button" class="btn btn-primary" data-mf="zu">Fertig</button></div>`;
   MF.el.innerHTML = h;
   const sc2 = MF.el.querySelector('.mf-scroll');
-  if(MF.zentrieren){ MF.zentrieren = false; const ziel = Math.max(0, (ba + bb) / 2 - D.sicht / 2); MF.ziel = ziel; MF.zielBis = Date.now() + 2000; sc2.scrollLeft = ziel;
+  if(MF.zentrieren){ MF.zentrieren = false; const ziel = Math.max(0, px(D.start)); MF.ziel = ziel; MF.zielBis = Date.now() + 2000; sc2.scrollLeft = ziel;
     [0, 30, 120, 300, 700].forEach(t => setTimeout(() => { const s3 = MF?.el.querySelector(".mf-scroll"); if(s3 && Math.abs(s3.scrollLeft - ziel) > 2 && MF.zielBis > Date.now()) s3.scrollLeft = ziel; }, t)); } // mehrmals: das Fenster ist beim ersten Mal evtl. noch nicht fertig ausgelegt else { sc2.scrollLeft = sl < 1 && MF.zielBis > Date.now() ? MF.ziel : sl; sc2.scrollTop = st; }
 }
 // Zeilen Maschinen-Fenster
@@ -3139,7 +3140,7 @@ async function mfKlick(e){
   if(e.target.closest('[data-mf="zu"]')){ schliesseMF(); return; }
   if(e.target.closest('[data-mf="mitte"]')){ MF.zentrieren = true; mfZeichnen(); return; }
   const m = e.target.closest('[data-mfm]'); if(m){ MF.modus = m.dataset.mfm; MF.zentrieren = true; mfZeichnen(); return; }
-  const w = e.target.closest('[data-mfw]'); if(w){ const v = +w.dataset.mfw, N = MF.D?.modi.find(x => x[0] === MF.D.modus)?.[2] || 7; MF.fokus = v === 0 ? montagVon(TODAY) : MF.fokus + v * Math.max(7, Math.round(N / 7) * 7); MF.zentrieren = true; mfZeichnen(); return; }
+  const w = e.target.closest('[data-mfw]'); if(w){ const v = +w.dataset.mfw, N = MF.D?.modi.find(x => x[0] === MF.D.modus)?.[2] || 7; MF.fokus = v === 0 ? montagVon(TODAY) : MF.fokus + v * 7 * (MF.D?.N || 1); MF.zentrieren = true; mfZeichnen(); return; }
   if(!canEditRes(MF.art === 'wagen' ? 'fahrzeug' : 'maschine')) return;
   const ws = e.target.closest('[data-wsegx]'); if(ws){ e.stopPropagation(); const z = RESE.find(o => o.id === ws.dataset.wsegx); if(z){ await vehWeg(z); computeRU(); mfZeichnen(); } return; }
   const wg = e.target.closest('[data-wegx]'); if(wg){ e.stopPropagation(); const z = RESE.find(o => o.id === wg.dataset.wegx); if(!z) return;
