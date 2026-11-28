@@ -575,6 +575,7 @@ body.kopiert, body.kopiert *{cursor:copy !important;}
 .mfen .mf-gr-ab{margin-top:14px;border-top:1px solid #DDE2E8;}
 .mfen .mf-leer{height:12px;border-bottom:0;}
 .mfen .mf-b.ausf{background:repeating-linear-gradient(135deg,#8B9097 0 4px,#A3A8AE 4px 8px);color:#fff;} .mfen .mf-b[data-stw]{pointer-events:auto;cursor:ew-resize;} .mfmenu{position:fixed;z-index:1000;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(50,62,78,.2);padding:8px;min-width:230px;max-height:70vh;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:2px;} .mfmenu b{padding:4px 8px 2px;} .mfmenu .mm-seg{display:flex;gap:4px;padding:4px 6px 6px;} .mfmenu .mm-seg button{all:unset;cursor:pointer;flex:1;text-align:center;padding:4px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;} .mfmenu .mm-seg button.on{background:#323E4E;color:#fff;border-color:#323E4E;} .mfmenu .mm-it{all:unset;cursor:pointer;padding:6px 8px;border-radius:6px;} .mfmenu .mm-it:hover{background:#F5F7F9;} .mfmenu .mm-sep{height:1px;background:#EEF1F4;margin:4px 0;} .mfmenu .mm-h{font-size:11px;color:#6B7178;padding:4px 8px 0;}
+body .dlg{z-index:1100;} /* Rückfragen auch über dem Maschinen-/Lieferwagen-Fenster */
 .resrahmen{position:absolute;box-sizing:border-box;border:2px solid #D1DB5F;border-radius:5px;background:rgba(209,219,95,.08);pointer-events:none;z-index:3;} .resrahmen > span{display:none;position:absolute;left:5px;top:-1px;z-index:20;box-shadow:0 2px 6px rgba(35,43,53,.18);max-width:calc(100% - 10px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;font-weight:700;line-height:12px;color:#323E4E;background:#D1DB5F;padding:0 6px 1px;border-radius:0 0 4px 4px;} .resrahmen.zeig{z-index:30;} .resrahmen.zeig > span{display:block;} /* Platz reservieren (2026-11-28): Schild nur beim Darüberfahren, liegt über den Terminen */
 .teamband{position:absolute;bottom:0;height:4px;background:#323E4E;opacity:.85;border-radius:3px 3px 0 0;pointer-events:none;z-index:5;} /* Team-Tag: Band im Datumskopf */
 .row.teamz .azi{top:3px;} /* Arbeitsstart in der Team-Zeile */
@@ -3245,8 +3246,12 @@ function wfZiehStart(e){
     if(z && (!bewegt || (ka === a0 && kb === b0))){ mfZeichnen(); return; }
     const s = ka / 2, en = (kb + 1) / 2;
     // Gesperrt, wo der Wagen schon bei jemand anderem ist (Stammfahrzeug nur an Tagen, an denen der Fahrer abwesend oder der Wagen freigegeben ist)
-    if(!(r.stamm_person_id === mid && !z)){ const ks = rSlots(s, en), bes = (RU[r.id]?.list || []).find(x => x.mid !== mid && x.id !== z?.id && x.slots.some(k => ks.includes(k) && !x.evtl?.has(k)));
-      if(bes){ const k = bes.slots.find(k => ks.includes(k) && !bes.evtl?.has(k)); toast(`${resName(r)} ist am ${dLab(k >> 1)} schon bei ${first(P[bes.mid]?.name || '')} – dort nicht verfügbar`, null, true); mfZeichnen(); return; } }
+    // Zuteilung einer anderen Person: gesperrt. Stammfahrzeug einer anderen Person: Rückfrage (sie hat dann an diesen Tagen keinen Wagen).
+    let stammVon = null;
+    if(!(r.stamm_person_id === mid && !z)){ const ks = rSlots(s, en), beleg = (RU[r.id]?.list || []).filter(x => x.mid !== mid && x.id !== z?.id && x.slots.some(k => ks.includes(k) && !x.evtl?.has(k)));
+      const bes = beleg.find(x => !x.stamm); if(bes){ const k = bes.slots.find(k => ks.includes(k) && !bes.evtl?.has(k)); toast(`${resName(r)} ist am ${dLab(k >> 1)} schon bei ${first(P[bes.mid]?.name || (bes.ausfall ? bes.z.txt : ''))} – dort nicht verfügbar`, null, true); mfZeichnen(); return; }
+      stammVon = beleg.find(x => x.stamm) || null; }
+    const weiter = async () => {
     if(z){ // eigene Zuteilung (und eine dazu gehörende Freigabe beim Stamm-Fahrer) mitziehen
       const weg = RESE.find(o => o.rid === z.rid && o.art === 'stamm_weg' && o.s === z.s && o.e === z.e), alt = { s: z.s, e: z.e };
       Object.assign(z, { s, e: en }); if(weg) Object.assign(weg, { s, e: en }); computeRU(); mfZeichnen(); setTimeout(() => { if(VIEW === 'plan') renderRows(); });
@@ -3260,6 +3265,9 @@ function wfZiehStart(e){
       if(error){ fehler(error, 'Freigeben'); RESE = RESE.filter(o => o !== tmp); computeRU(); mfZeichnen(); return; } tmp.id = data.id;
       toast(`${resName(r)} freigegeben: ${spanLabel({ s, e: en })}`); return; }
     await assignVeh(r, s, en, mid); computeRU(); mfZeichnen(); };
+    if(stammVon) bestaetige(`${resName(r)} für ${first(P[mid]?.name)}?`, `<div>${esc(first(P[stammVon.mid]?.name || ''))} hat das Stammfahrzeug ${esc(spanLabel({ s, e: en }))} und hat dann an diesen Tagen keinen Wagen.</div>`, 'Trotzdem', weiter);
+    else await weiter();
+    if(stammVon) mfZeichnen(); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
 // ---------------------------------------------------------------------------
