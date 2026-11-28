@@ -143,7 +143,8 @@ Deno.serve(async () => {
       const setM = new Set(markiert);
       // alle bekannten Mails seitenweise (eine in()-Abfrage mit tausenden IDs wäre zu lang)
       const BEK = new Map<string, string>();
-      for (let von = 0; ; von += 1000) { const { data: s } = await admin.from('pendenz_mail').select('gmail_id,status').range(von, von + 999); (s || []).forEach((x: any) => BEK.set(x.gmail_id, x.status)); if (!s || s.length < 1000) break; }
+      // feste Reihenfolge (order), sonst überspringt das seitenweise Lesen Zeilen → Mail gilt fälschlich als neu (2026-11-28: 617× «Treesse»)
+      for (let von = 0; ; von += 1000) { const { data: s, error: se } = await admin.from('pendenz_mail').select('gmail_id,status').order('gmail_id').order('status').range(von, von + 999); if (se) throw se; (s || []).forEach((x: any) => BEK.set(x.gmail_id, x.status)); if (!s || s.length < 1000) break; }
       const bekannt = [...BEK.values()].some((s) => s.startsWith('stern'));
       if (!bekannt) {
         // Start: vorhandene Sterne nur vermerken (Mails, die schon als Alias-Pendenz da sind, bleiben unberührt)
@@ -159,9 +160,12 @@ Deno.serve(async () => {
         const frisch = markiert.filter((id) => wieder.includes(id) || !BEK.has(id)).slice(0, 8);
         for (const id of frisch.reverse()) {
           try {
+            // Sicherheitsnetz: direkt nachfragen, ob die Mail doch schon vermerkt ist (nicht «wieder markiert»)
+            if (!wieder.includes(id)) { const { data: da } = await admin.from('pendenz_mail').select('gmail_id').eq('gmail_id', id).limit(1); if (da && da.length) continue; }
             const m = await gmail('messages/' + id + '?format=full');
             const r = await pendenzAusMail(m, sternBoard, 'stern');
-            await admin.from('pendenz_mail').insert({ gmail_id: id, pendenz_id: r.pendenz_id, an: KONTO, von: r.von, betreff: r.betreff, status: 'stern' });
+            const { error: ie } = await admin.from('pendenz_mail').insert({ gmail_id: id, pendenz_id: r.pendenz_id, an: KONTO, von: r.von, betreff: r.betreff, status: 'stern' });
+            if (ie) { if (r.pendenz_id) await admin.from('pendenz').delete().eq('id', r.pendenz_id); throw ie; }   // Vermerk ging nicht → Pendenz wieder weg, sonst entsteht sie bei jedem Lauf neu
             stern.neu++;
           } catch (e) { await admin.from('pendenz_mail').insert({ gmail_id: id, an: KONTO, status: 'fehler', fehler: 'Stern: ' + String((e as any)?.message || e).slice(0, 480) }); }
         }
