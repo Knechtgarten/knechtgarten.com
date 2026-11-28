@@ -1837,11 +1837,18 @@ let DUPS = [], LEER = {}; // LEER: Vorarbeiter-Halbtage ohne Auftrag und ohne Hi
 let WFEHLT = new Map();
 function computeWagenFehlt(){
   WFEHLT = new Map(); if(EINGEBETTET || !RES.some(r => r.typ === 'fahrzeug' && r.aktiv)) return;
-  const per = {};
-  ALL.forEach(it => { if(!(it.kind === 'baustelle' || (it.kind === 'termin' && it.kid)) || it.ok === false /* nur Einsätze bei Kunden (inkl. Pflege), keine Kurse/Schule */ || !LAY[it.id] || mkKat(it.mid) !== 'p' || istTeamZeile(it.mid) || P[it.mid]?.ist_ablage) return;
-    const v = per[it.mid] ??= vehOn(it.mid), tage = new Map();
-    LAY[it.id].free.forEach(k => { const d = k >> 1; if(d < TODAY) return; if(!(v[k] || []).length) tage.set(d, true); else if(!tage.has(d)) tage.set(d, false); });
-    tage.forEach((fehlt, d) => { if(!fehlt) return; const l = WFEHLT.get(d) || []; if(!l.some(x => x.mid === it.mid)) l.push({ mid: it.mid, lab: labOf(it) }); WFEHLT.set(d, l); }); });
+  PERSONEN.forEach(p => { const mid = p.id; if(!p.aktiv || p.ist_ablage || mkKat(mid) !== 'p' || istTeamZeile(mid)) return;
+    const bed = wagenBedarf(mid); if(!bed.length) return; const v = vehOn(mid);
+    bed.forEach(o => { const tage = new Map();
+      o.slots.forEach(k => { const d = k >> 1; if(d < TODAY) return; if(!(v[k] || []).length) tage.set(d, true); else if(!tage.has(d)) tage.set(d, false); });
+      tage.forEach((fehlt, d) => { if(!fehlt) return; const l = WFEHLT.get(d) || []; if(!l.some(x => x.mid === mid)) l.push({ mid, lab: o.lab }); WFEHLT.set(d, l); }); }); });
+}
+// Einsätze einer Person, die einen Lieferwagen brauchen: Baustellen und Termine bei Kunden (auch Pflege), terminiert oder
+// nicht, dazu die Pflege-Vorschläge in ihrer Zeile (ganzer Tag). [{ id, lab, slots }] (2026-11-28)
+function wagenBedarf(mid){ const out = [];
+  ALL.forEach(it => { if(it.mid !== mid || !(it.kind === 'baustelle' || (it.kind === 'termin' && it.kid)) || !LAY[it.id]) return; out.push({ id: it.id, lab: labOf(it) + (it.ok === false ? ' · Terminierung offen' : ''), slots: LAY[it.id].free }); });
+  ['p:', 'pf:'].forEach(pre => (PROVLAY[pre + mid] || []).forEach(x => { const d = Math.floor(x.s); out.push({ id: 'pv:' + x.p.id, lab: kName(KUNDEN[x.p.kid]) + ' · Terminierung offen', slots: [d * 2, d * 2 + 1] }); }));
+  return out;
 }
 const wfText = d => 'Kein Lieferwagen: ' + (WFEHLT.get(d) || []).map(x => `${first(P[x.mid]?.name)} (${x.lab})`).join(', ');
 const wfKopf = () => layer !== 'p' && !fzPers() ? '' : [...WFEHLT.keys()].map(d => `<div class="wfh" style="left:${X(d)}px;width:${wdW(d)}px" title="${esc(wfText(d))}">${WFEHLT.get(d).length}</div>`).join('');
@@ -1909,7 +1916,7 @@ function compute(){
   ALL.forEach(b => { if(istOffen(b) || istKurs(b) || !(b.kind === 'baustelle' || (b.kind === 'termin' && b.e - b.s >= 2 / 12 - 1e-6)) || !(hilfsBlock(b.mid) ? !!b.kid : P[b.mid]?.ist_vorarbeiter) || !LAY[b.id] || LAY[b.id].mini) return; const c = cover[b.mid] || new Set(), A = soloSet(b), L = LAY[b.id];
     L.solo = L.free.filter(k => A.has(k)); L.soloCf = new Set(L.solo.filter(k => c.has(k)));
     L.miss = L.free.filter(k => !c.has(k) && !A.has(k) && k >= TODAY * 2); L.vorarb = true; });
-  computeRU(); computeWagenFehlt(); computeProv(); computeSvc();
+  computeRU(); computeProv(); computeWagenFehlt(); computeSvc(); // Wagen fehlt braucht die Pflege-Vorschläge
 }
 const spanLabel = it => {
   const d0 = Math.floor(it.s + 1e-9), d1 = Math.ceil(it.e - 1e-9) - 1;
@@ -2959,9 +2966,8 @@ function fzPersonRows(W, bgx){
     if(!ps.length) return;
     h += `<div class="row ov mgrpk"><div class="nm">${esc(g.name)}</div><div class="lane" style="width:${W}px;height:20px"></div></div>`;
     ps.forEach(p => {
-      let weiss = ''; const need = new Set(); ALL.forEach(it => { if(it.mid !== p.id || !(it.kind === 'baustelle' || (it.kind === 'termin' && it.kid)) || it.ok === false || !LAY[it.id]) return;
-        LAY[it.id].free.forEach(k => need.add(k));
-        segsOf(LAY[it.id].free).forEach(([a, b]) => weiss += `<div class="fzw" data-fzi="${it.id}" style="left:${X(a)}px;width:${XW(a, b)}px" title="${esc(labOf(it))}"></div>`); });
+      let weiss = ''; const need = new Set(); wagenBedarf(p.id).forEach(o => { o.slots.forEach(k => need.add(k));
+        segsOf(o.slots).forEach(([a, b]) => weiss += `<div class="fzw" data-fzi="${esc(o.id)}" style="left:${X(a)}px;width:${XW(a, b)}px" title="${esc(o.lab)}"></div>`); });
       const ents = []; veh.forEach(r => (RU[r.id]?.list || []).forEach(x => { if(x.mid === p.id && !x.ausfall && x.slots.length) ents.push({ r, x, f: Math.min(...x.slots) }); }));
       ents.sort((a, b) => (b.x.stamm - a.x.stamm) || a.f - b.f);
       const lanes = []; ents.forEach(o => { let l = lanes.findIndex(L => !o.x.slots.some(k => L.has(k))); if(l < 0){ l = lanes.length; lanes.push(new Set()); } o.x.slots.forEach(k => lanes[l].add(k)); o.ln = l; });
