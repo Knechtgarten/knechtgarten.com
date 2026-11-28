@@ -563,6 +563,14 @@ body.kopiert, body.kopiert *{cursor:copy !important;}
 .mfen .mf-b.and{background:#C9CED5;color:#323E4E;} .mfen .mf-b.hier{z-index:1;} .mfen .mf-b.dop{background:#E8894A;z-index:2;} .mfen .mf-b.zieh{background:rgba(50,62,78,.35);z-index:3;}
 .mfen .mf-fuss{display:flex;align-items:center;gap:14px;padding:10px 16px 12px;border-top:1px solid #EEF1F4;color:#4A5460;flex-wrap:wrap;} .mfen .mf-fuss > span{display:flex;align-items:center;gap:6px;} .mfen .mf-tip{flex:1;justify-content:flex-end;color:#6B7178;}
 .mfen .mf-lg{width:18px;height:10px;border-radius:3px;display:inline-block;} .mfen .mf-lg.and{background:#C9CED5;} .mfen .mf-lg.dop{background:#E8894A;}
+.mfen .mf-grund{position:absolute;top:0;bottom:0;pointer-events:none;z-index:0;} .mfen .mf-hd2{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #EEF1F4;}
+.mfen .mf-bau{position:absolute;top:0;bottom:0;background:rgba(214,231,244,.35);} .mfen .mf-heute{position:absolute;top:0;bottom:0;background:rgba(209,219,95,.18);}
+.mfen .mf-zeile,.mfen .mf-gr{position:relative;z-index:1;} .mfen .mf-zeile .mf-l{background:transparent;}
+.mfen .mf-modi{display:flex;align-self:center;} .mfen .mf-kopf > .btn{align-self:center;}
+.mfen .mf-b.hier{pointer-events:auto;cursor:grab;touch-action:none;} .mfen .mf-b.hier:active{cursor:grabbing;}
+.mfen .mf-x{all:unset;display:none;position:absolute;right:3px;top:2px;width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.9);color:#323E4E;cursor:pointer;align-items:center;justify-content:center;}
+.mfen .mf-x svg{width:10px;height:10px;} .mfen .mf-b.hier:hover .mf-x{display:flex;}
+.mfen .mf-n.an{font-weight:700;} .mfen .mf-n i{display:none;}
 .resrahmen{position:absolute;box-sizing:border-box;border:2px solid #D1DB5F;border-radius:5px;background:rgba(209,219,95,.08);pointer-events:none;z-index:3;} .resrahmen > span{display:none;position:absolute;left:5px;top:-1px;z-index:20;box-shadow:0 2px 6px rgba(35,43,53,.18);max-width:calc(100% - 10px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;font-weight:700;line-height:12px;color:#323E4E;background:#D1DB5F;padding:0 6px 1px;border-radius:0 0 4px 4px;} .resrahmen.zeig{z-index:30;} .resrahmen.zeig > span{display:block;} /* Platz reservieren (2026-11-28): Schild nur beim Darüberfahren, liegt über den Terminen */
 .teamband{position:absolute;bottom:0;height:4px;background:#323E4E;opacity:.85;border-radius:3px 3px 0 0;pointer-events:none;z-index:5;} /* Team-Tag: Band im Datumskopf */
 .row.teamz .azi{top:3px;} /* Arbeitsstart in der Team-Zeile */
@@ -3011,29 +3019,37 @@ const ziel = rid => String(rid).startsWith('T:') ? { typ_eintrag_id: rid.slice(2
 // ---------------------------------------------------------------------------
 let MF = null; // { id, el }
 const MF_GRP = ['Bagger', 'Dumper', 'Diverse Maschinen'];
+// Eigene Zeitachse, nach der Baustelle ausgerichtet: Ansicht Woche / 3 Wochen / Monat / Quartal (automatisch oder von Hand),
+// Wochenenden schmal, Kalender füllt die ganze Breite, seitwärts scrollbar (Vergangenheit/Zukunft). (2026-11-28)
+const MF_MODI = [['woche', 'Woche', 7], ['w3', '3 Wochen', 21], ['monat', 'Monat', 31], ['quartal', 'Quartal', 92]];
+const MF_WE = .35, MF_NW = 230; // Breite Wochenende (Anteil Werktag), Breite Namensspalte
 function maschFenster(it, rect){
   if(!it) return; schliesseMF();
   const el = document.createElement('section'); el.className = 'mfen'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Maschinen für ' + labOf(it));
-  document.body.appendChild(el); MF = { id: it.id, el };
-  const w = Math.min(innerWidth - 48, 1600); el.style.width = w + 'px'; el.style.left = Math.round((innerWidth - w) / 2) + 'px';
+  document.body.appendChild(el); MF = { id: it.id, el, modus: null, zentrieren: true };
+  const w = Math.min(innerWidth - 48, 1700); el.style.width = w + 'px'; el.style.left = Math.round((innerWidth - w) / 2) + 'px';
   el.style.top = '64px'; el.style.height = Math.max(360, innerHeight - 96) + 'px';
-  el.addEventListener('click', mfKlick); el.addEventListener('pointerdown', mfZiehStart);
+  el.addEventListener('click', mfKlick); el.addEventListener('pointerdown', mfZiehStart); el.addEventListener('pointermove', mfHover);
   mfZeichnen();
-  const b = MF.el.querySelector('.mf-scroll'), D = MF.D; if(b && D) b.scrollLeft = Math.max(0, D.px(Math.floor(it.s)) - 40); // Baustelle links im Blick
 }
 function schliesseMF(){ if(MF){ MF.el.remove(); MF = null; } }
 addEventListener('keydown', e => { if(e.key === 'Escape' && MF){ e.stopPropagation(); schliesseMF(); } }, true);
-// Gleiche Zeitachse wie der Planer dahinter (gleicher Zoom, Wochenenden schmal), nur etwas kleiner
-const MF_F = 0.9;
 function mfDaten(){
   const it = byId(MF.id); if(!it) return null;
-  const pad = Math.max(3, Math.round(160 / Math.max(1, dayW)));
-  const d0 = Math.floor(it.s + 1e-9) - pad, d1 = Math.ceil(it.e - 1e-9) + pad, x0 = X(d0), px = u => (X(u) - x0) * MF_F;
+  const a = Math.floor(it.s + 1e-9), b = Math.ceil(it.e - 1e-9), lang = b - a;
+  const auto = (MF_MODI.find(m => m[2] >= lang / .6) || MF_MODI[3])[0], modus = MF.modus || auto, N = MF_MODI.find(m => m[0] === modus)[2];
+  const sicht = Math.max(300, MF.el.clientWidth - MF_NW - 20);
+  const gew = d => isOff(d) && !FEIER.has(d) ? MF_WE : 1; // Wochenende schmal, Feiertage normal breit (grau)
+  let su = 0; for(let i = 0; i < N; i++) su += [1, 1, 1, 1, 1, MF_WE, MF_WE][i % 7];
+  const DW = sicht / su, rand = Math.max(N * 2, 28), d0 = a - rand, d1 = b + rand;
+  const cum = [0]; for(let d = d0; d < d1; d++) cum.push(cum[cum.length - 1] + gew(d) * DW);
+  const px = u => { const i = Math.max(0, Math.min(d1 - d0, Math.floor(u) - d0)); return i >= d1 - d0 ? cum[d1 - d0] : cum[i] + (u - (d0 + i)) * (cum[i + 1] - cum[i]); };
+  const ux = x => { let lo = 0, hi = d1 - d0; while(lo < hi){ const m = (lo + hi) >> 1; if(cum[m + 1] <= x) lo = m + 1; else hi = m; } const w = cum[lo + 1] - cum[lo] || 1; return d0 + lo + Math.max(0, Math.min(1, (x - cum[lo]) / w)); };
   const all = rSlots(it.s, it.e), n = all.length;
-  const masch = RES.filter(r => r.typ === 'maschine' && r.aktiv !== false).sort((a, b) => String(a.nummer || a.name).localeCompare(String(b.nummer || b.name), 'de', { numeric: true }));
-  return { it, d0, d1, x0, px, LW: Math.ceil(px(d1)), all, n, masch };
+  const masch = RES.filter(r => r.typ === 'maschine' && r.aktiv !== false).sort((x, y) => String(x.nummer || x.name).localeCompare(String(y.nummer || y.name), 'de', { numeric: true }));
+  return { it, a, b, d0, d1, DW, px, ux, LW: Math.ceil(cum[d1 - d0]), all, n, masch, modus, auto, sicht };
 }
-// Halbtage → Abschnitte in Pixeln; über Wochenende/Feiertag hinweg zusammenhängend (wie die Balken im Planer)
+// Halbtage → Abschnitte in Pixeln; über Wochenende/Feiertag hinweg zusammenhängend (wie im Planer)
 function mfSegs(slots, D){
   const ks = [...slots].filter(k => (k >> 1) >= D.d0 && (k >> 1) < D.d1).sort((a, b) => a - b), out = [];
   ks.forEach(k => { const L = out[out.length - 1]; let an = !!L && L[1] === k;
@@ -3043,23 +3059,26 @@ function mfSegs(slots, D){
 }
 function mfZeichnen(){
   if(!MF) return; const D = mfDaten(); if(!D){ schliesseMF(); return; }
-  const { it, d0, d1, px, LW } = D; MF.D = D;
-  const sc = MF.el.querySelector('.mf-scroll'), sl = sc ? sc.scrollLeft : null, st = sc ? sc.scrollTop : 0;
-  // Kopf: Monat, KW, Tage (Tage nur, wenn breit genug) – wie im Planer
+  const { it, d0, d1, px, LW, DW } = D; MF.D = D;
+  const sc = MF.el.querySelector('.mf-scroll'), sl = sc ? sc.scrollLeft : 0, st = sc ? sc.scrollTop : 0;
   let mon = '', kwz = '', tag = '', grund = '';
   for(let d = d0; d < d1; d++){ const x = dDate(d), l = px(d), w = px(d + 1) - l;
-    if(d === d0 || x.getDate() === 1) mon += `<span style="left:${l}px">${x.toLocaleDateString('de-CH', { month: 'long', year: 'numeric' })}</span>`;
-    if(x.getDay() === 1 || d === d0){ let e = d + 1; while(e < d1 && dDate(e).getDay() !== 1) e++; if(px(e) - l >= 36) kwz += `<span style="left:${l}px;width:${px(e) - l}px">KW ${kw(d)}</span>`; grund += `<i class="mf-wk" style="left:${l}px"></i>`; }
+    if(x.getDate() === 1 || d === d0) mon += `<span style="left:${l}px">${x.toLocaleDateString('de-CH', { month: 'long', year: 'numeric' })}</span>`;
+    if(x.getDay() === 1){ let e = d + 1; while(e < d1 && dDate(e).getDay() !== 1) e++; kwz += `<span style="left:${l}px;width:${px(e) - l}px">KW ${kw(d)}</span>`; grund += `<i class="mf-wk" style="left:${l}px"></i>`; }
     if(isOff(d)) grund += `<i class="mf-we" style="left:${l}px;width:${w}px"></i>`;
-    else if(dayW * MF_F >= 13) tag += `<span style="left:${l}px;width:${w}px">${x.getDate()}</span>`; }
-  const bar = (a, b, cls, t, tip, st2 = '') => `<div class="mf-b ${cls}" style="left:${a + 1}px;width:${Math.max(3, b - a - 2)}px;${st2}" title="${esc(tip)}">${esc(t)}</div>`;
-  const bs = barStyle(it), bauBars = mfSegs(D.all, D).map(([a, b]) => bar(a, b, 'bau', labOf(it), labOf(it) + ' · ' + spanLabel(it), `background:${bs.bg};color:${bs.fg}`)).join('');
-  const lane = (inner, attr = '') => `<div class="mf-l"${attr} style="width:${LW}px">${grund}${inner}</div>`;
+    else { if(DW >= 18) tag += `<span style="left:${l}px;width:${w}px">${DW >= 46 ? WD[x.getDay()] + ' ' : ''}${x.getDate()}</span>`; if(DW >= 46) grund += `<i class="mf-hd2" style="left:${l + w / 2}px"></i>`; }
+    if(d === TODAY) grund += `<i class="mf-heute" style="left:${l}px;width:${w}px"></i>`; }
+  const ba = px(it.s), bb = px(it.e); grund += `<i class="mf-bau" style="left:${ba}px;width:${bb - ba}px"></i>`;
+  const bs = barStyle(it), farbe = `background:${bs.bg};color:${bs.fg}`;
+  const bar = (a, b, cls, t, tip, st2 = '', attr = '') => `<div class="mf-b ${cls}"${attr} style="left:${a + 1}px;width:${Math.max(3, b - a - 2)}px;${st2}" title="${esc(tip)}">${esc(t)}</div>`;
+  const bauBars = mfSegs(D.all, D).map(([a, b]) => bar(a, b, 'bau', labOf(it), labOf(it) + ' · ' + spanLabel(it), farbe)).join('');
+  const knoepfe = MF_MODI.map(([k, t]) => `<button type="button" class="${D.modus === k ? 'on' : ''}" data-mfm="${k}"${D.auto === k ? ' title="passt zur Baustelle"' : ''}>${t}</button>`).join('');
   let h = `<div class="mf-kopf"><div><span class="mf-ue">Maschinen</span><b>${esc(labOf(it))}</b><span class="mf-sub">${esc((P[it.mid]?.name || '') + ' · ' + spanLabel(it))}</span></div>
+    <div class="mf-modi seg">${knoepfe}</div><button type="button" class="btn btn-ghost" data-mf="mitte" title="Baustelle in die Mitte">Zur Baustelle</button>
     <button type="button" class="kg-ibtn" data-mf="zu" title="Schliessen (Esc)" aria-label="Schliessen">${I('x')}</button></div>
-    <div class="mf-scroll"><div class="mf-inner" style="width:${230 + LW}px">
+    <div class="mf-scroll"><div class="mf-inner" style="width:${MF_NW + LW}px"><div class="mf-grund" style="left:${MF_NW}px;width:${LW}px">${grund}</div>
     <div class="mf-hd"><div class="mf-n"></div><div class="mf-l mf-hl" style="width:${LW}px"><div class="mf-mon">${mon}</div><div class="mf-kw">${kwz}</div>${tag ? `<div class="mf-tg">${tag}</div>` : ''}</div></div>
-    <div class="mf-zeile mf-bauz"><div class="mf-n"><span>${esc(first(P[it.mid]?.name || ''))}</span></div>${lane(bauBars)}</div>`;
+    <div class="mf-zeile mf-bauz"><div class="mf-n"><span>${esc(first(P[it.mid]?.name || ''))}</span></div><div class="mf-l" style="width:${LW}px">${bauBars}</div></div>`;
   MF_GRP.forEach(g => {
     const ms = D.masch.filter(r => maschGruppe(r) === g); if(!ms.length) return;
     h += `<div class="mf-gr"><span>${esc(g)}</span></div>`;
@@ -3067,44 +3086,58 @@ function mfZeichnen(){
       const lst = (RU[r.id]?.list || []).filter(x => x.masch), mein = lst.filter(x => x.bau === it.id), andere = lst.filter(x => x.bau !== it.id);
       const ownK = new Set(mein.flatMap(x => x.slots)), bars = [];
       andere.forEach(x => { const b = byId(x.bau); const t = (b ? labOf(b) : '') + (b && P[b.mid] ? ' · ' + first(P[b.mid].name) : '');
-        mfSegs(x.slots, D).forEach(([a, c]) => bars.push(bar(a, c, 'and', t, 'Schon eingeplant: ' + t)));
+        mfSegs(x.slots, D).forEach(([a, c]) => bars.push(bar(a, c, 'and', t, 'Eingeplant: ' + t)));
         mfSegs(x.slots.filter(k => ownK.has(k)), D).forEach(([a, c]) => bars.push(bar(a, c, 'dop', '', 'Doppelt: auch bei ' + t))); });
-      mfSegs(ownK, D).forEach(([a, c]) => bars.push(bar(a, c, 'hier', labOf(it), 'Hier eingeplant – in der Zeile ziehen, um die Tage zu ändern', `background:${bs.bg};color:${bs.fg}`)));
-      h += `<div class="mf-zeile"><button type="button" class="mf-n${mein.length ? ' an' : ''}" data-mfr="${r.id}" title="${mein.length ? 'Klick: für diese Baustelle entfernen' : 'Klick: für die ganze Dauer einplanen'}"><i></i><span>${esc(resName(r))}</span></button>${lane(bars.join(''), ` data-mfl="${r.id}"`)}</div>`;
+      mein.forEach(x => mfSegs(x.slots, D).forEach(([a, c]) => bars.push(bar(a, c, 'hier', labOf(it), 'Ziehen = verschieben · Enden ziehen = kürzen/verlängern', farbe, ` data-seg="${x.id}"`)
+        .replace('</div>', `<button type="button" class="mf-x" data-segx="${x.id}" title="Abschnitt löschen" aria-label="Abschnitt löschen">${I('x')}</button></div>`))));
+      h += `<div class="mf-zeile"><div class="mf-n${mein.length ? ' an' : ''}"><span>${esc(resName(r))}</span></div><div class="mf-l" data-mfl="${r.id}" style="width:${LW}px">${bars.join('')}</div></div>`;
     });
   });
   h += `</div></div><div class="mf-fuss"><span><i class="mf-lg" style="background:${bs.bg}"></i>hier eingeplant</span><span><i class="mf-lg and"></i>anderswo eingeplant</span><span><i class="mf-lg dop"></i>doppelt</span>
-    <span class="mf-tip">Klick auf den Namen = ganze Dauer · in der Zeile ziehen = einzelne Tage</span><button type="button" class="btn btn-primary" data-mf="zu">Fertig</button></div>`;
+    <span class="mf-tip">In der Zeile aufziehen = einplanen · Balken ziehen = verschieben · Enden ziehen = kürzen · × = löschen</span><button type="button" class="btn btn-primary" data-mf="zu">Fertig</button></div>`;
   MF.el.innerHTML = h;
-  const sc2 = MF.el.querySelector('.mf-scroll'); if(sc2 && sl != null){ sc2.scrollLeft = sl; sc2.scrollTop = st; }
+  const sc2 = MF.el.querySelector('.mf-scroll');
+  if(MF.zentrieren){ MF.zentrieren = false; sc2.scrollLeft = Math.max(0, (ba + bb) / 2 - D.sicht / 2); } else { sc2.scrollLeft = sl; sc2.scrollTop = st; }
 }
 async function mfKlick(e){
   if(e.target.closest('[data-mf="zu"]')){ schliesseMF(); return; }
-  const b = e.target.closest('[data-mfr]'); if(!b || !canEditRes('maschine')) return;
-  const rid = b.dataset.mfr, it = byId(MF.id), r = resById(rid);
-  const meine = RESE.filter(z => z.rid === rid && z.eid === it.id && z.art === 'zuteilung');
-  if(meine.length){ for(const z of meine) await sb.from('planer_ressource_einsatz').delete().eq('id', z.id); await neuLaden(); toast(`${resName(r)} entfernt`); }
-  else if(await resInsert({ ressource_id: rid, einsatz_id: it.id, fest: true })) toast(`${resName(r)} für ${labOf(it)}`);
-  mfZeichnen();
+  if(e.target.closest('[data-mf="mitte"]')){ MF.zentrieren = true; mfZeichnen(); return; }
+  const m = e.target.closest('[data-mfm]'); if(m){ MF.modus = m.dataset.mfm; MF.zentrieren = true; mfZeichnen(); return; }
+  const x = e.target.closest('[data-segx]'); if(!x || !canEditRes('maschine')) return;
+  e.stopPropagation(); const z = RESE.find(o => o.id === x.dataset.segx), r = resById(z?.rid);
+  if(z && await resDelete(z.id)) toast(`${resName(r)}: Abschnitt gelöscht`); mfZeichnen();
 }
-// Ziehen in einer Maschinenzeile: Halbtage von–bis innerhalb der Baustelle
+// Cursor an den Balkenenden
+function mfHover(e){ const s = e.target.closest('[data-seg]'); if(!s || MF?.zieht) return; const r = s.getBoundingClientRect(), x = e.clientX;
+  s.style.cursor = x - r.left < 7 || r.right - x < 7 ? 'ew-resize' : 'grab'; }
+// Ziehen: leere Stelle = neuer Abschnitt; Balken = verschieben; Ende = kürzen/verlängern. Immer innerhalb der Baustelle, auf halbe Tage.
 function mfZiehStart(e){
-  const lane = e.target.closest('[data-mfl]'); if(!lane || e.button !== 0 || !canEditRes('maschine')) return;
-  e.preventDefault(); const rid = lane.dataset.mfl, R = lane.getBoundingClientRect(), D = MF.D;
-  const pos = cx => { const u = UX(D.x0 + Math.max(0, cx - R.left) / MF_F); return Math.max(D.d0 * 2, Math.min(D.d1 * 2 - 1, Math.floor(u * 2))); };
-  const a0 = pos(e.clientX); let a1 = a0;
-  const g = document.createElement('div'); g.className = 'mf-b zieh'; lane.appendChild(g);
-  const zeig = () => { const a = Math.min(a0, a1), b = Math.max(a0, a1) + 1; g.style.left = D.px(a / 2) + 'px'; g.style.width = (D.px(b / 2) - D.px(a / 2)) + 'px'; }; zeig();
-  const mv = ev => { a1 = pos(ev.clientX); zeig(); };
-  const up = async () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); g.remove();
-    const ka = Math.min(a0, a1), kb = Math.max(a0, a1);
-    const i0 = D.all.findIndex(x => x >= ka), i1 = D.all.reduce((m, x, i) => x <= kb ? i : m, -1);
-    if(i0 < 0 || i1 < i0){ toast('Nur innerhalb der Baustelle möglich', null, true); return; }
-    const row = { ab_slot: i0, bis_vor_ende_slot: D.n - 1 - i1, pausen: [] }, it = byId(MF.id), r = resById(rid);
-    const meine = RESE.filter(z => z.rid === rid && z.eid === it.id && z.art === 'zuteilung');
-    if(meine.length){ const { error } = await sb.from('planer_ressource_einsatz').update(row).eq('id', meine[0].id); if(error){ fehler(error, 'Maschine'); return; }
-      for(const z of meine.slice(1)) await sb.from('planer_ressource_einsatz').delete().eq('id', z.id); await neuLaden(); }
-    else await resInsert({ ressource_id: rid, einsatz_id: it.id, fest: true, ...row });
+  if(e.button !== 0 || e.target.closest('[data-segx]') || !canEditRes('maschine')) return;
+  const lane = e.target.closest('[data-mfl]'); if(!lane) return;
+  e.preventDefault(); const rid = lane.dataset.mfl, R = lane.getBoundingClientRect(), D = MF.D, it = byId(MF.id), r = resById(rid);
+  const kAt = cx => Math.floor(D.ux(Math.max(0, cx - R.left)) * 2);
+  const idxVon = k => { let i = D.all.findIndex(x => x >= k); return i < 0 ? D.n - 1 : i; }, idxBis = k => { let i = -1; D.all.forEach((x, j) => { if(x <= k) i = j; }); return i < 0 ? 0 : i; };
+  const seg = e.target.closest('[data-seg]'), z = seg ? RESE.find(o => o.id === seg.dataset.seg) : null;
+  let art = 'neu', i0, i1; const k0 = kAt(e.clientX);
+  if(z){ const sr = seg.getBoundingClientRect(); art = e.clientX - sr.left < 7 ? 'l' : sr.right - e.clientX < 7 ? 'r' : 'mv'; i0 = z.ab; i1 = D.n - 1 - z.bv; }
+  else { i0 = i1 = idxVon(k0); }
+  const a0 = i0, a1 = i1, kx0 = idxVon(k0);
+  const g = seg || Object.assign(document.createElement('div'), { className: 'mf-b zieh' }); if(!seg) lane.appendChild(g);
+  const zeig = () => { const L = D.px(D.all[i0] / 2), Rr = D.px((D.all[i1] + 1) / 2); g.style.left = L + 1 + 'px'; g.style.width = Math.max(3, Rr - L - 2) + 'px'; };
+  MF.zieht = true; zeig(); let bewegt = false;
+  const mv = ev => { const ki = idxVon(kAt(ev.clientX)), kb = idxBis(kAt(ev.clientX)); bewegt = true;
+    if(art === 'neu'){ i0 = Math.min(kx0, ki); i1 = Math.max(kx0, kb); }
+    else if(art === 'l') i0 = Math.min(ki, a1);
+    else if(art === 'r') i1 = Math.max(kb, a0);
+    else { const dlt = Math.max(-a0, Math.min(D.n - 1 - a1, ki - kx0)); i0 = a0 + dlt; i1 = a1 + dlt; }
+    zeig(); };
+  const up = async () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); MF.zieht = false;
+    if(!seg) g.remove();
+    if(z && (!bewegt || (i0 === a0 && i1 === a1))){ mfZeichnen(); return; }
+    if(i1 < i0){ mfZeichnen(); return; }
+    const row = { ab_slot: i0, bis_vor_ende_slot: D.n - 1 - i1, pausen: [] };
+    if(z){ const { error } = await sb.from('planer_ressource_einsatz').update(row).eq('id', z.id); if(error){ fehler(error, 'Maschine'); return; } await neuLaden(); }
+    else if(!await resInsert({ ressource_id: rid, einsatz_id: it.id, fest: true, ...row })) return;
     toast(`${resName(r)}: ${spanLabel({ s: D.all[i0] / 2, e: (D.all[i1] + 1) / 2 })}`); mfZeichnen(); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
@@ -5269,7 +5302,7 @@ function renderFeiertage(){
 // Live-Abgleich: Änderungen anderer erscheinen sofort
 // ---------------------------------------------------------------------------
 let reloadT = null;
-async function neuLaden(){ if(VORSCHAU) return; await ladeAlles(); if(drag) return; if(MF) mfZeichnen(); if(boardRef) renderBoard(); if(VIEW === 'plan'){ renderRows(); renderChips(); renderAuf(); if(selId && !byId(selId)) closePanel(); } else render(); }
+async function neuLaden(){ if(VORSCHAU) return; await ladeAlles(); if(drag) return; if(MF && !MF.zieht) mfZeichnen(); if(boardRef) renderBoard(); if(VIEW === 'plan'){ renderRows(); renderChips(); renderAuf(); if(selId && !byId(selId)) closePanel(); } else render(); }
 // ---------------------------------------------------------------------------
 // Verlauf / Zurück / Vorwärts (kg-verlauf.js, Tabelle verlauf, 2026-11-28)
 // ---------------------------------------------------------------------------
