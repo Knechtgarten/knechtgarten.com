@@ -1994,7 +1994,13 @@ const NAMEW = 170;
 const visW = () => Math.max(300, ($('tl')?.clientWidth || innerWidth) - NAMEW);
 // Breite eines Tages: Monat ≈ 5 Wochen, Quartal ≈ 13 Wochen, Jahr ≈ 53 Wochen im sichtbaren Bereich (mindestens die bisherigen Werte)
 // Ganze Pixel (Jahr: ganze Wochenbreite), sonst werden die Trennlinien im Hintergrund unscharf oder fallen weg
-function calcDayW(){ const v = visW(); WEK = zoom === 'woche' ? .5 : ZMON() ? .3 : ZQ() ? .35 : zoom === 'jahr' ? 0 : 1; const w = { jahr: Math.max(3.2, Math.floor(v / 53) / 5), quartal: Math.max(9, Math.round(v / (13 * (5 + 2 * WEK)))), halbjahr: Math.max(4, Math.round(v / (26 * (5 + 2 * WEK)) * 10) / 10), monat: Math.max(26, Math.round(v / (4 * (5 + 2 * WEK)))), mon2: Math.max(14, Math.round(v / (8.5 * (5 + 2 * WEK)))), woche: Math.max(60, Math.round(v / (5.2 + 2 * WEK))), tag: Math.max(500, v - 10) }[zoom]; if(WEK !== 1 && WEK > 0) WEK = Math.max(zoom === 'halbjahr' ? 2 : ZQ() ? 3 : zoom === 'mon2' ? 4 : ZMON() ? 6 : 30, Math.round(w * WEK)) / w; return w; }
+// Fahrzeuge «Planen»: links und rechts etwas Rand (Monat eine halbe Woche usw.), in Kalendertagen vor dem Montag (2026-11-28)
+const FZRAND = { woche: 3, monat: 4.5, mon2: 4.5, quartal: 7, halbjahr: 14, jahr: 21 };
+function fzRandTage(){ try { return !EINGEBETTET && fzPers() ? (FZRAND[zoom] || 0) : 0; } catch(e){ return 0; } }
+function fzRandU(){ const m = fzRandTage(); let u = 0; for(let i = 1; i <= Math.ceil(m); i++){ const f = Math.min(1, m - i + 1), we = i % 7 === 1 || i % 7 === 2; u += f * (we ? WEK : 1); } return u; } // Breite in Tages-Einheiten
+// Ansicht gewechselt: Tagesbreite neu (Planen hat Rand links/rechts), linker Tag bleibt
+function fzBreiteNeu(){ const t = tlEl(); const u = t ? UX(t.scrollLeft + RAND()) : TODAY; dayW = calcDayW(); renderRows(); scrollToU(u, 'left'); }
+function calcDayW(){ const v = visW(); WEK = zoom === 'woche' ? .5 : ZMON() ? .3 : ZQ() ? .35 : zoom === 'jahr' ? 0 : 1; const mr = 2 * fzRandU(); const w = { jahr: Math.max(3.2, Math.floor(v / (53 + mr / 5)) / 5), quartal: Math.max(9, Math.round(v / (13 * (5 + 2 * WEK) + mr))), halbjahr: Math.max(4, Math.round(v / (26 * (5 + 2 * WEK) + mr) * 10) / 10), monat: Math.max(26, Math.round(v / (4 * (5 + 2 * WEK) + mr))), mon2: Math.max(14, Math.round(v / (8.5 * (5 + 2 * WEK) + mr))), woche: Math.max(60, Math.round(v / (5.2 + 2 * WEK + mr))), tag: Math.max(500, v - 10) }[zoom]; if(WEK !== 1 && WEK > 0) WEK = Math.max(zoom === 'halbjahr' ? 2 : ZQ() ? 3 : zoom === 'mon2' ? 4 : ZMON() ? 6 : 30, Math.round(w * WEK)) / w; return w; }
 
 function renderPlan(){
   const main = $('appMain');
@@ -2017,8 +2023,8 @@ function renderPlan(){
       ${EINGEBETTET ? '' : `<div class="phpanel" id="phPanel"${PHOFFEN ? '' : ' hidden'}></div>`}
       <div class="planwrap"><div class="tlcol"><div class="tltop" id="tlTop" aria-hidden="true"><div></div></div><div class="tl${isBuero() ? ' sortable' : ''}" id="tl"></div></div><aside class="aufp" id="aufp"></aside></div>`;
     main.querySelectorAll('#zoomSeg button').forEach(b => b.onclick = () => setZoom(b.dataset.z));
-    main.querySelectorAll('#laySeg button').forEach(b => b.onclick = () => { if(b.dataset.l === layer) return; layer = b.dataset.l; openMid = null; lsSet('layer', layer); if(!EINGEBETTET) history.pushState({ ...(history.state || {}), layer }, ''); closePanel(); renderRows(); main.querySelectorAll('#laySeg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.l === layer)); });
-    main.querySelectorAll('#fzSeg button').forEach(b => b.onclick = () => { if(b.dataset.fz === FZANS) return; FZANS = b.dataset.fz; lsSet('fzAns', FZANS); renderRows(); });
+    main.querySelectorAll('#laySeg button').forEach(b => b.onclick = () => { if(b.dataset.l === layer) return; layer = b.dataset.l; openMid = null; lsSet('layer', layer); if(!EINGEBETTET) history.pushState({ ...(history.state || {}), layer }, ''); closePanel(); fzBreiteNeu(); main.querySelectorAll('#laySeg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.l === layer)); });
+    main.querySelectorAll('#fzSeg button').forEach(b => b.onclick = () => { if(b.dataset.fz === FZANS) return; FZANS = b.dataset.fz; lsSet('fzAns', FZANS); fzBreiteNeu(); });
     $('prevB').onclick = () => step(-1); $('nextB').onclick = () => step(1);
     $('todayB').onclick = () => goToday();
     $('dupZ').onclick = () => dupSpringen();
@@ -2089,7 +2095,7 @@ function tlTopSync(){ const t = tlEl(), o = $('tlTop'); if(!t || !o) return; o.f
   if(!o._b){ o._b = 1; o.addEventListener('scroll', () => { const t2 = tlEl(); if(t2 && Math.abs(t2.scrollLeft - o.scrollLeft) > 1) t2.scrollLeft = o.scrollLeft; }, { passive: true }); } }
 const centerU = () => { const t = tlEl(); return t ? UX(t.scrollLeft + visW() / 2) : TODAY + .5; };
 // Grauer Rand rechts der Namensspalte (fest, 16 px): der linke sichtbare Tag beginnt erst danach
-const RAND = () => EINGEBETTET ? 0 : zoom === 'woche' || ZMON() ? Math.round(dayW / 2) : zoom === 'tag' ? 30 : 14; // Woche/Monat: ein halber Tag
+const RAND = () => EINGEBETTET ? 0 : fzRandTage() ? Math.round(X(700) - X(700 - fzRandTage())) : zoom === 'woche' || ZMON() ? Math.round(dayW / 2) : zoom === 'tag' ? 30 : 14; // Woche/Monat: ein halber Tag
 function scrollToU(u, mode){ const t = tlEl(); if(!t) return; t.scrollLeft = Math.max(0, mode === 'center' ? X(u) - visW() / 2 : X(u) - RAND()); }
 function goToday(){ if(zoom === 'tag') scrollToU(TODAY, 'left'); else if(zoom === 'woche'){ const w = (dDate(TODAY).getDay() + 6) % 7; scrollToU(w >= 5 ? TODAY + 7 - w : TODAY - w, 'left'); } else scrollToU(TODAY - (zoom === 'jahr' ? 28 : ZQ() ? 7 : 0), 'left'); } // Monat: heute ganz links
 function step(dir){ const n = { jahr: 91, halbjahr: 56, quartal: 28, mon2: 28, monat: 14, woche: 7, tag: 1 }[zoom]; const t = tlEl(); t.scrollLeft = X(UX(t.scrollLeft + RAND()) + dir * n) - RAND(); }
