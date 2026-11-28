@@ -1251,7 +1251,32 @@ function zeitpunktHtml(ka){
     ${alt ? `<div class="zp-alt"><span>Bisher: ${wochenKurz(alt.wochen)}</span><span class="zp-altk"><select data-act="zp-alt-wt" aria-label="Wochentag für die fixen Tage">${wtOpt(0)}</select><button type="button" class="btn btn-ghost" data-act="zp-alt-ueb" title="Für jede bisherige Woche einen fixen Tag am gewählten Wochentag anlegen">Als fixe Tage übernehmen</button><button type="button" class="btn btn-ghost" data-act="zp-alt-weg" title="Hinweis entfernen, bisherige Wochen nicht übernehmen">Verwerfen</button></span></div>` : ''}
   </div>`;
 }
-async function speichereZp(ka, werte){ if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)){ Object.assign(ka, werte); render(); } }
+// Fixe Tage (2026-11-28): pro Tag höchstens ein Arbeitstag (9 Std.) – gezählt für denselben Kunden und dieselbe zuständige Person
+const TAG_MAX_MIN = 540;
+const minVon = ka => ka.dauer_min ?? (S.arbeiten.find(a => a.id === ka.arbeit_id)?.dauer_min) ?? 60;
+const kundeVonKa = ka => S.kk.find(k => k.id === ka.kunde_kategorie_id)?.kunde_id;
+const kaTitel = ka => (ka.arbeit_id && S.arbeiten.find(a => a.id === ka.arbeit_id)?.name) || ka.titel || 'Eigene Arbeit';
+function tagZuVoll(ka, fx, min){
+  const kd = kundeVonKa(ka);
+  for(const f of fx){ const andere = S.ka.filter(x => x.id !== ka.id && fixeTage(x).some(g => g.kw === f.kw && (g.wt || 1) === (f.wt || 1)) && (kundeVonKa(x) === kd || (ka.zustaendig_id && x.zustaendig_id === ka.zustaendig_id)));
+    const vor = andere.reduce((s, x) => s + minVon(x), 0);
+    if(vor && vor + min > TAG_MAX_MIN) return `Am ${WT_NAMEN[(f.wt || 1) - 1]} KW ${f.kw} sind schon ${zeitText(vor)} Std. geplant (${andere.map(x => kaTitel(x) + (kundeVonKa(x) !== kd ? ' bei ' + (kundeById(kundeVonKa(x))?.kunde?.name || 'anderem Kunden') : '')).join(', ')}) – zusammen ${zeitText(vor + min)} Std. Stunden kürzen oder anderen Tag wählen.`; }
+  return ''; }
+// Hinweis (blockiert nicht): zuständige Person hat an diesem Tag im Einsatzplaner schon etwas (Ferien, Frei, Termin), nächstes Vorkommen
+function kwDatum(y, kw, wt){ const j4 = new Date(Date.UTC(y, 0, 4)), mo = new Date(j4); mo.setUTCDate(j4.getUTCDate() - ((j4.getUTCDay() + 6) % 7) + (kw - 1) * 7 + ((wt || 1) - 1)); return mo; }
+async function planerHinweis(ka){
+  if(!ka.zustaendig_id) return; const fx = fixeTage(ka); if(!fx.length) return;
+  const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', ka.zustaendig_id).eq('aktiv', true).limit(1); const pid = pp?.[0]?.id; if(!pid) return;
+  const heute = new Date(); const treffer = [];
+  for(const f of fx){ let d = kwDatum(heute.getFullYear(), f.kw, f.wt); if(d < heute) d = kwDatum(heute.getFullYear() + 1, f.kw, f.wt);
+    const a = d.toISOString().slice(0, 10), b = new Date(d.getTime() + 864e5).toISOString().slice(0, 10);
+    const { data } = await sb.from('planer_einsatz').select('art,titel').eq('person_id', pid).lt('beginn', b + 'T00:00:00').gt('ende', a + 'T00:00:00').limit(3);
+    if(data?.length) treffer.push(`${WT_NAMEN[(f.wt || 1) - 1]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}.: ${data.map(x => x.titel || x.art).join(', ')}`); }
+  if(treffer.length) showToast(`Achtung, ${zustName(ka.zustaendig_id)} hat im Einsatzplaner schon etwas: ${treffer.join(' · ')} – im Planer wird das rot angezeigt.`, true);
+}
+async function speichereZp(ka, werte){
+  if(werte.fixe_tage?.length){ const msg = tagZuVoll(ka, werte.fixe_tage, minVon(ka)); if(msg){ showToast(msg, true); render(); return; } }
+  if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)){ Object.assign(ka, werte); render(); if(werte.fixe_tage?.length) planerHinweis(ka); } }
 async function altErledigt(ka){ const { error } = await sb.from('pflege_kunde_arbeit_alt').update({ erledigt: true }).eq('kunde_arbeit_id', ka.id); if(error){ showToast(friendlyError(error), true); return false; } delete S.alt[ka.id]; return true; }
 // ---------------------------------------------------------------------------
 // Wochenstreifen: 52/53 Kaestchen, Klick schaltet eine Woche. Beim Kunden zeigt er die
@@ -2176,7 +2201,8 @@ appUndLeiste('change', async e => {
   }
   else if(act === 'arb-zust'){ // Zuständig pro Arbeit; ohne Person kein «Fix»
     const ka = S.ka.find(x => x.id === el.closest('[data-id]').dataset.id), v = el.value || null, werte = { zustaendig_id: v, ...(v ? {} : { fixe_woche: false }) };
-    if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)) Object.assign(ka, werte);
+    if(v && fixeTage(ka).length){ const msg = tagZuVoll({ ...ka, zustaendig_id: v }, fixeTage(ka), minVon(ka)); if(msg){ showToast(msg, true); render(); return; } } // Person hätte an diesem Tag zu viel
+    if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)){ Object.assign(ka, werte); if(v) planerHinweis(ka); }
     render();
   }
   else if(act === 'feld'){
@@ -2194,6 +2220,7 @@ appUndLeiste('change', async e => {
   else if(act === 'arb-zeit'){
     const id = el.closest('[data-id]').dataset.id, ka = S.ka.find(x => x.id === id), m = parseZeit(el.value);
     if(m === undefined){ showToast('Zeit in Stunden eingeben, z. B. 1,5', true); el.value = zeitText(ka.dauer_min); return; }
+    if(fixeTage(ka).length){ const msg = tagZuVoll(ka, fixeTage(ka), m ?? minVon({ ...ka, dauer_min: null })); if(msg){ showToast(msg, true); el.value = zeitText(ka.dauer_min); return; } } // höchstens ein Arbeitstag pro fixem Tag
     if(await speichere('pflege_kunde_arbeit', { id }, { dauer_min: m })) ka.dauer_min = m;
     el.value = zeitText(m);
   }
