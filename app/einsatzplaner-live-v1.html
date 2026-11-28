@@ -2965,7 +2965,7 @@ const fzLab = r => r.stamm_person_id && P[r.stamm_person_id] ? first(P[r.stamm_p
 function fzFrei(r){ const occ = new Set(), ev = new Set(); (RU[r.id]?.list || []).forEach(x => x.slots.forEach(k => { if(x.evtl?.has(k)) ev.add(k); else occ.add(k); }));
   const frei = [], evtl = []; for(let d = 0; d < NDAYS; d++){ if(isOff(d)) continue; [d * 2, d * 2 + 1].forEach(k => { if(!occ.has(k)) (ev.has(k) ? evtl : frei).push(k); }); } return { frei, evtl }; }
 function fzBar(r, a, b, top, hgt, attr, cls, tip, lab){ const l = X(a) + 1, w = Math.max(3, XW(a, b) - 2), c = fzCol(r), ed = canEditRes('fahrzeug');
-  return `<div class="fzb${cls}" ${attr} data-fzr="${r.id}" data-a="${a}" data-b="${b}" style="left:${l}px;width:${w}px;top:${top}px;height:${hgt}px;--c:${c};background:${c};color:${(window.KG?.textAuf || (() => '#fff'))(c)}" title="${esc(tip)}">${ed && w >= 12 ? '<i class="fzh l"></i>' : ''}${w > 22 && hgt > 9 ? `<span>${esc(lab)}</span>` : ''}${ed && w >= 12 ? '<i class="fzh r"></i>' : ''}</div>`; }
+  return `<div class="fzb${cls}" ${attr} data-fzr="${r.id}" data-a="${a}" data-b="${b}" style="left:${l}px;width:${w}px;top:${top}px;height:${hgt}px;--c:${c};background:${c};color:${(window.KG?.textAuf || (() => '#fff'))(c)}" title="${esc(tip)}">${ed && w >= 12 && !/data-st="1"|data-fzm=""/.test(attr) ? '<i class="fzh l"></i>' : ''}${w > 22 && hgt > 9 ? `<span>${esc(lab)}</span>` : ''}${ed && w >= 12 && !/data-st="1"|data-fzm=""/.test(attr) ? '<i class="fzh r"></i>' : ''}</div>`; }
 function fzPersonRows(W, bgx){ const halb = zoom === 'woche' || zoom === 'tag', tage = halb || zoom === 'monat';
   // Monat und kleiner: jeder Tag ein eigenes Kästchen (Tage verschieben); 2 Monate und grösser: Wochenbalken (Wochen verschieben)
   const sg = sl => { const s = segsOf(sl); return !tage ? s : s.flatMap(([a, b]) => { const o = []; for(let x = a; x < b - 1e-9;){ const y = Math.min(b, Math.floor(x + 1e-9) + 1); o.push([x, y]); x = y; } return o; }); };
@@ -3023,9 +3023,9 @@ addEventListener('pointerdown', e => {
     if(seite){ if(!von) return; const d = dTag(ev.clientX); if(seite === 'l') na = Math.min(d, Math.ceil(b0) - 1); else nb = Math.max(d, Math.floor(a0) + 1);
       bar.style.left = X(na) + 1 + 'px'; bar.style.width = Math.max(3, XW(na, nb) - 2) + 'px'; return; }
     if(!geist){ geist = bar.cloneNode(true); geist.classList.add('fzgeist'); const R = bar.getBoundingClientRect(); geist.style.width = R.width + 'px'; geist.style.height = R.height + 'px'; geist.dy = y0 - R.top; document.body.appendChild(geist); bar.style.opacity = .35; }
-    dd = Math.round(UX(ev.clientX - LR.left) - d0); // nach links/rechts: auf ganze Tage einrasten
+    dd = stamm ? 0 : Math.round(UX(ev.clientX - LR.left) - d0); // nach links/rechts: auf ganze Tage einrasten (Stammwagen bleibt an seinen Tagen, wechselt nur die Person)
     geist.style.left = LR.left + X(a0 + dd) + 1 + 'px'; geist.style.width = Math.max(3, XW(a0 + dd, b0 + dd) - 2) + 'px'; geist.style.top = ev.clientY - geist.dy + 'px';
-    const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-fzp],[data-fzfrei]'), neu = el && !(el.dataset.fzfrei && !von) ? el : null; // auch in der eigenen Zeile verschieben
+    const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-fzp],[data-fzfrei]'), neu = el && !(el.dataset.fzfrei && (!von || stamm)) && !(stamm && el.dataset.fzp === von) ? el : null; // Zuteilungen auch in der eigenen Zeile verschieben; Stammwagen nie «freigeben»
     if(neu !== ziel){ ziel?.classList.remove('fzziel'); ziel = neu; ziel?.classList.add('fzziel'); } };
   const up = async () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); geist?.remove(); ziel?.classList.remove('fzziel');
     if(!los){ return; }
@@ -3042,20 +3042,19 @@ addEventListener('pointerdown', e => {
     fzNachher(); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }, true);
-// Rechtsklick: auf Wagen = Wagen-Menü; auf leeren Tag einer Person = freie Wagen für diesen Tag
+// Rechtsklick (Planen): nur noch Werkstatt für den Wagen an diesem Tag – alles andere geht mit Ziehen (2026-11-28)
 addEventListener('contextmenu', e => {
   if(!fzPers() || VIEW !== 'plan' || MF) return; const lane = e.target.closest?.('#tl .lane[data-fzp],#tl .lane[data-fzfrei]'); if(!lane) return;
-  e.preventDefault(); e.stopPropagation(); const R = lane.getBoundingClientRect(), d = Math.floor(UX(e.clientX - R.left)), bar = e.target.closest('.fzb'), pid = lane.dataset.fzp || null;
-  if(bar){ wagenMenu(resById(bar.dataset.fzr), d, bar.dataset.fzm || null, e.clientX, e.clientY); return; }
-  if(!pid || !canEditRes('fahrzeug')) return; wMenuZu(); if(isOff(d)){ toast('Am Wochenende/Feiertag wird nichts geplant'); return; }
-  const ks = [d * 2, d * 2 + 1], l = RES.filter(r => r.typ === 'fahrzeug' && r.aktiv).map(r => { const f = fzFrei(r); return { r, frei: ks.every(k => f.frei.includes(k)), evtl: ks.some(k => f.evtl.includes(k)) && ks.every(k => f.frei.includes(k) || f.evtl.includes(k)) }; }).filter(o => o.frei || o.evtl)
-    .sort((a, b) => (b.frei - a.frei) || ((a.r.bereich === 'reserve' ? 0 : 1) - (b.r.bereich === 'reserve' ? 0 : 1)) || a.r.sortierung - b.r.sortierung);
-  const m = document.createElement('div'); m.className = 'mfmenu'; document.body.appendChild(m);
-  m.innerHTML = `<span class="mm-dat">${esc(wTag(d))} · ${esc(first(P[pid]?.name))} bekommt …</span>${l.map(o => `<button type="button" class="mm-it" data-fzgib="${o.r.id}"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${fzCol(o.r)}"></i>${esc(fzLab(o.r))}${o.r.nummer ? ' · ' + esc(o.r.nummer) : ''}${o.frei ? '' : ` <span class="mm-h" style="padding:0">(${esc(first(P[o.r.stamm_person_id]?.name))} abwesend)</span>`}</button>`).join('') || '<span class="mm-h">Kein Wagen frei</span>'}`;
+  e.preventDefault(); e.stopPropagation(); const R = lane.getBoundingClientRect(), d = Math.floor(UX(e.clientX - R.left)), bar = e.target.closest('.fzb');
+  if(!bar || !canEditRes('fahrzeug')) return; wMenuZu(); if(isOff(d)){ toast('Am Wochenende/Feiertag wird nichts geplant'); return; }
+  const r = resById(bar.dataset.fzr), m = document.createElement('div'); m.className = 'mfmenu'; document.body.appendChild(m);
+  m.innerHTML = `<span class="mm-dat">${esc(wTag(d))} · ${esc(fzLab(r))} in die Werkstatt</span>${WAUS.map(t => `<button type="button" class="mm-kn" data-fzw="${t}">${t}</button>`).join('')}<input type="text" id="fzwTxt" placeholder="Eigener Text, z. B. Reifenwechsel" style="margin:4px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit"><button type="button" class="mm-kn prim" data-fzw="">Speichern</button>`;
   const MR = m.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(e.clientX, innerWidth - MR.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(e.clientY, innerHeight - MR.height - 8)) + 'px';
   setTimeout(() => addEventListener('pointerdown', wMenuAussen, true));
-  m.addEventListener('click', async ev => { const b = ev.target.closest('[data-fzgib]'); if(!b) return; wMenuZu(); const r = resById(b.dataset.fzgib);
-    try { await wGeben(r, d, d + 1, pid); toast(`${fzLab(r)} → ${first(P[pid]?.name)} ${wTag(d)}`); } catch(err){ fehler(err, 'Lieferwagen'); } fzNachher(); });
+  const speichern = async txt => { wMenuZu(); const { data: neu, error } = await sb.from('planer_ressource_einsatz').insert({ ressource_id: r.id, art: 'ausfall', beginn: fromU(d), ende: fromU(d + 1, true), freitext: txt }).select('id').single();
+    if(error) return fehler(error, 'Speichern'); RESE.push({ id: neu.id, rid: r.id, art: 'ausfall', s: d, e: d + 1, txt, mid: null, eid: null, pz: [] }); toast(`${resName(r)}: ${txt} ${wTag(d)}`); fzNachher(); };
+  m.addEventListener('click', ev => { const b = ev.target.closest('[data-fzw]'); if(!b) return; const txt = b.dataset.fzw || m.querySelector('#fzwTxt').value.trim(); if(!txt){ m.querySelector('#fzwTxt').focus(); return; } speichern(txt); });
+  m.addEventListener('keydown', ev => { if(ev.key === 'Enter' && ev.target.id === 'fzwTxt'){ ev.preventDefault(); m.querySelector('.mm-kn.prim').click(); } });
 }, true);
 // Lieferwagen unter einer Person: oben ihre Fahrzeuge (+ leere Zeilen), unten die Ablage
 // mit freien Wagen pro Tag. Sicher frei = kein Stamm-Fahrer oder freigegeben; vielleicht
