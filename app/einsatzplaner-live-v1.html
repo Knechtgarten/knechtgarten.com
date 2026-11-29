@@ -1538,11 +1538,12 @@ function ladeTypen(wx, we){
 // Kunden (rund 4000): Seiten parallel laden statt nacheinander; zwischengespeichert im Browser,
 // damit der Planer sofort startet – die frische Liste kommt im Hintergrund nach.
 const KSEL = 'id,name,firma,vorname,nachname,strasse,plz,ort';
+/* ohne «count exact» (kostete über 2 s): 5 Seiten gleichzeitig, weitere nur, wenn die letzte voll ist (2026-11-29) */
 async function ladeKunden(){
-  const { data, count, error } = await sb.from('kunde').select(KSEL, { count: 'exact' }).order('name').order('id').range(0, 999); if(error) throw error;
-  const n = Math.ceil((count || 0) / 1000), rest = await Promise.all(Array.from({ length: Math.max(0, n - 1) }, (_, i) =>
-    sb.from('kunde').select(KSEL).order('name').order('id').range((i + 1) * 1000, (i + 2) * 1000 - 1).then(r => { if(r.error) throw r.error; return r.data; })));
-  return data.concat(...rest); }
+  const seite = i => sb.from('kunde').select(KSEL).order('name').order('id').range(i * 1000, i * 1000 + 999).then(r => { if(r.error) throw r.error; return r.data || []; });
+  let alle = [], i = 0;
+  for(;;){ const teile = await Promise.all([0, 1, 2, 3, 4].map(j => seite(i + j))); teile.forEach(t => { alle = alle.concat(t); }); if(teile.at(-1).length < 1000) break; i += 5; }
+  return alle; }
 function setzeKunden(k){ KUNDEN = {}; k.forEach(x => KUNDEN[x.id] = x); KLIST = k.map(x => ({ id: x.id, lab: kLabel(x) })); }
 function kundenVorab(){
   if(Object.keys(KUNDEN).length) return Promise.resolve(null);
@@ -1573,15 +1574,18 @@ async function ladeAlles(){
     MAG = au; PZ = pz; ABST = at; VNOT = {}; vn.forEach(x => VNOT[`${x.kunde_kategorie_id}_${x.jahr}_${x.kw}_${x.buendel ?? ""}`] = { n: x.notiz || "", pl: x.projektleiter_id, z: x.zeile ?? null, a: x.start == null ? null : +x.start });
     MARK = mk || []; INFO = new Map((ei || []).map(x => [x.einsatz_id + '|' + x.tag, x])); RES = r; ladeTypen(wx, we); RESE = z.map(x => ({ id: x.id, rid: x.ressource_id || (x.typ_eintrag_id ? 'T:' + x.typ_eintrag_id : null), typ: x.typ_eintrag_id || null, wunsch: x.wunsch_ressource_id || null, txt: x.freitext || null, art: x.art, eid: x.einsatz_id, mid: x.person_id, s: x.beginn ? toU(x.beginn) : null, e: x.ende ? toU(x.ende) : null, fest: !!x.fest, ab: x.ab_slot || 0, bv: x.bis_vor_ende_slot || 0, pz: x.pausen || [] }));
     GRUPPEN = g; { const phId = g.find(x => /planungshilfe/i.test(x.name))?.id; PERSONEN = p.filter(x => !x.ist_ablage && !(phId && x.gruppe_id === phId && /^ablage/i.test(x.name))); } /* alte Zeilen «Ablage1–8» der früheren Planungshilfe nirgends mehr zeigen (2026-11-28) */ ABL = p.filter(x => x.ist_ablage && x.aktiv); P = {}; p.forEach(x => P[x.id] = x); // Ablage-Personen nur für die Ablage-Zeilen
-    await ladeToolPendenzen();
-    EINS = e.concat(s.filter(x => !e.some(y => y.id === x.id))).map(rowToItem); // s = wiederkehrende, auch wenn der erste Termin vor dem Bereich liegt
+    EINS = e.concat(s.filter(x => !e.some(y => y.id === x.id))).map(rowToItem); /* s = wiederkehrende, auch wenn der erste Termin vor dem Bereich liegt */
     FEIER = new Map(); f.forEach(x => FEIER.set(fromIso(x.datum), x.name));
     if(k) setzeKunden(k);
-    if(isBuero() && !BENUTZER.length){ const { data } = await sb.rpc('pflege_zustaendige'); BENUTZER = data || []; }
-    if(!PF || Date.now() - (PF.t || 0) > 300000){ await ladePflege(); if(PF) PF.t = Date.now(); }
-    if(!WS || Date.now() - (WS.t || 0) > 60000){ await ladeService(); if(WS) WS.t = Date.now(); }
+    /* Folgeschritte hängen nicht voneinander ab: gleichzeitig statt nacheinander laden (Ladezeit Handy, 2026-11-29) */
+    await Promise.all([
+      ladeToolPendenzen(),
+      isBuero() && !BENUTZER.length ? sb.rpc('pflege_zustaendige').then(({ data }) => { BENUTZER = data || []; }) : null,
+      !PF || Date.now() - (PF.t || 0) > 300000 ? ladePflege().then(() => { if(PF) PF.t = Date.now(); }) : null,
+      !WS || Date.now() - (WS.t || 0) > 60000 ? ladeService().then(() => { if(WS) WS.t = Date.now(); }) : null,
+      ladeBP(), ladeVorrat(), ladeArbeitszeit()
+    ]);
     syncPflegeErledigt();
-    await ladeBP(); await ladeVorrat(); await ladeArbeitszeit();
   }catch(err){ fehler(err, 'Laden'); }
 }
 // Link auf die Detailseite der Maschine (Seite maschinen-live-v1, Reiter «Maschinen»). Im Reservier-Modus (Baustelle im Fokus) kein Link,
