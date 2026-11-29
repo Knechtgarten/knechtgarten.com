@@ -868,7 +868,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Infos vom Büro (Balken auf der Startseite, Pop-ups in jedem Tool) – eigene Datei, hier für alle Seiten geladen.
   // Seiten, die KG.infos selbst brauchen (Startseite, Verwaltung): await KG.infosBereit
   KG.infosBereit = new Promise(ok => {
-    const s = document.createElement('script'); s.src = '/kg-infos.js?v=3';
+    const s = document.createElement('script'); s.src = '/kg-infos.js?v=4';
     s.onload = () => ok(KG.infos); s.onerror = () => ok(null);
     (document.head || document.documentElement).appendChild(s);
   });
