@@ -58,6 +58,7 @@
 .kgi-wer{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;}
 .kgi-wer span{font-size:11.5px;border-radius:999px;padding:1px 8px;background:#EEF3F7;color:#323E4E;}
 .kgi-wer span.nein{background:#fff;border:1px dashed #C9CED4;color:#8B9097;}
+.kgi-ohne{flex-basis:100%;font-size:11px;color:#8B9097;margin-top:4px;} .kgi-wer span.ohne{background:#F5F7F9;color:#8B9097;}
 .kgi-leer{color:#8B9097;font-size:13px;padding:8px 0;}
 .kgi-wahl{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .kgi-wahl .sp{border:1px solid #E1E5E9;border-radius:8px;max-height:170px;overflow:auto;padding:4px 0;}
@@ -159,13 +160,12 @@
     .filter(b => b.aktiv !== false && b.rolle && !b.ist_platzhalter).map(b => ({ id: b.id, name: b.anzeigename || (b.email || '').split('@')[0], gruppe: b.recht_gruppe_id })));
 
   // Neue Info / bearbeiten (alt) / nochmals senden (alt + kopie: neue Info mit Datum heute)
-  // An wen: links Gruppen, rechts einzelne Personen (Häkchen); nichts angehakt = alle. Datum: ein Tag, «über mehrere Tage» blendet «bis» ein (2026-11-29)
+  // An wen: links Gruppen, rechts einzelne Personen (Häkchen); nichts angehakt = alle. Datum: immer genau ein Tag («über mehrere Tage» entfernt) (2026-11-29)
   async function neu(alt, kopie){
     const [gruppen, personen] = await Promise.all([ladeGruppen(), ladePersonen()]);
     const heute = isoTag(new Date()), bearb = alt && !kopie;
     const z = { art: alt ? alt.art : 'balken', gruppen: new Set((alt && alt.gruppen) || []), personen: new Set((alt && alt.personen) || []) };
-    const vonW = bearb ? isoTag(alt.gueltig_von) : heute, bisAlt = bearb && alt.gueltig_bis ? isoTag(new Date(new Date(alt.gueltig_bis) - 1)) : '';
-    const mehr = bearb && (!alt.gueltig_bis || bisAlt !== vonW);
+    const vonW = bearb ? isoTag(alt.gueltig_von) : heute;
     const ov = document.createElement('div'); ov.className = 'kgi-ov';
     ov.innerHTML = `<div class="kgi-box kgi-ed" role="dialog" aria-modal="true"><div class="kopf">${bearb ? 'Info bearbeiten' : kopie ? 'Info nochmals senden' : 'Neue Info an Mitarbeitende'}</div>
       <div class="inh">
@@ -178,10 +178,8 @@
           <div class="sp"><b>Gruppen</b>${gruppen.map(g => `<label><input type="checkbox" data-g="${g.id}"${z.gruppen.has(g.id) ? ' checked' : ''}>${esc(g.name)}</label>`).join('')}</div>
           <div class="sp"><b>Personen</b>${personen.map(p => `<label><input type="checkbox" data-p="${p.id}"${z.personen.has(p.id) ? ' checked' : ''}>${esc(p.name)}</label>`).join('')}</div></div>
           <div class="hw">Nichts angehakt = an alle (Absender «Knechtgarten»). An Gruppen oder Personen steht dein Name als Absender.</div></div>
-        <div class="zeile"><div><label class="l">Datum</label><input type="date" data-f="von" value="${vonW}"></div>
-          <div data-biszeile${mehr ? '' : ' style="visibility:hidden"'}><label class="l">Bis und mit</label><input type="date" data-f="bis" value="${bisAlt}"></div></div>
-        <label class="kgi-cb"><input type="checkbox" data-f="mehr"${mehr ? ' checked' : ''}> über mehrere Tage <span style="color:#8B9097">(«bis» leer = bleibt, bis du sie löschst)</span></label>
-        <div class="hw" style="margin-top:-4px">Liegt das Datum in der Zukunft, erscheint die Info am Arbeitstag davor schon als Vorab-Hinweis.</div>
+        <div><label class="l">Datum</label><input type="date" data-f="von" value="${vonW}" style="max-width:220px"></div>
+        <div class="hw" style=">Liegt das Datum in der Zukunft, erscheint die Info am Arbeitstag davor schon als Vorab-Hinweis.</div>
         <div class="fehler" data-fehler></div>
       </div>
       <div class="fuss"><button type="button" class="kgi-btn ghost" data-k="ab">Abbrechen</button><button type="button" class="kgi-btn" data-k="ok">${bearb ? 'Speichern' : 'Senden'}</button></div></div>`;
@@ -195,16 +193,14 @@
     ov.querySelectorAll('[data-seg="art"] button').forEach(b => b.addEventListener('click', () => { z.art = b.dataset.v; zeigen(); }));
     ov.querySelectorAll('[data-g]').forEach(c => c.addEventListener('change', () => { c.checked ? z.gruppen.add(c.dataset.g) : z.gruppen.delete(c.dataset.g); zeigen(); }));
     ov.querySelectorAll('[data-p]').forEach(c => c.addEventListener('change', () => { c.checked ? z.personen.add(c.dataset.p) : z.personen.delete(c.dataset.p); zeigen(); }));
-    $('[data-f="mehr"]').addEventListener('change', e => { $('[data-biszeile]').style.visibility = e.target.checked ? '' : 'hidden'; });
     zeigen();
     $('[data-f="titel"]').focus();
     $('[data-k="ab"]').addEventListener('click', () => ov.remove());
     $('[data-k="ok"]').addEventListener('click', async () => {
-      const titel = $('[data-f="titel"]').value.trim(), von = $('[data-f="von"]').value, mehrT = $('[data-f="mehr"]').checked, bis = mehrT ? $('[data-f="bis"]').value : von;
+      const titel = $('[data-f="titel"]').value.trim(), von = $('[data-f="von"]').value, bis = von;
       const fehler = t => { $('[data-fehler]').textContent = t; };
       if(!titel) return fehler('Bitte einen Titel eingeben.');
       if(!von) return fehler('Bitte ein Datum wählen.');
-      if(bis && bis < von) return fehler('«Bis» liegt vor dem Datum.');
       // Datum heute = sofort; Bis = Ende des gewählten Tages
       const vonD = von === heute && !(bearb && isoTag(alt.gueltig_von) === heute) ? new Date() : (bearb && isoTag(alt.gueltig_von) === von ? new Date(alt.gueltig_von) : new Date(von + 'T00:00'));
       const bisD = bis ? new Date(new Date(bis + 'T00:00').getTime() + 864e5) : null;
@@ -246,9 +242,10 @@
       rows.forEach(async i => {
         const z = el.querySelector(`.kgi-z[data-id="${i.id}"]`); if(!z) return;
         const { data: ls } = await sb().rpc('mitarbeiter_info_lesestand', { p_info: i.id });
-        const l = ls || [], ja = l.filter(x => x.gelesen_am);
-        const b = z.querySelector('[data-gel]'); b.textContent = `${ja.length} von ${l.length} gelesen`;
-        z.querySelector('[data-wer]').innerHTML = l.map(x => `<span class="${x.gelesen_am ? '' : 'nein'}" title="${x.gelesen_am ? 'gelesen ' + wann(x.gelesen_am) : 'noch nicht gelesen'}">${esc(x.name)}</span>`).join('') || '<span class="nein">niemand</span>';
+        const alle = ls || [], l = alle.filter(x => x.login !== false), ohne = alle.filter(x => x.login === false), ja = l.filter(x => x.gelesen_am);
+        const b = z.querySelector('[data-gel]'); b.textContent = `${ja.length} von ${l.length} gelesen` + (ohne.length ? ` · ${ohne.length} ohne Login` : '');
+        z.querySelector('[data-wer]').innerHTML = (l.map(x => `<span class="${x.gelesen_am ? '' : 'nein'}" title="${x.gelesen_am ? 'gelesen ' + wann(x.gelesen_am) : 'noch nicht gelesen'}">${esc(x.name)}</span>`).join('') || '<span class="nein">niemand</span>')
+          + (ohne.length ? `<div class="kgi-ohne">Ohne Login (sehen die Info nicht):</div>` + ohne.map(x => `<span class="ohne" title="hat noch kein Login">${esc(x.name)}</span>`).join('') : '');
       });
       el.querySelectorAll('[data-gel]').forEach(b => b.addEventListener('click', () => { const w = b.closest('.kgi-z').querySelector('[data-wer]'); w.style.display = w.style.display === 'none' ? '' : 'none'; }));
       el.querySelectorAll('[data-ed]').forEach(b => b.addEventListener('click', () => neu(rows.find(i => i.id === b.closest('.kgi-z').dataset.id))));
