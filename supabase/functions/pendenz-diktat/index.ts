@@ -28,7 +28,9 @@ function extrahiereJsonObjekt(text: string): Record<string, unknown> {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const { audio_base64, mime_type, text: eingabe } = await req.json().catch(() => ({}));
+    const { audio_base64, mime_type, text: eingabe, modus, kunden } = await req.json().catch(() => ({}));
+    const istNotiz = modus === 'notiz';
+    const kundenListe: string[] = Array.isArray(kunden) ? kunden.map((k: unknown) => String(k)).slice(0, 12) : [];
     const nurText = typeof eingabe === 'string' && eingabe.trim().length > 0;
     if (!nurText && (!audio_base64 || typeof audio_base64 !== 'string')) return json({ error: 'audio_base64 oder text ist erforderlich.' }, 400);
     // Browser liefern z. B. "audio/webm;codecs=opus" – Gemini will nur den Grundtyp
@@ -46,6 +48,20 @@ Gib zwei Dinge zurück:
 Wenn nichts Verständliches gesagt wurde, gib bei beiden einen leeren Text zurück.
 Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"wortlich": string, "titel": string}`;
 
+    // Modus «notiz» (Handy-Startseite, eigene Notizen der Mitarbeitenden, 2026-11-29):
+    // EINE Notiz, kurzer Titel als erste Zeile; Aufzählungen (z. B. Material) als Liste mit «• »; sonst wörtlich. Dazu der erwähnte Kunde aus der Liste.
+    const promptNotiz = `Das ist eine kurze Sprachnotiz eines Mitarbeiters von Knechtgarten (Gartenbau, Kanton Bern, Schweiz), die er sich selbst macht.
+Gesprochen wird Schweizer Hochdeutsch oder Berndeutsch, oft mit Füllwörtern. Fachwörter aus Gartenbau, Pflästerung, Bepflanzung, Pool und Baustelle sind häufig.
+Mache daraus GENAU EINE Notiz in Schweizer Hochdeutsch (ss statt ß):
+- Erste Zeile: kurzer Titel (max. ca. 6 Wörter), z. B. "Morgen mitnehmen" oder "Hubacher: Schlüssel".
+- Danach der Inhalt. Wenn mehrere Dinge aufgezählt werden (Material, Werkzeug, Schritte), schreibe jedes auf eine eigene Zeile mit "• " davor. Sonst ein bis zwei kurze Sätze.
+- Nichts erfinden, nichts weglassen, keine Füllwörter.
+${kundenListe.length ? `Baustellen dieser Person in den nächsten Tagen: ${kundenListe.map((k, i) => `${i}: ${k}`).join('; ')}.
+Wird eine davon erwähnt (Name des Kunden oder Orts), gib ihre Nummer als "kunde" zurück, sonst -1.` : 'Gib "kunde": -1 zurück.'}
+Wenn nichts Verständliches gesagt wurde, gib "text": "" zurück.
+Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"text": string, "kunde": number}`;
+    const p = istNotiz ? promptNotiz : prompt;
+
     // Google benennt Modelle immer wieder um – mehrere Kandidaten durchprobieren (gleiches Muster wie preisliste-lesen)
     const MODELL_KANDIDATEN = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
     let antwort: Response | null = null, letzterFehler = '';
@@ -54,8 +70,8 @@ Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"wortlich": stri
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ parts: nurText
-            ? [{ text: prompt.replace('Das ist eine kurze Sprachnotiz', 'Das ist der Text einer kurzen Sprachnotiz (vom Handy direkt abgeschrieben, kann Fehler enthalten)') + '\n\nText: ' + eingabe.trim().slice(0, 4000) }]
-            : [{ text: prompt }, { inline_data: { mime_type: mime, data: audio_base64 } }] }],
+            ? [{ text: p.replace('Das ist eine kurze Sprachnotiz', 'Das ist der Text einer kurzen Sprachnotiz (vom Handy direkt abgeschrieben, kann Fehler enthalten)') + '\n\nText: ' + eingabe.trim().slice(0, 4000) }]
+            : [{ text: p }, { inline_data: { mime_type: mime, data: audio_base64 } }] }],
           generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } }),
       });
       if (res.ok) { antwort = res; break; }
@@ -69,6 +85,7 @@ Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"wortlich": stri
     let o: Record<string, unknown>;
     try { o = extrahiereJsonObjekt(text); } catch (_e) { return json({ error: 'Antwort von Gemini war kein lesbares JSON.' }, 400); }
 
+    if (istNotiz) return json({ text: String(o.text ?? '').trim(), kunde: Number.isInteger(o.kunde) ? o.kunde : -1 });
     return json({ wortlich: String(o.wortlich ?? '').trim(), titel: String(o.titel ?? '').trim() });
   } catch (e) {
     return json({ error: String(e) }, 500);
