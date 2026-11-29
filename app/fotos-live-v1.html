@@ -110,6 +110,9 @@ let FOTOS = [], POS = null, ZIELE = [], WAHL = null;
 const MERK = 'kg-fotos-ziel';
 const gemerkt = () => { try { const m = JSON.parse(localStorage.getItem(MERK) || 'null'); return m && Date.now() - m.zeit < 2 * 3600e3 ? m : null; } catch(_){ return null; } };
 const merken = z => { try { localStorage.setItem(MERK, JSON.stringify({ ...z, zeit: Date.now() })); } catch(_){} };
+const LETZTE = 'kg-fotos-letzte'; /* die letzten 3 gewählten Kunden, unabhängig von Zeit und Standort (2026-11-29) */
+const letzte = () => { try { return JSON.parse(localStorage.getItem(LETZTE) || '[]').slice(0, 3); } catch(_){ return []; } };
+const merkeLetzte = z => { try { localStorage.setItem(LETZTE, JSON.stringify([{ kunde_id: z.kunde_id, name: z.name }, ...letzte().filter(x => x.kunde_id !== z.kunde_id)].slice(0, 3))); } catch(_){} };
 
 function start(){
   AUSWAHL = false; FOTOS = []; URLS.forEach(u => URL.revokeObjectURL(u)); URLS.clear(); const m = gemerkt();
@@ -117,7 +120,7 @@ function start(){
     <button type="button" class="knopf hell" id="bGalerie">${I('bild')}Aus der Galerie wählen</button>
     ${m ? `<div class="karte"><span class="klein">Fotos gehen zurzeit an</span><b>${esc(m.name)}</b><button type="button" class="knopf hell" id="bVergessen" style="min-height:40px;font-size:14px">Andere Baustelle wählen</button></div>` : ''}
     <div id="wsInfo"></div>
-    <p class="klein">Die Fotos landen im Kundenordner des aktuellen Jahres unter «22-Fotos-Bauablauf und Schluss».</p>`;
+    <p class="klein">Die Fotos landen im Kundenordner unter «22-Fotos-Bauablauf und Schluss». Hat der Kunde noch keinen Ordner, sind sie trotzdem gespeichert und werden einsortiert, sobald das Büro einen anlegt.</p>`;
   $('bKamera').onclick = () => $('inKamera').click();
   $('bGalerie').onclick = () => $('inGalerie').click();
   if($('bVergessen')) $('bVergessen').onclick = () => { try { localStorage.removeItem(MERK); } catch(_){} start(); };
@@ -148,15 +151,16 @@ function zeichneWahl(laedt){
     : gemerkt() ? `<span class="klein">Wie bei den letzten Fotos</span>`
     : POS ? `<span class="klein warn">Keine Baustelle in deiner Nähe. Bitte auswählen.</span>` : `<span class="klein warn">Standort nicht verfügbar. Bitte auswählen.</span>`;
   const liste = [...ZIELE]; if(WAHL && !liste.some(z => z.kunde_id === WAHL.kunde_id)) liste.unshift({ kunde_id: WAHL.kunde_id, name: WAHL.name, info: 'zuletzt gewählt' });
+  letzte().forEach(z => { if(!liste.some(x => x.kunde_id === z.kunde_id)) liste.push({ ...z, info: 'zuletzt gewählt' }); });
   if(!FOTOS.length){ start(); return; }
   $('inhalt').innerHTML = `<div class="karte"><h2>${FOTOS.length} Foto${FOTOS.length === 1 ? '' : 's'}</h2>
       <div class="vor">${FOTOS.map((f, i) => `<span class="f"><img alt="" src="${bildUrl(f)}"><button type="button" data-weg="${i}" aria-label="Foto entfernen">${I('x')}</button></span>`).join('')}
-        <button type="button" class="plus" id="pKam">${I('cam')}Foto</button><button type="button" class="plus" id="pGal">${I('bild')}Galerie</button></div></div>
+        <button type="button" class="plus" id="pKam">${I('cam')}+ Foto</button><button type="button" class="plus" id="pGal">${I('bild')}+ Galerie</button></div></div>
     <div class="karte"><h2>Wohin?</h2>${hinweis}
       ${liste.map(z => `<button type="button" class="ziel" data-z="${esc(z.kunde_id)}" aria-pressed="${WAHL?.kunde_id === z.kunde_id}"><i class="p"></i><span class="t"><b>${esc(z.name)}</b><small>${esc([z.info, z.distanz != null ? (z.distanz < 1000 ? z.distanz + ' m entfernt' : (z.distanz / 1000).toFixed(1) + ' km') : ''].filter(Boolean).join(' · '))}</small></span></button>`).join('')}
       <label class="such">${I('search')}<input type="text" id="qKunde" placeholder="Anderen Kunden suchen" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other"></label>
       <div id="trefTer"></div>
-      <button type="button" class="knopf dunkel" id="bAblegen"${WAHL ? '' : ' disabled'}>${WAHL ? `Alle ${FOTOS.length} hier ablegen` : 'Baustelle auswählen'}</button>
+      <button type="button" class="knopf dunkel" id="bAblegen"${WAHL ? '' : ' disabled'}>${WAHL ? `${FOTOS.length === 1 ? 'Foto' : FOTOS.length + ' Fotos'} bei ${esc(String(WAHL.name).split(',')[0])} ablegen` : 'Erst Kunde wählen'}</button>
       <button type="button" class="knopf hell" id="bAbbr">Abbrechen</button></div>`;
   $('inhalt').querySelectorAll('[data-weg]').forEach(b => b.onclick = () => { const f = FOTOS.splice(+b.dataset.weg, 1)[0]; URL.revokeObjectURL(URLS.get(f)); URLS.delete(f); zeichneWahl(); });
   $('pKam').onclick = () => $('inKamera').click(); $('pGal').onclick = () => $('inGalerie').click();
@@ -184,7 +188,7 @@ const zuB64 = b => new Promise(ok => { const r = new FileReader(); r.onload = ()
 const zeit = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`; };
 
 async function ablegen(){
-  const ziel = WAHL; if(!ziel) return; merken(ziel);
+  const ziel = WAHL; if(!ziel) return; merken(ziel); merkeLetzte(ziel);
   const wer = String(ICH?.anzeigename || ICH?.email || '').split(/[\s@]/)[0] || 'Foto';
   $('inhalt').innerHTML = `<div class="karte"><h2>Fotos werden abgelegt …</h2><span class="klein" id="fz">0 von ${FOTOS.length}</span><div class="balken"><i id="fb"></i></div></div>`;
   // Einmal vorbereiten (Ordner + Upload-Sitzungen), dann direkt vom Handy zu Google, 3 gleichzeitig.
@@ -206,9 +210,9 @@ async function ablegen(){
     }
     fertig++; $('fz').textContent = `${fertig} von ${FOTOS.length}`; $('fb').style.width = Math.round(fertig / FOTOS.length * 100) + '%';
   });
-  if(erfasst.length) fn({ aktion: 'erfasst', kunde_id: ziel.kunde_id, ordner_id: vb.ordner_id, dateien: erfasst, lat: POS?.lat, lon: POS?.lon }).catch(() => {});
+  if(erfasst.length) fn({ aktion: 'erfasst', kunde_id: ziel.kunde_id, ordner_id: vb.ordner_id, dateien: erfasst, wartend: !!vb.wartend, lat: POS?.lat, lon: POS?.lon }).catch(() => {});
   $('inhalt').innerHTML = `<div class="karte fertig"><span class="kreis">${I('check')}</span><h2>${ok} Foto${ok === 1 ? '' : 's'} abgelegt</h2>
-      <span>${esc(ziel.name)}${ordner ? ' · ' + esc(ordner) : ''}</span>
+      <span>${esc(ziel.name)}${ordner && !vb?.wartend ? ' · ' + esc(ordner) : ''}</span>${vb?.wartend ? '<span class="klein warn">Dieser Kunde hat noch keinen Kundenordner. Die Fotos sind gespeichert und werden einsortiert, sobald das Büro einen anlegt – der Projektleiter ist informiert.</span>' : ''}
       ${offen ? `<span class="klein warn">${offen} Foto${offen === 1 ? '' : 's'} warten auf Netz und werden automatisch nachgeladen.</span>` : ''}
       <span class="klein">Die nächsten 2 Stunden gehen weitere Fotos ohne Nachfrage an diese Baustelle.</span>
       <button type="button" class="knopf dunkel" id="bWeiter">${I('cam')}Weitere Fotos</button><button type="button" class="knopf hell" id="bFertig">Fertig</button></div>`;

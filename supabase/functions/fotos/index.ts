@@ -1,6 +1,7 @@
 // ============================================================================
 // Fotos Baustelle (Handy der Mitarbeiter): Fotos in den Kundenordner im Google Drive ablegen,
-// Unterordner «22-Fotos-Bauablauf und Schluss» im Ordner des aktuellen Jahres.
+// Unterordner «22-Fotos-Bauablauf und Schluss». Ordner: aktuelles Jahr → Stammordner (aktiv/inaktiv) → neuster Jahresordner; nie neu anlegen.
+// Ohne Ordner: Warteordner «_Fotos ohne Kundenordner» + Pendenz an den Zuständigen; { aktion: 'nachliefern', kunde_id } sortiert sie später ein (2026-11-29).
 // Die Mitarbeiter brauchen keinen eigenen Google-Zugang: abgelegt wird über die Google-Verbindung
 // des Firmenkontos (mail@knechtgarten.ch, Refresh-Token in google_verbindung, wie in doku-google).
 // Aktionen:
@@ -19,6 +20,7 @@ const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 const CLIENT_ID = '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com';
 const FIRMENKONTO = 'mail@knechtgarten.ch';
 const ROOT = '0AEZm9ALFx3sgUk9PVA', VORLAGE = '12hH-QP2_RZ559nmmxG_ZsKCrazUh6pon', ORDNER = 'application/vnd.google-apps.folder';
+const WARTE = '_Fotos ohne Kundenordner';
 const KFELDER = 'id,name,vorname,nachname,firma,strasse,plz,ort,geo_lat,geo_lon';
 
 const tagZh = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' }).format(d);   // YYYY-MM-DD
@@ -95,14 +97,43 @@ Deno.serve(async (req) => {
       return json({ ziele: treffer.map((k: any) => ziel(k, '')) });
     }
 
+    // Kein Kundenordner: eine Pendenz «Ordner fehlt» an den Zuständigen (nur eine offene pro Kunde, 2026-11-29)
+    // Wer: Projektleiter des Einsatzes heute → Zuständige Pflege → Ersteller der neusten Offerte → Projektleiter des neusten Einsatzes → Büro-Board
+    const PZ_TITEL = 'Ordner fehlt: ';
+    const pendenzOrdnerFehlt = async (kundeId: string, anzahl: number) => {
+      const { data: offen } = await admin.from('pendenz').select('id').eq('kunde_id', kundeId).eq('erledigt', false).like('titel', PZ_TITEL + '%').limit(1);
+      if ((offen || []).length) return;
+      const { data: k } = await admin.from('kunde').select(KFELDER).eq('id', kundeId).maybeSingle();
+      const name = k ? [kName(k), ortOhnePlz(k.ort)].filter(Boolean).join(', ') : 'Kunde', heute = tagZh(new Date());
+      const mitLogin = async (ids: (string | null)[]) => { const l = ids.filter(Boolean) as string[]; if (!l.length) return null;
+        const { data } = await admin.from('benutzer').select('id').in('id', l).eq('aktiv', true).not('rolle', 'is', null).or('ist_platzhalter.is.null,ist_platzhalter.eq.false');
+        return l.find(i => (data || []).some((b: any) => b.id === i)) || null; };
+      const { data: es } = await admin.from('planer_einsatz').select('projektleiter_id,beginn,ende').eq('kunde_id', kundeId).not('projektleiter_id', 'is', null).order('beginn', { ascending: false }).limit(20);
+      const eHeute = (es || []).filter((x: any) => tagZh(new Date(x.beginn)) <= heute && tagZh(new Date(new Date(x.ende).getTime() - 1)) >= heute).map((x: any) => x.projektleiter_id);
+      const { data: kat } = await admin.from('pflege_kunde_kategorie').select('id').eq('kunde_id', kundeId);
+      const { data: zu } = (kat || []).length ? await admin.from('pflege_kunde_kategorie_zustaendig').select('benutzer_id').in('kunde_kategorie_id', kat!.map((x: any) => x.id)) : { data: [] };
+      const { data: of } = await admin.from('offerte').select('erstellt_von').eq('kunde_id', kundeId).order('erstellt_am', { ascending: false }).limit(1);
+      const pl = await mitLogin(eHeute) || await mitLogin((zu || []).map((x: any) => x.benutzer_id)) || await mitLogin((of || []).map((x: any) => x.erstellt_von)) || await mitLogin((es || []).map((x: any) => x.projektleiter_id));
+      let liste: string | null = null, heuteListe = false;
+      if (pl) { const { data: b } = await admin.from('pendenz_board').select('id').eq('typ', 'person').eq('besitzer_id', pl).maybeSingle();
+        if (b) { const { data: l } = await admin.from('pendenz_liste').select('id').eq('board_id', b.id).eq('art_id', 'team').limit(1).maybeSingle(); if (l) { liste = l.id; heuteListe = true; } } }
+      if (!liste) { const { data: b } = await admin.from('pendenz_board').select('id').eq('typ', 'gemeinsam').eq('mail_kuerzel', 'buero').maybeSingle();
+        if (b) { const { data: ls } = await admin.from('pendenz_liste').select('id,art_id').eq('board_id', b.id); liste = ((ls || []).find((l: any) => l.art_id === 'sammel') || (ls || []).find((l: any) => l.art_id === 'unsortiert') || (ls || [])[0] || {}).id || null; } }
+      if (!liste) return;
+      await admin.from('pendenz').insert({ liste_id: liste, titel: `${PZ_TITEL}${name} – Fotos warten`, kunde_id: kundeId, herkunft: 'handy', erstellt_von: user.id, sortierung: Date.now() / 1000,
+        ...(heuteListe ? { zeit: 1, zeit_sortierung: Date.now() / 1000 } : {}),
+        notiz: `<p>${anzahl} Foto${anzahl === 1 ? '' : 's'} vom Handy (${ich.anzeigename || 'Mitarbeiter'}) warten im Drive-Ordner «${WARTE}», weil dieser Kunde noch keinen Kundenordner hat.</p><p>Ordner anlegen oder verknüpfen: Kontakte › Kunde › Ordner. Danach werden die Fotos automatisch einsortiert und diese Pendenz erledigt sich.</p>` });
+    };
+
     if (body.aktion === 'erfasst') {
       const rows = (body.dateien || []).filter((d: any) => d && d.id).map((d: any) => ({ benutzer_id: user.id, kunde_id: body.kunde_id, drive_datei_id: d.id, dateiname: d.name,
-        ordner_id: body.ordner_id, lat: Number(body.lat) || null, lon: Number(body.lon) || null }));
+        ordner_id: body.ordner_id, lat: Number(body.lat) || null, lon: Number(body.lon) || null, wartend: !!body.wartend }));
       if (rows.length) await admin.from('foto_ablage').insert(rows);
+      if (rows.length && body.wartend) await pendenzOrdnerFehlt(body.kunde_id, rows.length).catch(() => {});
       return json({ ok: true });
     }
 
-    if (body.aktion === 'hochladen' || body.aktion === 'vorbereiten') {
+    if (body.aktion === 'hochladen' || body.aktion === 'vorbereiten' || body.aktion === 'nachliefern') {
       const { data: k } = await admin.from('kunde').select(KFELDER + ',kundennummer').eq('id', body.kunde_id).maybeSingle();
       if (!k) return json({ error: 'Kunde nicht gefunden.' }, 404);
       // Zugang des Firmenkontos
@@ -125,22 +156,39 @@ Deno.serve(async (req) => {
       const lesen = async (id: string): Promise<any[]> => Promise.all((await kinder(id)).map(async (c: any) => ({ name: c.name, kinder: await lesen(c.id) })));
       const anlegen = (knoten: any[], parent: string): Promise<any> => Promise.all(knoten.map(async (k: any) => { const o = await neu(k.name, parent); await anlegen(k.kinder, o.id); }));
       const kopieren = async (q: string, parent: string, name: string): Promise<any> => { const [n, baum] = await Promise.all([neu(name, parent), lesen(q)]); await anlegen(baum, n.id); return n; };
-      // Kundenordner des aktuellen Jahres (fehlt er: aus der Vorlage anlegen und verknüpfen, wie kg-kundenordner.js)
+      // Welcher Ordner (2026-11-29): 1. Kundenordner des aktuellen Jahres, 2. Stammordner ohne Jahr (Kunden aktiv/inaktiv), 3. neuster ältere Jahresordner.
+      // Fotos legen NIE selbst einen Kundenordner an. Ohne Ordner: Warteordner «_Fotos ohne Kundenordner › Kunde» + Pendenz; nachliefern, sobald verknüpft.
       const jahr = new Date().getFullYear();
-      let { data: ko } = await admin.from('kunde_ordner').select('*').eq('kunde_id', k.id).eq('jahr', jahr).limit(1).maybeSingle();
-      if (!ko) {
-        const jl = await kinder(ROOT), jo = jl.find(f => f.name === String(jahr)) || await neu(String(jahr), ROOT);
-        const da = new Set((await kinder(jo.id)).map(f => f.name.toLowerCase()));
-        const basis = [k.nachname || k.firma || k.name, ortOhnePlz(k.ort)].filter(Boolean).join(' ').trim() || 'Kunde';
-        let name = basis; if (da.has(name.toLowerCase())) name = `${basis} (${String(k.strasse || k.kundennummer || 'neu').replace(/\s*\d.*$/, '') || 'neu'})`;
-        let n = 2; while (da.has(name.toLowerCase())) name = `${basis} (${n++})`;
-        const vl = await kinder(VORLAGE), muster = vl.find(f => /^zzzz/i.test(f.name));
-        const o = await kopieren(muster ? muster.id : VORLAGE, jo.id, name);
-        const { data: neuK } = await admin.from('kunde_ordner').insert({ kunde_id: k.id, jahr, drive_id: o.id, name, erstellt_von: user.id }).select().single();
-        ko = neuK;
+      const { data: alle } = await admin.from('kunde_ordner').select('*').eq('kunde_id', k.id);
+      const ko = (alle || []).find((o: any) => o.jahr === jahr) || (alle || []).find((o: any) => o.jahr == null)
+        || (alle || []).filter((o: any) => o.jahr).sort((a: any, b: any) => b.jahr - a.jahr)[0] || null;
+      const fotoOrdner = async (koId: string) => { const unter = await kinder(koId);
+        return unter.find(f => /^22\b/.test(f.name)) || unter.find(f => /bauablauf/i.test(f.name)) || unter.find(f => /^fotos?\b/i.test(f.name)) || await neu('22-Fotos-Bauablauf und Schluss', koId); };
+      // Wartende Fotos dieses Kunden in den richtigen Ordner verschieben, Warteordner aufräumen, Pendenz erledigen
+      const nachliefern = async (zielId: string) => {
+        const { data: w } = await admin.from('foto_ablage').select('id,drive_datei_id,ordner_id').eq('kunde_id', k.id).eq('wartend', true);
+        let n = 0; const alteOrdner = new Set<string>();
+        for (const f of w || []) {
+          try { await gapi(`files/${f.drive_datei_id}?supportsAllDrives=true&addParents=${zielId}&removeParents=${f.ordner_id}&fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' }); n++; }
+          catch (_) { /* Datei weg oder schon verschoben */ }
+          await admin.from('foto_ablage').update({ wartend: false, ordner_id: zielId }).eq('id', f.id); if (f.ordner_id) alteOrdner.add(f.ordner_id);
+        }
+        for (const o of alteOrdner) { try { const p = new URLSearchParams({ q: `'${o}' in parents and trashed=false`, corpora: 'drive', driveId: ROOT, includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: 'files(id)', pageSize: '1' });
+          if (!((await gapi('files?' + p)).files || []).length) await gapi(`files/${o}?supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); } catch (_) {} }
+        if ((w || []).length) await admin.from('pendenz').update({ erledigt: true, erledigt_am: new Date().toISOString() }).eq('kunde_id', k.id).eq('erledigt', false).like('titel', PZ_TITEL + '%');
+        return n;
+      };
+      if (body.aktion === 'nachliefern') {
+        if (!ko) return json({ ok: true, verschoben: 0, ordner: null });
+        const u0 = await fotoOrdner(ko.drive_id); return json({ ok: true, verschoben: await nachliefern(u0.id) });
       }
-      const unter = await kinder(ko.drive_id);
-      const u = unter.find(f => /^22\b/.test(f.name)) || unter.find(f => /bauablauf/i.test(f.name)) || await neu('22-Fotos-Bauablauf und Schluss', ko.drive_id);
+      let u: any, ordnerText: string, wartend = false;
+      if (ko) { u = await fotoOrdner(ko.drive_id); ordnerText = `${ko.jahr || ko.name} › ${u.name}`; await nachliefern(u.id).catch(() => 0); }
+      else {
+        const top = await kinder(ROOT), w = top.find(f => f.name === WARTE) || await neu(WARTE, ROOT);
+        const kn = [kName(k), ortOhnePlz(k.ort)].filter(Boolean).join(' ').trim() || 'Kunde';
+        u = (await kinder(w.id)).find(f => f.name === kn) || await neu(kn, w.id); ordnerText = 'wartet auf Kundenordner'; wartend = true;
+      }
       if (body.aktion === 'vorbereiten') {
         const origin = String(body.origin || '');
         const sitzungen = await Promise.all((body.dateien || []).map(async (f: any) => {
@@ -151,7 +199,7 @@ Deno.serve(async (req) => {
           if (!r.ok) throw new Error('Google Drive: ' + ((await r.json().catch(() => ({})))?.error?.message || r.status));
           return r.headers.get('Location');
         }));
-        return json({ sitzungen, ordner_id: u.id, ordner: `${ko.jahr} › ${u.name}`, kunde: kName(k) });
+        return json({ sitzungen, ordner_id: u.id, ordner: ordnerText, wartend, kunde: kName(k) });
       }
       // Datei hochladen
       const bytes = Uint8Array.from(atob(String(body.daten || '')), c => c.charCodeAt(0));
@@ -160,8 +208,9 @@ Deno.serve(async (req) => {
       form.append('metadata', new Blob([JSON.stringify({ name: String(body.dateiname || 'Foto.jpg'), parents: [u.id] })], { type: 'application/json' }));
       form.append('file', new Blob([bytes], { type: String(body.typ || 'image/jpeg') }));
       const d = await gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name', { method: 'POST', body: form });
-      await admin.from('foto_ablage').insert({ benutzer_id: user.id, kunde_id: k.id, drive_datei_id: d.id, dateiname: d.name, ordner_id: u.id, lat: Number(body.lat) || null, lon: Number(body.lon) || null });
-      return json({ ok: true, datei: d.name, ordner: `${ko.jahr} › ${u.name}`, kunde: kName(k) });
+      await admin.from('foto_ablage').insert({ benutzer_id: user.id, kunde_id: k.id, drive_datei_id: d.id, dateiname: d.name, ordner_id: u.id, lat: Number(body.lat) || null, lon: Number(body.lon) || null, wartend });
+      if (wartend) await pendenzOrdnerFehlt(k.id, 1).catch(() => {});
+      return json({ ok: true, datei: d.name, ordner: ordnerText, wartend, kunde: kName(k) });
     }
     return json({ error: 'Unbekannte Aktion.' }, 400);
   } catch (e) {
