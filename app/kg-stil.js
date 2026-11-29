@@ -48,6 +48,8 @@
     archiv:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     drucken:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     senden: '<path d="M4 12h13M12 6l6 6-6 6"/>',
+    klammer: '<path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
+    datei: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
     kalender: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h6"/>',
     anhaenger: '<rect x="1.5" y="8" width="16.5" height="4.6" rx="1"/><path d="M18 12l4.5 1.1"/><circle cx="7.3" cy="16" r="2.2"/><circle cx="12.3" cy="16" r="2.2"/>',   // Anhänger (Reservieren)
     karte:  '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
@@ -868,7 +870,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Infos vom Büro (Balken auf der Startseite, Pop-ups in jedem Tool) – eigene Datei, hier für alle Seiten geladen.
   // Seiten, die KG.infos selbst brauchen (Startseite, Verwaltung): await KG.infosBereit
   KG.infosBereit = new Promise(ok => {
-    const s = document.createElement('script'); s.src = '/kg-infos.js?v=5';
+    const s = document.createElement('script'); s.src = '/kg-infos.js?v=6';
     s.onload = () => ok(KG.infos); s.onerror = () => ok(null);
     (document.head || document.documentElement).appendChild(s);
   });
