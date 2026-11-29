@@ -338,7 +338,7 @@
     try { sel = sessionStorage.getItem('kgi_sel'); sessionStorage.removeItem('kgi_sel'); } catch(e){}
     el.innerHTML = `<div class="kgi-vw"><div class="kgi-vl">
         <div class="kgi-vk"><div class="kgi-filter" data-fa><button type="button" data-v="aktuell">Aktiv &amp; geplant</button><button type="button" data-v="alt">Abgelaufen</button><button type="button" data-v="alle">Alle</button></div>
-          <div class="kgi-filter" data-fm><button type="button" data-v="0">Alle</button><button type="button" data-v="1">Meine</button></div>
+          <div class="kgi-filter" data-fm><button type="button" data-v="0">Von allen</button><button type="button" data-v="1">Von mir</button></div>
           <input type="search" class="kgi-such" placeholder="Suchen …" aria-label="Infos durchsuchen" data-kg-suche></div>
         <div data-tab><div class="kgi-leer">Lädt …</div></div></div>
       <div class="kgi-det" data-det></div></div>`;
