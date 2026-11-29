@@ -27,7 +27,9 @@
     vorladen(){ KGD.gsiLaden().catch(() => {}); },
     // verknüpfte Ordner eines Kunden (neueste zuerst, Stammordner oben)
     async liste(kundeId){ const { data, error } = await KKO.sb.from('kunde_ordner').select('*').eq('kunde_id', kundeId).order('jahr', { ascending: false, nullsFirst: true }); if(error) throw error; return data || []; },
-    async verknuepfen(kundeId, o){ const { data, error } = await KKO.sb.from('kunde_ordner').upsert({ kunde_id: kundeId, jahr: o.jahr ? +o.jahr : null, drive_id: o.id, name: o.name }, { onConflict: 'kunde_id,drive_id' }).select().single(); if(error) throw error; return data; },
+    async verknuepfen(kundeId, o){ const { data, error } = await KKO.sb.from('kunde_ordner').upsert({ kunde_id: kundeId, jahr: o.jahr ? +o.jahr : null, drive_id: o.id, name: o.name }, { onConflict: 'kunde_id,drive_id' }).select().single(); if(error) throw error;
+      KKO.sb.functions.invoke('fotos', { body: { aktion: 'nachliefern', kunde_id: kundeId } }).catch(() => {}); /* wartende Handy-Fotos einsortieren (2026-11-29) */
+      return data; },
     async loesen(id){ const { error } = await KKO.sb.from('kunde_ordner').delete().eq('id', id); if(error) throw error; },
     // Vorschläge aus den Jahresordnern (Name, Ort, Strasse) – nur Vorschläge, bestätigen muss man selbst
     // Ortsname im Kundennamen («Aarekies Brienz AG») zählt nicht als Name; nur Ordner, bei denen der Name passt
