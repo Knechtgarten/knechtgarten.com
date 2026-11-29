@@ -1861,7 +1861,7 @@ let DUPS = [], LEER = {}; // LEER: Vorarbeiter-Halbtage ohne Auftrag und ohne Hi
 let WFEHLT = new Map();
 function computeWagenFehlt(){
   WFEHLT = new Map(); if(EINGEBETTET || !RES.some(r => r.typ === 'fahrzeug' && r.aktiv)) return;
-  PERSONEN.forEach(p => { const mid = p.id; if(!p.aktiv || p.ist_ablage || mkKat(mid) !== 'p' || istTeamZeile(mid)) return;
+  PERSONEN.forEach(p => { const mid = p.id; if(!p.aktiv || p.ist_ablage || mkKat(mid) !== 'p' || istTeamZeile(mid) || fzOhneBedarf(mid)) return;
     const bed = wagenBedarf(mid); if(!bed.length) return; const v = vehOn(mid);
     bed.forEach(o => { const tage = new Map();
       o.slots.forEach(k => { const d = k >> 1; if(d < TODAY) return; if(!(v[k] || []).length) tage.set(d, true); else if(!tage.has(d)) tage.set(d, false); });
@@ -1870,6 +1870,8 @@ function computeWagenFehlt(){
 // Einsätze einer Person, die einen Lieferwagen brauchen: Baustellen und Termine bei Kunden (auch Pflege), terminiert oder
 // nicht, dazu die Pflege-Vorschläge in ihrer Zeile (ganzer Tag). [{ id, lab, slots }] (2026-11-28)
 const vorarbeiterZeile = mid => { const g = GRUPPEN.find(x => x.id === P[mid]?.gruppe_id); return !!g && !/lehrling|mitarbeitend|schnupper|tempor|planungshilfe|allgemein|büro|buero|^neu$/i.test(g.name); };
+/* Büro, Schnupper/Temporär: Wagen dürfen dort eingeplant werden (weisse Zeile), zählen aber nie als «Lieferwagen fehlt» (2026-11-29) */
+const fzOhneBedarf = mid => { const g = GRUPPEN.find(x => x.id === P[mid]?.gruppe_id); return !!g && /büro|buero|schnupper|tempor/i.test(g.name); };
 function wagenBedarf(mid){ const out = [];
   ALL.forEach(it => { if(it.mid !== mid || !(it.kind === 'baustelle' || (it.kind === 'termin' && it.kid)) || !LAY[it.id]) return; out.push({ id: it.id, lab: labOf(it) + (it.ok === false ? ' · Terminierung offen' : ''), slots: LAY[it.id].free }); });
   ['p:', 'pf:'].forEach(pre => (PROVLAY[pre + mid] || []).forEach(x => { const d = Math.floor(x.s); out.push({ id: 'pv:' + x.p.id, lab: kName(KUNDEN[x.p.kid]) + ' · Terminierung offen', slots: [d * 2, d * 2 + 1] }); }));
@@ -3019,7 +3021,7 @@ function fzPersonRows(W, bgx){ const halb = zoom === 'woche' || zoom === 'tag', 
     if(!ps.length) return;
     h += `<div class="row ov fzsep"><div class="nm"></div><div class="lane" style="width:${W}px;height:6px"></div></div>`; // nur kleiner Abstand statt Gruppentitel
     ps.forEach(p => {
-      let weiss = ''; const need = new Set(); wagenBedarf(p.id).forEach(o => { o.slots.forEach(k => need.add(k)); const osl = halb ? o.slots : [...new Set(o.slots.flatMap(k => [k & ~1, k | 1]))];
+      let weiss = ''; const need = new Set(), oB = fzOhneBedarf(p.id); (oB ? [] : wagenBedarf(p.id)).forEach(o => { o.slots.forEach(k => need.add(k)); const osl = halb ? o.slots : [...new Set(o.slots.flatMap(k => [k & ~1, k | 1]))];
         segsOf(osl).forEach(([a, b]) => weiss += `<div class="fzw" data-fzi="${esc(o.id)}" style="left:${X(a)}px;width:${XW(a, b)}px" title="${esc(o.lab)}"></div>`); });
       const ents = []; veh.forEach(r => (RU[r.id]?.list || []).forEach(x => { if(x.mid === p.id && !x.ausfall && x.slots.length) ents.push({ r, x, f: Math.min(...x.slots) }); }));
       veh.filter(r => r.stamm_person_id === p.id).forEach(r => { const fr = fzFrei(r).frei; if(fr.length) ents.push({ r, x: { slots: fr, frei: true }, f: Math.min(...fr) }); }); // freigegebene Tage, die niemand genommen hat
@@ -3049,7 +3051,7 @@ function fzPersonRows(W, bgx){ const halb = zoom === 'woche' || zoom === 'tag', 
       const fk = []; WFEHLT.forEach((l, d) => { if(l.some(o => o.mid === p.id) && !ausTage.has(d)) fk.push(d * 2, d * 2 + 1); });
       sg(fk).forEach(([a, b]) => { const ln = rSlots(a, b).some(k => lanes[0]?.has(k)) ? 1 : 0, l = X(a) + 1, w = Math.max(3, XW(a, b) - 2);
         bars += `<div class="fzfehlt" style="left:${l}px;width:${w}px;top:${1 + ln * 12}px;height:${bh}px" title="Kein Lieferwagen – Wagen hierher ziehen"></div>`; });
-      h += `<div class="row ov fzpr${p.id === FZ_FOKUS ? ' fzhl' : ''}"><div class="nm" title="${esc(p.name)}"><span class="n">${esc(p.name)}</span></div><div class="lane fzl" data-fzp="${p.id}" style="width:${W}px;height:${rowH}px;${bg}">${feierHTML()}${weiss}${eins}${bars}</div></div>`; }); });
+      h += `<div class="row ov fzpr${p.id === FZ_FOKUS ? ' fzhl' : ''}"><div class="nm" title="${esc(p.name)}"><span class="n">${esc(p.name)}</span></div><div class="lane fzl" data-fzp="${p.id}" style="width:${W}px;height:${rowH}px;${oB ? bgx + "background-color:#fff;" : bg}">${feierHTML()}${weiss}${eins}${bars}</div></div>`; }); });
   return h;
 }
 // Baustelle unter der Maus: alle Stücke leicht grau umranden
