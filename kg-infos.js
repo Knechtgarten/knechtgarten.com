@@ -70,8 +70,8 @@
 .kgi-filter button{border:1px solid #E1E5E9;background:#fff;color:#4C5C70;border-radius:999px;padding:3px 11px;font:inherit;font-size:12px;cursor:pointer;}
 .kgi-filter button.on{background:#323E4E;border-color:#323E4E;color:#fff;}
 .kgi-menue{position:fixed;z-index:10040;background:#fff;border-radius:10px;box-shadow:0 12px 36px rgba(0,0,0,.22);padding:6px;min-width:210px;}
-.kgi-menue .mk{font-size:11px;font-weight:600;color:#8B9097;text-transform:uppercase;letter-spacing:.04em;padding:6px 10px 4px;}
-.kgi-menue button{display:flex;align-items:center;gap:9px;width:100%;border:none;background:none;padding:8px 10px;border-radius:7px;font:inherit;font-size:14px;color:#232B35;cursor:pointer;text-align:left;}
+.kgi-menue .kgi-mk{font-size:11px;font-weight:600;color:#8B9097;text-transform:uppercase;letter-spacing:.04em;padding:6px 10px 4px;}
+.kgi-menue button{position:static;height:auto;min-height:0;box-shadow:none;display:flex;align-items:center;gap:9px;width:100%;border:none;background:none;padding:8px 10px;border-radius:7px;font:inherit;font-size:14px;color:#232B35;cursor:pointer;text-align:left;}
 .kgi-menue button:hover{background:#F5F7F9;} .kgi-menue button svg{color:#8B9097;}
 .kgi-anh{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
 .kgi-anh button{display:inline-flex;align-items:center;gap:5px;max-width:240px;border:1px solid #E1E5E9;background:#fff;color:#323E4E;border-radius:999px;padding:3px 10px;font:inherit;font-size:12.5px;cursor:pointer;}
@@ -415,7 +415,7 @@
     k.addEventListener('click', e => { e.stopPropagation(); const da = document.querySelector('.kgi-menue'); if(da){ da.remove(); return; }
       const r = k.getBoundingClientRect(), m = document.createElement('div'); m.className = 'kgi-menue';
       m.style.top = (r.bottom + 6) + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px';
-      m.innerHTML = `<div class="mk">Infos an Mitarbeitende</div><button type="button" data-neu>${ic('plus', 15)}<span>Neue Info</span></button><button type="button" data-vw>${ic('blase', 15)}<span>Infos verwalten</span></button>`;
+      m.innerHTML = `<div class="kgi-mk">Infos an Mitarbeitende</div><button type="button" data-neu>${ic('plus', 15)}<span>Neue Info</span></button><button type="button" data-vw>${ic('blase', 15)}<span>Infos verwalten</span></button>`;
       document.body.appendChild(m);
       m.querySelector('[data-neu]').addEventListener('click', () => { m.remove(); neu(); });
       m.querySelector('[data-vw]').addEventListener('click', () => { m.remove(); if(/verwaltung-live-v1\.html$/.test(location.pathname)){ location.hash = 'infos'; } else location.href = VERWALTEN; });
