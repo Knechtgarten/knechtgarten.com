@@ -29,6 +29,7 @@
 .kgv-knoepfe button:disabled{color:rgba(255,255,255,.32);cursor:default;}
 .kgv-knoepfe button.on{background:#D1DB5F;color:#323E4E;}
 .kgv-knoepfe svg{width:18px;height:18px;}
+.kgv-leiste[hidden]{display:none!important;}
 .kgv-leiste{position:fixed;top:0;right:0;bottom:0;width:380px;max-width:100vw;background:#fff;border-left:1px solid #DDE2E8;box-shadow:-12px 0 30px rgba(50,62,78,.12);z-index:9000;display:flex;flex-direction:column;font-size:13px;color:#323E4E;}
 .kgv-kopf{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;}
 .kgv-kopf b{font-size:16px;flex:1;}
@@ -188,12 +189,12 @@
   function zeichnen(){
     if(!el || !offen) return;
     const b = O.bezug ? O.bezug() : null;
-    const l = filterIch ? liste.filter(s => s.wer === ME) : liste;
+    const l = filterIch || !ADMIN ? liste.filter(s => s.wer === ME) : liste; // nur der Admin sieht alle Änderungen (2026-11-29)
     const s = sel != null ? liste.find(x => x.max === sel) : null;
     const nach = s ? liste.filter(x => x.max > s.max) : [];
     const darfGanz = !O.ganzNurAdmin || ADMIN;
     let h = `<div class="kgv-kopf"><b>Verlauf${O.bezug ? '<span class="kgv-sub">nur ' + esc(O.bezugName || 'diese Offerte') + '</span>' : ''}</b><button type="button" class="kgv-zu" data-a="zu" aria-label="Verlauf schliessen">${ic('x', 14)}</button></div>
-      <div class="kgv-chips"><button type="button" data-a="alle" class="${filterIch ? '' : 'on'}">Alle</button><button type="button" data-a="ich" class="${filterIch ? 'on' : ''}">Nur meine</button></div>`;
+      ${ADMIN ? `<div class="kgv-chips"><button type="button" data-a="alle" class="${filterIch ? '' : 'on'}">Alle</button><button type="button" data-a="ich" class="${filterIch ? 'on' : ''}">Nur meine</button></div>` : ''}`;
     if(s){
       const n = nach.reduce((a, x) => a + 1, 0), wer = [...new Set(nach.map(x => name(x.wer)))];
       h += `<div class="kgv-band"><span><b>${O.vorschau ? 'Vorschau: ' : ''}Stand von ${esc(tagTxt(s.bis).split(' · ')[0].toLowerCase())} ${zeitTxt(s.bis)}</b>${O.vorschau ? ' – nur Ansicht.' : ''}<br><span style="color:#4A5460">${n ? `${n} ${n === 1 ? 'Änderung' : 'Änderungen'} seither${wer.length ? ' (' + esc(wer.join(', ')) + ')' : ''}` : 'Das ist der aktuelle Stand.'}</span></span>
