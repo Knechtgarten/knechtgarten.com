@@ -57,7 +57,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const W = [['erfassen', 'Pendenz erfassen'], ['pend', 'Meine Pendenzen heute'], ['einsatz', 'Mein Einsatz'], ['schnell', 'Schnellzugriff']];
 const STANDARD = ['erfassen', 'pend', 'einsatz', 'schnell'];
-let GR = [], SEL = null, DARF = false;
+let GR = [], SEL = null, DARF = false, BEN = [], PERS = ''; // PERS: Vorschau mit Daten dieser Person (leer = leere App)
 const lies = () => { try { return localStorage.getItem('handy_ansicht_gruppe'); } catch(e){ return null; } };
 const merke = v => { try { localStorage.setItem('handy_ansicht_gruppe', v); } catch(e){} };
 
@@ -70,18 +70,28 @@ async function start(){
   const { data } = await sb.from('recht_gruppe').select('id,name,bereich,sortierung,handy_widgets,pendenzen_ansicht').order('sortierung');
   GR = data || []; if(!GR.length){ $('flaeche').innerHTML = '<div class="leer">Keine Gruppen.</div>'; return; }
   SEL = GR.find(g => g.id === lies()) ? lies() : GR[0].id;
-  $('flaeche').innerHTML = `<div class="links"><div class="karte" id="wahl"></div><div class="karte" id="info"></div></div>
+  BEN = ((await sb.from('benutzer').select('id,anzeigename,recht_gruppe_id,aktiv').order('anzeigename')).data || []).filter(b => b.aktiv !== false && b.anzeigename);
+  $('flaeche').innerHTML = `<div class="links"><div class="karte" id="wahl"></div><div class="karte" id="pwahl"></div><div class="karte" id="info"></div></div>
     <div class="handy"><iframe id="f" title="Handy-Ansicht"></iframe></div>`;
   zeige();
 }
 function zeige(){
   $('gruppen').innerHTML = GR.map(g => `<button type="button" data-g="${g.id}" class="${g.id === SEL ? 'on' : ''}">${esc(g.name)}</button>`).join('');
-  $('gruppen').querySelectorAll('[data-g]').forEach(b => b.onclick = () => { SEL = b.dataset.g; merke(SEL); zeige(); });
+  $('gruppen').querySelectorAll('[data-g]').forEach(b => b.onclick = () => { SEL = b.dataset.g; merke(SEL); PERS = ''; zeige(); });
   const g = GR.find(x => x.id === SEL);
   zeichneWahl(g);
   $('info').innerHTML = `<h3>Rechte dieser Gruppe</h3><div class="klein">Pendenzen: <b>${g.pendenzen_ansicht === 'mitarbeiter' ? 'Mitarbeiter (nur Heute und Notizen)' : 'Büro (ganzes Pendenzen-Tool)'}</b><br>
     Was die Gruppe sieht und darf, stellst du in <a href="verwaltung-live-v1.html">Verwaltung › Gruppen &amp; Rechte</a> ein.</div>`;
-  $('f').src = 'heute-live-v1.html?als_gruppe=' + g.id;
+  zeichnePers(g);
+  $('f').src = 'heute-live-v1.html?als_gruppe=' + g.id + (PERS ? '&als_person=' + PERS : '');
+}
+// Vorschau mit Daten: Person wählen (Einsätze, Pendenzen und Name dieser Person; gespeichert wird in der Vorschau nichts)
+function zeichnePers(g){
+  const inGr = BEN.filter(b => b.recht_gruppe_id === g.id), andere = BEN.filter(b => b.recht_gruppe_id !== g.id), opt = b => `<option value="${b.id}"${b.id === PERS ? ' selected' : ''}>${esc(b.anzeigename)}</option>`;
+  $('pwahl').innerHTML = `<h3>Daten ansehen von</h3><select id="persSel" style="width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff">
+    <option value="">niemand – leere App</option>${inGr.length ? `<optgroup label="${esc(g.name)}">${inGr.map(opt).join('')}</optgroup>` : ''}${andere.length ? `<optgroup label="Andere">${andere.map(opt).join('')}</optgroup>` : ''}</select>
+    <div class="klein" style="margin-top:6px">Zeigt Einsätze und Pendenzen dieser Person. In der Vorschau wird nichts gespeichert.</div>`;
+  $('persSel').onchange = e => { PERS = e.target.value; $('f').src = 'heute-live-v1.html?als_gruppe=' + g.id + (PERS ? '&als_person=' + PERS : ''); };
 }
 // Widgets: gewählte in ihrer Reihenfolge oben (mit der Maus ziehen zum Sortieren), nicht gewählte grau darunter
 // Ziehen & Ablegen: Zeilen mit data-zk umsortieren, Ergebnis = neue Reihenfolge der Schlüssel

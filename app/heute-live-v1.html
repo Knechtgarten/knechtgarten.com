@@ -176,6 +176,7 @@ const tagKey = d => new Date(d).toLocaleDateString('sv');   // JJJJ-MM-TT in Ort
 const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const ART = { baustelle: 'Baustelle', termin: 'Termin', hilfe: 'Mithilfe', absenz: 'Abwesend' };
 
+let SICHT = null; // Vorschau (Handy-Ansichten): Daten dieser Person anzeigen, nichts speichern
 let ICH = null, PERS = [], TAGE = [], EINS = [], HAUPT = [], HELFER = [], KUNDEN = {}, INFOS = [], TAG = null;
 
 async function pruefeAnmeldung(){
@@ -183,7 +184,8 @@ async function pruefeAnmeldung(){
   if(!session){ $('loginwrap').classList.remove('hidden'); return; }
   const { data: b } = await sb.from('benutzer').select('id,anzeigename,email,rolle,aktiv').eq('id', session.user.id).maybeSingle();
   if(!b?.rolle || b.aktiv === false){ $('loginwrap').classList.remove('hidden'); $('loginStatus').textContent = 'Dein Konto ist noch nicht freigeschaltet.'; return; }
-  ICH = b; $('loginwrap').classList.add('hidden'); $('app').classList.remove('hidden');
+  ICH = b; SICHT = b; { const q = new URLSearchParams(location.search), ap = q.get('als_person'); if(ap && q.get('als_gruppe')){ const { data: s } = await sb.from('benutzer').select('id,anzeigename').eq('id', ap).maybeSingle(); if(s) SICHT = { ...s, vorschau: true }; } }
+  $('loginwrap').classList.add('hidden'); $('app').classList.remove('hidden');
   KG.infosBereit.then(i => i && i.start());
   start();
 }
@@ -207,7 +209,7 @@ async function widgetsAnwenden(){
 }
 async function start(){
   await widgetsAnwenden();
-  const h = new Date().getHours(), vn = (ICH.anzeigename || '').split(' ')[0];
+  const h = new Date().getHours(), vn = (SICHT.anzeigename || '').split(' ')[0];
   $('gruss').textContent = (h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : 'Guten Abend') + (vn ? ', ' + vn : '');
   $('datum').textContent = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long' });
   leisteUnten(); slots(); addEventListener('resize', slots); if(location.hash === '#apps') ansicht('apps'); schnell(); ladeEinsatz(); ladePend(); erfassenEinrichten();
@@ -275,7 +277,7 @@ async function ladeEinsatz(){
   TAGE = []; for(let d = new Date(heute); TAGE.length < 7; d.setDate(d.getDate() + 1)) if(d.getDay() % 6 || !TAGE.length) TAGE.push(tagKey(d));
   TAG = TAGE[0];
   const bis = new Date(heute); bis.setDate(bis.getDate() + 12);
-  const { data: pp } = await sb.from('planer_person').select('id,name').eq('benutzer_id', ICH.id).eq('aktiv', true);
+  const { data: pp } = await sb.from('planer_person').select('id,name').eq('benutzer_id', SICHT.id).eq('aktiv', true);
   PERS = (pp || []).map(p => p.id);
   if(!PERS.length){ $('tage').textContent = ''; $('einsatz').innerHTML = '<div class="leer">Du bist im Planer noch keiner Person zugeordnet. Das Büro kann das in der Verwaltung nachholen.</div>'; return; }
   const felder = 'id,person_id,mit_person_id,art,beginn,ende,kunde_id,titel,notiz';
@@ -353,7 +355,7 @@ function zeigeEinsatz(){
 /* ---------- Meine Pendenzen heute (Zeit = Heute), wie auf der Startseite ---------- */
 async function ladePend(){
   const el = $('pend');
-  const { data: boards } = await sb.from('pendenz_board').select('id').eq('besitzer_id', ICH.id);
+  const { data: boards } = await sb.from('pendenz_board').select('id').eq('besitzer_id', SICHT.id);
   const bIds = (boards || []).map(b => b.id);
   if(!bIds.length){ el.innerHTML = '<div class="leer">Noch kein eigenes Board.</div>'; return; }
   const { data: listen } = await sb.from('pendenz_liste').select('id,titel').in('board_id', bIds);
@@ -367,7 +369,7 @@ async function ladePend(){
   el.querySelectorAll('[data-det]').forEach(b => b.onclick = () => details(b.dataset.det));
 }
 let PZ = [], PZL = {};
-async function erledigt(id, knopf){
+async function erledigt(id, knopf){ if(SICHT?.vorschau){ toast('Vorschau – hier wird nichts gespeichert'); return; }
   if(knopf) knopf.classList.add('ja');
   const { error } = await sb.from('pendenz').update({ erledigt: true, erledigt_am: new Date().toISOString(), erledigt_von: ICH.id }).eq('id', id);
   if(error){ if(knopf) knopf.classList.remove('ja'); toast('Konnte nicht gespeichert werden: ' + error.message, true); return; }
@@ -419,7 +421,7 @@ const verkleinern = datei => new Promise(ok => { const img = new Image(), url = 
     URL.revokeObjectURL(url); c.toBlob(b => ok(b || datei), 'image/jpeg', 0.85); };
   img.onerror = () => { URL.revokeObjectURL(url); ok(datei); }; img.src = url; });
 function zeigeFotos(){ $('pzFotos').innerHTML = FOTOS.map(f => `<span><img src="${f.url}" alt=""></span>`).join(''); $('pzAb').disabled = !$('pzText').value.trim() && !FOTOS.length; }
-async function inSammelbox(){
+async function inSammelbox(){ if(SICHT?.vorschau){ toast('Vorschau – hier wird nichts gespeichert'); return; }
   let t = $('pzText').value.trim(); if(!t && !FOTOS.length) return $('pzText').focus();
   if(!t) t = 'Foto vom ' + new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'long' });
   $('pzAb').disabled = true;
