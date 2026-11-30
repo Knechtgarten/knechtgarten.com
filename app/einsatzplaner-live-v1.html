@@ -170,6 +170,10 @@ html:not(.ep-eingebettet) .bar.kopf .t.tz{max-width:none;color:#4C5C70;} html:no
 .bar .hl,.bar .hr{position:absolute;top:0;bottom:0;width:6px;cursor:ew-resize;z-index:2;}
 .bar .hl{left:0;} .bar .hr{right:0;}
 .bar:not(.ed) .hl,.bar:not(.ed) .hr{display:none;}
+/* Ziehen klar zeigen (2026-11-30): Mitte = Rahmen + Hand (verschieben), Rand = dicker dunkler Strich + ↔ (diese Seite ziehen); nur der Balken unter der Maus */
+.bar.ed{cursor:grab;} body.zieht-bar, body.zieht-bar *{cursor:grabbing!important;}
+.bar.ed:hover:not(:has(.hl:hover,.hr:hover)){outline:2px solid #232B35;outline-offset:-2px;}
+.bar.ed .hl,.bar.ed .hr{width:7px;} .bar.ed .hl:hover{background:#232B35;border-radius:3px 0 0 3px;} .bar.ed .hr:hover{background:#232B35;border-radius:0 3px 3px 0;}
 .bar:hover{filter:brightness(.95);}
 .bar.sel{outline:2px solid var(--primary);outline-offset:1px;z-index:3;}
 .bar.dim,.brg.dim{opacity:.22;}
@@ -4682,7 +4686,8 @@ function bindTimeline(t){
       // Alt gedrückt = Kopie ziehen (Original bleibt stehen), wie im alten Planer
       const copy = e.altKey && !it.pkk;
       const mode = copy ? 'move' : e.target.classList.contains('hl') ? 'l' : e.target.classList.contains('hr') ? 'r' : 'move';
-      drag = { kind: 'bar', id, mode, copy, x0: e.clientX, y0: e.clientY, s0: it.s, e0: it.e, mid0: it.mid, ok0: it.ok, moved: false, ed, fw0: !!it.fw, u0: uAt(e.clientX), pz0: it.pz?.length ? JSON.parse(JSON.stringify(it.pz)) : null, at0: it.at?.length ? [...it.at] : null, n0: it.kind === 'baustelle' && it.e - it.s > 1 + 1e-6 && !it.wdh ? halbtageJetzt(it) : null };
+      drag = { kind: 'bar', id, mode, copy, x0: e.clientX, y0: e.clientY, s0: it.s, e0: it.e, mid0: it.mid, ok0: it.ok, moved: false, ed, fw0: !!it.fw, u0: uAt(e.clientX), pz0: it.pz?.length ? JSON.parse(JSON.stringify(it.pz)) : null, at0: it.at?.length ? [...it.at] : null, n0: it.kind === 'baustelle' && it.e - it.s > 1 + 1e-6 && !it.wdh ? halbtageJetzt(it) : null,
+        tz: mode === 'move' && !copy && istLang(it) && !it.wdh && !it.rep && !id.startsWith('R') ? Math.round(((!it.frei && it.soll) || LAY[it.id]?.n || 0) * 2) : 0 }; /* tz: Arbeits-Halbtage, die beim Verschieben gleich bleiben */
       e.preventDefault(); return;
     }
     if(lane && lane.classList.contains('ed')){
@@ -4709,10 +4714,12 @@ function bindWindow(){
       // Wiederholung ziehen: berechneten Termin ausblenden und eine Arbeitskopie bewegen (Rückfrage beim Loslassen)
       if(!drag.moved && drag.id.startsWith('R')){ const o = byId(drag.id), m = o && byId(o.rep); if(!m) return;
         (m.wdh.aus ||= []).push(isoDate(o.d)); const tmp = { ...o, id: 'T' + o.id }; EINS.push(tmp); drag.occ = { o: { ...o }, m }; drag.id = tmp.id; }
-      drag.moved = true; const it = byId(drag.id); const du = snapU(uAt(e.clientX) - drag.u0); const sn = SNAP[zoom];
+      drag.moved = true; document.body.classList.add("zieht-bar"); const it = byId(drag.id); const du = snapU(uAt(e.clientX) - drag.u0); const sn = SNAP[zoom];
       if(drag.mode === 'move'){ if(it.fix){ if(du) drag.fixHit = true; } else { it.s = r48(drag.s0 + du); it.e = r48(drag.e0 + du); } // Start fix: nur auf andere Person
         const ue = document.elementFromPoint(e.clientX, e.clientY), el = ue?.closest('.lane[data-mid]'); if(el && canEdit(el.dataset.mid) && P[el.dataset.mid]){ it.mid = el.dataset.mid;
           if(hatOffen(it.mid) && it.kind !== 'absenz' && it.kind !== 'hilfe' && !it.wdh && !drag.occ){ if(el.dataset.off === '1'){ it.ok = false; it.fw = false; } else { it.ok = true; it.fw = false; } } } // offene Linie = offen, Personenzeile = abgemacht
+        /* Arbeitstage bleiben beim Verschieben gleich: Ende live über Wochenende/Feiertag/Absenz mitrechnen, damit beim Loslassen nichts springt (2026-11-30) */
+        if(drag.tz && !it.fix){ const s0 = it.soll; it.soll = drag.tz / 2; const ne = sprungEnde(it, 2, it.s); it.soll = s0; if(ne != null) it.e = ne; }
         if(vorratAn() && !drag.copy && !drag.occ && !it.wdh) { const vb = ue?.closest('.vorrat[data-ber]'); document.querySelectorAll('.vorrat.drop').forEach(x => { if(x !== vb) x.classList.remove('drop'); }); if(vb && insVorratOk(it)) vb.classList.add('drop'); } }
       else if(drag.mode === 'l'){ it.s = r48(Math.min(drag.e0 - sn, drag.s0 + du)); // Unterbrüche bleiben am gleichen Datum
         if(drag.pz0) it.pz = drag.pz0.map(([a, c]) => [r48(a + drag.s0 - it.s), r48(c + drag.s0 - it.s)]).filter(([a, c]) => c > 0).map(([a, c]) => [Math.max(0, a), c]);
@@ -4817,7 +4824,7 @@ function bindWindow(){
     }
   });
   addEventListener('pointerup', async e => {
-    const d = drag; drag = null; if(!d) return;
+    const d = drag; drag = null; document.body.classList.remove("zieht-bar"); if(!d) return;
     if(d.els){ d.els.forEach(x => { x.classList.remove('zieht'); x.style.transform = ''; }); d.lg?.remove(); d.vl?.remove(); if(d.moved) renderRows(); } // gleitender Balken: jetzt am Landeplatz zeichnen
     if(d.kind === 'resg'){ const it = byId(d.id); if(!it || !d.moved || Math.abs((it.res || 0) - d.res0) < .01) return;
       const v = it.res; if(!(await speichere(it, { reserve_tage: v }))){ it.res = d.res0; renderRows(); return; } if(selId === it.id) openPanel(it.id);
@@ -4972,7 +4979,7 @@ function bindWindow(){
       if(it.mid === d.mid0 && (it.s !== d.s0 || it.e !== d.e0) && internGeschwister(it).length && (await internFrage(it, 'verschieben')) === 'alle'){ for(const x of internGeschwister(it)){ x.s = it.s; x.e = it.e; await speichere(x, { beginn: fromU(x.s), ende: fromU(x.e, true) }); } renderRows(); } /* verbundene Intern-Balken mitziehen */
       tageFixNachholen(); // neu lang geworden = fixe Arbeitstage
       if(!inAblage) await vorabUebernehmen(it); // auf vorgemerktes «Allein» gezogen
-      if(it.kind === 'absenz' && !inAblage) await ausgleich(it, vorher);
+      /* kein Ausgleich mehr: eine Absenz verschiebt/verlängert beim Ziehen keinen anderen Balken (2026-11-30) */
       const teile = it.kind === 'hilfe' && !inAblage ? (compute(), await hilfeTeilen(it)) : []; // Mithilfe über Wochenende, Frei, andere Einträge: in Stücke
       // Ganzer Termin verschoben (auch andere Zeile): Sprung-Regel Faktor 2 – Absenzen immer, höchstens ein Kundentermin
       if(!inAblage && d.mode === 'move' && istLang(it) && it.soll && !it.frei){ compute(); const ne = sprungEnde(it, 2, it.s);
