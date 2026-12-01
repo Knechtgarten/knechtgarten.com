@@ -1463,21 +1463,20 @@ async function zurueckInVorrat(it, ber, lage){ // lage = { zeile, start }: dort 
   if(it.files?.length){ toast('Der Termin hat Dateien – bitte zuerst die Dateien entfernen oder den Termin löschen.', null, true); return; }
   const tage = Math.max(.5, Math.round((it.soll || LAY[it.id]?.n || (it.e - it.s)) * 2) / 2);
   const g = GRUPPEN.find(x => x.id === P[it.mid]?.gruppe_id), bereich = ber || g?.vorrat_bereich || (it.kind === 'baustelle' ? 'bau' : 'pflege');
-  const { data: pz } = await sb.from('pendenz').select('id').eq('planer_einsatz_id', it.id).limit(1);
-  const pendenz_id = pz?.[0]?.id || null;
+  const { data: ofz } = await sb.from('planer_einsatz').select('offerte_ids,easybill_nr,zusatz_tage,zusatz_text').eq('id', it.id).maybeSingle(); /* zugesagte Offerten wandern mit (2026-12-01) */
+  const ofFelder = ofz && (ofz.offerte_ids || ofz.easybill_nr || ofz.zusatz_tage) ? { offerte_ids: ofz.offerte_ids, easybill_nr: ofz.easybill_nr, zusatz_tage: ofz.zusatz_tage, zusatz_text: ofz.zusatz_text } : {};
   const { data: v, error } = await sb.from('planer_vorrat').insert({ kunde_id: it.kid || null, titel: it.title || null, notiz: it.text || null, tage, bereich, geschaetzt: false, ...(lage || {}),
-    projektleiter_id: it.pl || null, erstellt_von: ME, pendenz_id }).select('*').single();
+    projektleiter_id: it.pl || null, erstellt_von: ME, ...ofFelder }).select('*').single();
   if(error){ fehler(error, 'Vorrat'); return; }
   const kopie = { ...it }, row = itemToRow(kopie); row.id = kopie.id; row.erstellt_von = ME;
   const { error: e2 } = await sb.from('planer_einsatz').delete().eq('id', it.id);
   if(e2){ await sb.from('planer_vorrat').delete().eq('id', v.id); fehler(e2, 'Vorrat'); return; }
-  if(pendenz_id) await sb.from('pendenz').update({ planer_einsatz_id: null, eingeplant_am: null }).eq('id', pendenz_id);
   EINS = EINS.filter(x => x.id !== it.id); if(selId === it.id) closePanel();
   VOR.push(v); vSort(); render();
   toast(`Zurück im Vorrat: ${vLab(v)} · ${fmtN(tage)} T`, async () => {
     const { error: e3 } = await sb.from('planer_einsatz').insert(row); if(e3){ fehler(e3); return; }
     await sb.from('planer_vorrat').delete().eq('id', v.id); VOR = VOR.filter(x => x.id !== v.id);
-    if(pendenz_id) await sb.from('pendenz').update({ planer_einsatz_id: kopie.id, eingeplant_am: new Date().toISOString() }).eq('id', pendenz_id);
+    if(Object.keys(ofFelder).length) await sb.from('planer_einsatz').update(ofFelder).eq('id', kopie.id);
     EINS.push(kopie); render(); });
 }
 // Einplanen: Vorrat-Balken auf eine Personenzeile ziehen (Beginn = Tag unter der Maus, Länge = Arbeitstage)
@@ -1490,10 +1489,10 @@ async function vorratEinplanen(v, mid, u, offen = false){
   if(!neu) return;
   const { error } = await sb.from('planer_vorrat').delete().eq('id', v.id); if(error){ fehler(error, 'Vorrat'); return; }
   VOR = VOR.filter(x => x !== v); vorratZeichnen();
-  // kommt aus einer zugesagten Offerte (Pendenzen): dort als «eingeplant» markieren
-  if(v.pendenz_id) await sb.from('pendenz').update({ planer_einsatz_id: neu.id, eingeplant_am: new Date().toISOString() }).eq('id', v.pendenz_id);
+  // kommt aus einer zugesagten Offerte (Offertentool): angehakte Offerten und Zusatzzeit in den Balken (fürs Bauprogramm)
+  if(v.offerte_ids || v.easybill_nr || v.zusatz_tage) await sb.from('planer_einsatz').update({ offerte_ids: v.offerte_ids || null, easybill_nr: v.easybill_nr || null, zusatz_tage: v.zusatz_tage ?? null, zusatz_text: v.zusatz_text || null }).eq('id', neu.id);
   toast(`Eingeplant: ${vLab(v)}${p ? ' · ' + first(p.name) : ''}`, async () => { await loescheEinsatz(neu); const { error: e2 } = await sb.from('planer_vorrat').insert(v); if(!e2){ VOR.push(v); vSort(); vorratZeichnen(); }
-    if(v.pendenz_id) await sb.from('pendenz').update({ planer_einsatz_id: null, eingeplant_am: null }).eq('id', v.pendenz_id); });
+    });
 }
 // «neu ordnen»: von Hand hingelegte Lagen in diesem Vorrat lösen, das System ordnet alles neu (Rückgängig im Hinweis)
 addEventListener('click', async e => { const b = e.target.closest('[data-vneu]'); if(!b) return; e.preventDefault(); e.stopPropagation();
