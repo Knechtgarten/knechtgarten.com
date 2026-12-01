@@ -122,11 +122,14 @@ Deno.serve(async () => {
         const absender = adressen(von)[0] || '';
         if (!an) { await admin.from('pendenz_mail').insert({ gmail_id: id, von, betreff, status: 'abgelehnt', fehler: 'keine Pendenzen-Adresse gefunden' }); continue; }
         if (!absender.endsWith(DOMAIN)) { await admin.from('pendenz_mail').insert({ gmail_id: id, an, von, betreff, status: 'abgelehnt', fehler: 'fremder Absender' }); continue; }
+        // zuerst vermerken, dann anlegen (2026-12-01): ein Abbruch erzeugt nie eine zweite Pendenz
+        const { error: ve } = await admin.from('pendenz_mail').insert({ gmail_id: id, an, von, betreff, status: 'in_arbeit' });
+        if (ve) continue;
         const r = await pendenzAusMail(m, ZIEL.get(an), 'mail');
-        await admin.from('pendenz_mail').insert({ gmail_id: id, pendenz_id: r.pendenz_id, an, von, betreff, status: 'ok' });
+        await admin.from('pendenz_mail').update({ pendenz_id: r.pendenz_id, status: 'ok' }).eq('gmail_id', id);
         neu++;
       } catch (e) {
-        await admin.from('pendenz_mail').insert({ gmail_id: id, an, von, betreff, status: 'fehler', fehler: String((e as any)?.message || e).slice(0, 500) });
+        await admin.from('pendenz_mail').upsert({ gmail_id: id, an, von, betreff, status: 'fehler', fehler: String((e as any)?.message || e).slice(0, 500) }, { onConflict: 'gmail_id' });
       }
     }
   }
@@ -162,12 +165,15 @@ Deno.serve(async () => {
           try {
             // Sicherheitsnetz: direkt nachfragen, ob die Mail doch schon vermerkt ist (nicht «wieder markiert»)
             if (!wieder.includes(id)) { const { data: da } = await admin.from('pendenz_mail').select('gmail_id').eq('gmail_id', id).limit(1); if (da && da.length) continue; }
+            // ZUERST vermerken (2026-12-01): bricht die Funktion beim Anlegen ab (z. B. grosser Anhang, Zeitlimit),
+            // bleibt die Mail als «stern_neu» vermerkt und wird nie ein zweites Mal verarbeitet (vorher: alle 2 Min. eine neue Pendenz)
+            const { error: ve } = await admin.from('pendenz_mail').insert({ gmail_id: id, an: KONTO, status: 'stern_neu' });
+            if (ve) continue;   // schon vermerkt (z. B. paralleler Lauf)
             const m = await gmail('messages/' + id + '?format=full');
             const r = await pendenzAusMail(m, sternBoard, 'stern');
-            const { error: ie } = await admin.from('pendenz_mail').insert({ gmail_id: id, pendenz_id: r.pendenz_id, an: KONTO, von: r.von, betreff: r.betreff, status: 'stern' });
-            if (ie) { if (r.pendenz_id) await admin.from('pendenz').delete().eq('id', r.pendenz_id); throw ie; }   // Vermerk ging nicht → Pendenz wieder weg, sonst entsteht sie bei jedem Lauf neu
+            await admin.from('pendenz_mail').update({ pendenz_id: r.pendenz_id, von: r.von, betreff: r.betreff, status: 'stern' }).eq('gmail_id', id);
             stern.neu++;
-          } catch (e) { await admin.from('pendenz_mail').insert({ gmail_id: id, an: KONTO, status: 'fehler', fehler: 'Stern: ' + String((e as any)?.message || e).slice(0, 480) }); }
+          } catch (e) { await admin.from('pendenz_mail').upsert({ gmail_id: id, an: KONTO, status: 'fehler', fehler: 'Stern: ' + String((e as any)?.message || e).slice(0, 480) }, { onConflict: 'gmail_id' }); }
         }
         // b) aktive Stern-Pendenzen abgleichen
         const { data: aktiv } = await admin.from('pendenz_mail').select('gmail_id,pendenz_id').eq('status', 'stern');

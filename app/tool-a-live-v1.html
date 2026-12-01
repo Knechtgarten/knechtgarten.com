@@ -451,6 +451,17 @@ main.wrap{padding-top:48px;padding-bottom:60px;}
 .georestotalrow{display:contents;}
 .georestotalrow span{font-weight:700;color:var(--primary);border-top:1px solid var(--line);padding-top:5px;text-align:right;}
 .georestotalrow span:first-child{text-align:left;}
+/* Rechentabelle unter den Flächen (2026-12-01): rechnen in den Feldern (2*24, 10*5+3), Total pro Einheit */
+.rtab{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;font-size:12px;color:var(--ink);}
+.rtab-kopf{display:flex;align-items:center;gap:8px;margin-bottom:6px;} .rtab-kopf b{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em;flex:1;}
+.rtab-kopf select{font:inherit;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:2px 4px;max-width:150px;color:var(--ink);background:#fff;}
+.rtab-g{display:grid;grid-template-columns:minmax(0,1fr) 62px 52px 52px 70px 22px;gap:4px 6px;align-items:center;}
+.rtab-g .h{font-size:10px;color:var(--muted);} .rtab-g .h.r{text-align:right;}
+.rtab-g input,.rtab-g select{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 5px;width:100%;box-sizing:border-box;background:#fff;color:var(--ink);min-width:0;}
+.rtab-g input.zahl{text-align:right;} .rtab-g input.falsch{border-color:#B4655F;background:#FBEFEE;}
+.rtab-g .res{font-weight:600;text-align:right;white-space:nowrap;}
+.rtab-g .tot{font-weight:700;color:var(--primary);text-align:right;border-top:1px solid var(--line);padding-top:4px;white-space:nowrap;} .rtab-g .totl{border-top:1px solid var(--line);padding-top:4px;font-weight:700;color:var(--primary);}
+.rtab-neu{margin-top:6px;border:none;background:none;color:var(--primary);font:inherit;font-size:12px;cursor:pointer;padding:2px 0;} .rtab-neu:hover{text-decoration:underline;}
 
 .ovlbox.wide{max-width:800px;}
 .ovlbox.medium{max-width:560px;}
@@ -1150,6 +1161,7 @@ html.doklaedt #emptystate{display:none !important}
                 </div>
               </div>
               <div class="notizresultsbody" id="geometrieResultate">Resultate der Flächenberechnungen</div>
+              <div class="rtab" id="rechenTabelle"></div><!-- Rechentabelle (2026-12-01) -->
             </div>
           </div>
         </div>
@@ -1582,6 +1594,7 @@ function openGeometrieModal(formTyp){
 }
 
 function renderGeometrieResultate(){
+  queueMicrotask(() => renderRechenTabelle()); /* Rechentabelle (Flächen-Auswahl) mit aktualisieren */
   const el = document.getElementById('geometrieResultate');
   if(!geometrieElemente.length){
     el.classList.remove('hasitems');
@@ -1629,6 +1642,52 @@ function renderGeometrieResultate(){
   });
 }
 
+// Rechentabelle (2026-12-01): Bezeichnung · Menge · Einheit · × Faktor · = Resultat; in Menge und Faktor darf gerechnet werden
+// (2*24, 10*5+3, 12,5/2). Total pro Einheit. Gespeichert in offerte.rechentabelle (mit den Flächen).
+let rechenZeilen = [];
+const RT_EINHEITEN = ['m', 'm²', 'm³', 'Stk.', 't', 'kg', 'Std.', 'Tage', 'CHF'];
+function rtRechne(s){
+  const t = String(s ?? '').trim().replace(/,/g, '.').replace(/[×x]/gi, '*').replace(/\s+/g, '');
+  if(t === '') return null;
+  if(!/^[0-9+\-*/().]+$/.test(t)) return NaN;
+  try { const v = Function('"use strict";return (' + t + ')')(); return typeof v === 'number' && isFinite(v) ? v : NaN; } catch(e){ return NaN; }
+}
+const rtZahl = v => (Math.round(v * 100) / 100).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function rtResultat(z){ const m = rtRechne(z.menge), f = rtRechne(z.faktor); if(m == null || isNaN(m)) return null; if(f != null && isNaN(f)) return null; return f == null ? m : m * f; }
+function renderRechenTabelle(){
+  const el = document.getElementById('rechenTabelle'); if(!el) return;
+  const flaechen = geometrieElemente.map(e => ({ key: e.clientKey, lab: e.bezeichnung, wert: (e.flaeche || 0) * (parseFloat(e.anzahl) || 1), einheit: GEOMETRIE_BASIS[e.formTyp]?.istLaenge ? 'm' : 'm²' }));
+  const totals = {}; rechenZeilen.forEach(z => { const r = rtResultat(z); if(r != null) totals[z.einheit || ''] = (totals[z.einheit || ''] || 0) + r; });
+  el.innerHTML = `<div class="rtab-kopf"><b>Rechnen</b>${flaechen.length ? `<select id="rtFlaeche" title="Eine Fläche als neue Zeile übernehmen"><option value="">+ Fläche übernehmen …</option>${flaechen.map(f => `<option value="${f.key}">${escHtml(f.lab)} · ${rtZahl(f.wert)} ${f.einheit}</option>`).join('')}</select>` : ''}</div>
+    ${rechenZeilen.length ? `<div class="rtab-g"><span class="h">Bezeichnung</span><span class="h r">Menge</span><span class="h">Einheit</span><span class="h r">× Faktor</span><span class="h r">= Resultat</span><span></span>
+      ${rechenZeilen.map((z, i) => { const r = rtResultat(z), mf = rtRechne(z.menge), ff = rtRechne(z.faktor);
+        return `<input type="text" data-rt="${i}" data-f="bez" value="${escHtml(z.bez || '')}" placeholder="z. B. Kies Planie">
+          <input type="text" class="zahl${mf != null && isNaN(mf) ? ' falsch' : ''}" data-rt="${i}" data-f="menge" value="${escHtml(z.menge || '')}" placeholder="2*24" inputmode="decimal">
+          <select data-rt="${i}" data-f="einheit">${RT_EINHEITEN.map(u => `<option${u === z.einheit ? ' selected' : ''}>${u}</option>`).join('')}</select>
+          <input type="text" class="zahl${ff != null && isNaN(ff) ? ' falsch' : ''}" data-rt="${i}" data-f="faktor" value="${escHtml(z.faktor || '')}" placeholder="–" inputmode="decimal">
+          <span class="res">${r != null ? rtZahl(r) + ' ' + escHtml(z.einheit || '') : ''}</span>
+          <button type="button" class="kg-ibtn danger" data-rtweg="${i}" title="Zeile löschen" aria-label="Zeile löschen">${KG && KG.icon ? KG.icon('trash', 12) : '×'}</button>`; }).join('')}
+      ${Object.keys(totals).map((u, j) => `<span class="totl">${j ? '' : 'Total'}</span><span class="tot"></span><span class="tot"></span><span class="tot"></span><span class="tot">${rtZahl(totals[u])} ${escHtml(u)}</span><span class="tot"></span>`).join('')}</div>` : ''}
+    <button type="button" class="rtab-neu" id="rtNeu">+ Zeile</button>`;
+  el.querySelectorAll('[data-rt]').forEach(inp => {
+    const i = +inp.dataset.rt, f = inp.dataset.f;
+    inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', () => { rechenZeilen[i][f] = inp.value; if(typeof markDirty === 'function') markDirty(); rtAktualisiere(); });
+    if(f === 'menge' || f === 'faktor') inp.addEventListener('blur', () => renderRechenTabelle());
+  });
+  el.querySelectorAll('[data-rtweg]').forEach(b => b.addEventListener('click', () => { rechenZeilen.splice(+b.dataset.rtweg, 1); if(typeof markDirty === 'function') markDirty(); renderRechenTabelle(); }));
+  el.querySelector('#rtNeu').addEventListener('click', () => { rechenZeilen.push({ bez: '', menge: '', einheit: 'm²', faktor: '' }); renderRechenTabelle(); el.querySelectorAll('[data-f="bez"]')[rechenZeilen.length - 1]?.focus(); });
+  el.querySelector('#rtFlaeche')?.addEventListener('change', e => { const f = flaechen.find(x => x.key === e.target.value); if(!f) return;
+    rechenZeilen.push({ bez: f.lab, menge: String(Math.round(f.wert * 100) / 100), einheit: f.einheit, faktor: '' }); if(typeof markDirty === 'function') markDirty(); renderRechenTabelle(); });
+}
+// Resultate und Totals neu, ohne die Eingabefelder neu zu zeichnen (Cursor bleibt im Feld)
+function rtAktualisiere(){
+  const el = document.getElementById('rechenTabelle'); if(!el) return;
+  const res = el.querySelectorAll('.rtab-g .res'); rechenZeilen.forEach((z, i) => { const r = rtResultat(z); if(res[i]) res[i].textContent = r != null ? rtZahl(r) + ' ' + (z.einheit || '') : ''; });
+  const totals = {}; rechenZeilen.forEach(z => { const r = rtResultat(z); if(r != null) totals[z.einheit || ''] = (totals[z.einheit || ''] || 0) + r; });
+  const tl = [...el.querySelectorAll('.rtab-g .tot')].filter((_, k) => k % 5 === 3); const us = Object.keys(totals);
+  if(tl.length !== us.length){ return; } tl.forEach((s, k) => { s.textContent = rtZahl(totals[us[k]]) + ' ' + us[k]; });
+}
+
 document.querySelectorAll('.notizshapecell[data-form]').forEach(cell => {
   cell.addEventListener('click', () => openGeometrieModal(cell.dataset.form));
 });
@@ -1670,10 +1729,12 @@ async function ladeGeometrieElemente(offerteId){
     geometrieCounter++;
     return { clientKey: 'gg' + geometrieCounter, dbId: r.id, formTyp: r.form_typ, bezeichnung: r.bezeichnung, anzahl: r.anzahl, werte: r.masse || {}, flaeche: r.flaeche, volumen: r.volumen };
   });
+  { const { data: o } = await sb.from('offerte').select('rechentabelle').eq('id', offerteId).maybeSingle(); rechenZeilen = Array.isArray(o?.rechentabelle) ? o.rechentabelle : []; } /* Rechentabelle */
   renderGeometrieResultate();
 }
 
 async function speichereGeometrieElemente(offerteId){
+  { const { error: rtErr } = await sb.from('offerte').update({ rechentabelle: rechenZeilen.filter(z => (z.bez || '').trim() || (z.menge || '').trim()) }).eq('id', offerteId); if(rtErr) throw rtErr; } /* Rechentabelle mitspeichern (2026-12-01) */
   const { error: delErr } = await sb.from('offerte_geometrie_element').delete().eq('offerte_id', offerteId);
   if(delErr) throw delErr;
   if(geometrieElemente.length){
@@ -5410,7 +5471,7 @@ async function starteNeueOfferte(otId){
   }
   eigeneZeilen = []; eigeneZeileCounter = 0;
   zeilenKorrekturen = {};
-  geometrieElemente = [];
+  geometrieElemente = []; rechenZeilen = [];
   // Sicherheitsnetz falls vorher eine Formel-Offerte mit Tabellenzeilen offen
   // war: initBereich() (oben im else-Zweig) setzt das zwar schon zurueck,
   // aber der Tagessatz-Zweig ruft initBereich() gar nicht auf - ohne das hier
