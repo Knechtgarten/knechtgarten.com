@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=113"></script>
-<script src="/kg-vorrat.js?v=1"></script>
+<script src="/kg-vorrat.js?v=2"></script>
 <script src="/kg-bereiche.js?v=3"></script>
 <title>Tool Start (live) – Übersicht</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -983,16 +983,21 @@ document.addEventListener('click', e => {
     const neu = w.dataset.ostw; ostZu(); if(neu === o.status) return;
     // «In Abklärung»: Offerte öffnen, gelbes Feld offen, Cursor drin
     if(neu === 'noch'){ location.href = `${zielTool(o.offertentyp?.berechnungsmodell)}?offerte=${o.id}&nochoffen=1`; return; }
+    // Zugesagt: erst in die Leiste unten (kg-vorrat.js) – gespeichert wird beim «Abschliessen», × ändert nichts
+    if(neu === 'zugesagt' && window.KG && KG.vorratAuswahl){ await zusageWeiter(o.id); return; }
     const upd = { status: neu }; if(neu === 'zugesagt') upd.bestaetigt_am = new Date().toISOString().slice(0, 10);
     const { error } = await sb.from('offerte').update(upd).eq('id', o.id);
     if(error){ showToast(friendlyError(error), true); return; }
     o.status = neu; o._st_sort = ({ zugesagt: 1, bestaetigt: 2, offen: 3, abgelehnt: 4 })[neu] || 3;
     renderOffertenTable();
-    if(neu === 'zugesagt') await zusageWeiter(o.id);
   });
 });
-// Zugesagt → direkt das Fenster «In den Arbeitsvorrat» (kg-vorrat.js), ohne Umweg über die Pendenzen (2026-12-01)
-async function zusageWeiter(offId){ if(window.KG && KG.vorratZusage) await KG.vorratZusage(sb, offId); }
+// Zugesagt → Leiste «Arbeitsvorrat» unten (kg-vorrat.js): weitere Offerten desselben Kunden dazunehmen, dann abschliessen (2026-12-01)
+async function zusageWeiter(offId){
+  await KG.vorratAuswahl(sb, offId, { onFertig: ids => {
+    ids.forEach(id => { const x = ALLE_OFFERTEN.find(y => y.id === id); if(x){ x.status = 'zugesagt'; x._st_sort = 1; } });
+    renderOffertenTable(); } });
+}
 // Bereiche (kunde_bereich) der geladenen Offerten nachladen: Abzeichen A/B in der Liste, Sortierung
 const BEREICHE = {};
 async function ladeBereicheFuer(liste){
@@ -1109,7 +1114,7 @@ function renderOffertenTable(){
     const modell = o.offertentyp?.berechnungsmodell;
     const typKlasse = modell === 'formel' ? 'typ-formel' : (modell === 'tagessatz' ? 'typ-tagessatz' : (modell === 'artikel' ? 'typ-artikel' : ''));
     const ebTitel = o.easybill_document_id ? 'Easybill ' + (o.easybill_document_number || ('#' + o.easybill_document_id)) : 'Noch nicht in Easybill';
-    return `<tr class="${typKlasse} offzeile" data-href="${ziel}?offerte=${o.id}">
+    return `<tr class="${typKlasse} offzeile" data-href="${ziel}?offerte=${o.id}" data-oid="${o.id}" data-kid="${o.kunde_id || ''}">
       <td class="stzelle">${offStatusZelle(o)}</td>
       <td class="berzelle"><button type="button" class="berknopf${o.bereich_id && BEREICHE[o.bereich_id] ? "" : " leer"}" data-ber-offerte="${o.id}" aria-label="Bereich wählen">${o.bereich_id && BEREICHE[o.bereich_id] ? KGBereiche.badge(BEREICHE[o.bereich_id]) : KG.icon("plus", 12)}</button></td>
       <td class="offnrzelle" title="${ebTitel}"><a class="offlink" href="${ziel}?offerte=${o.id}">${o.offertnummer || '–'}</a></td>
