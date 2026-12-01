@@ -799,8 +799,19 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     head.classList.add('kg-leiste');
     document.documentElement.style.setProperty('--kg-tool', aktuell.farbe === '#FFFFFF' ? '#323E4E' : aktuell.farbe);
     document.documentElement.style.setProperty('--kg-akzent', aktuell.akzent || '#D1DB5F');
+    // Offertentool (2026-12-01): Offerten | Artikelstamm | Vorlagen & Berechnung links in der weissen Zeile statt als Reiter in der Leiste;
+    // Kontakte nur noch über den Tool-Umschalter. Der alte <nav> bleibt versteckt im DOM (Hilfe-Knopf wird weiter angeklickt).
+    const ofNav = (aktuell.k === 'offerten' || aktuell.k === 'artikel') ? wrap.querySelector(':scope > nav:not(.subnav)') : null;
+    if(ofNav){
+      const g = ofNav.querySelector('a.gear'), vz = (g && g.getAttribute('href')) || 'einstellungen-live-v1.html';
+      const wo = seite === 'tool-c-live-v1' ? 1 : /^(einstellungen-live-v1|tool-b-live-v1)$/.test(seite) ? 2 : 0;
+      const s = document.createElement('span'); s.className = 'kg-seg kg-ofreiter'; s.dataset.kgSeite = 'links';
+      s.innerHTML = [['tool-start-live-v1.html', 'Offerten'], ['tool-c-live-v1.html', 'Artikelstamm'], [vz, 'Vorlagen & Berechnung']]
+        .map(([h, t], i) => `<a href="${h}"${i === wo ? ' class="on"' : ''}>${t}</a>`).join('');
+      document.body.prepend(s); ofNav.style.display = 'none';
+    }
     seitenleiste(head);
-    const kopfNav = wrap.querySelector(':scope > nav:not(.subnav)');
+    const kopfNav = ofNav ? null : wrap.querySelector(':scope > nav:not(.subnav)');
     const sub = document.querySelector('nav.subnav');
     let reiter = null;
     if(kopfNav){
