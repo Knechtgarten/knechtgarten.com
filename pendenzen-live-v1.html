@@ -636,7 +636,7 @@ function anzeigeBreiten(){ const seiten = reihe().filter(z => z !== 'mitte'), w 
 let KAPPE = Infinity;
 const lBreite = l => l._fw ?? Math.min(l.breite || LW, KAPPE), lX = l => l._fx ?? Math.max(0, Math.min(l.x, Math.floor((KAPPE + R - lBreite(l)) / R) * R));
 // Offerten-Board: Listen in fester Reihenfolge nebeneinander, alle gleich breit über die ganze Fläche (nicht verschiebbar)
-const OF_REIHE = ['of_zugestellt', 'of_nachgefasst', 'of_ueberarbeiten', 'of_meldet', 'of_aufgeschoben', 'of_keine', 'of_abgesagt'];
+const OF_REIHE = ['of_zugestellt', 'of_nachgefasst', 'of_ueberarbeiten', 'of_meldet', 'of_aufgeschoben', 'of_keine', 'of_abgesagt', 'of_zugesagt'];
 // zu wenig Platz für alle nebeneinander (mind. 180 px): auf zwei Zeilen umbrechen, zweite Zeile unter der höchsten Liste der ersten (2026-12-01)
 function ofLage(ls, w){ const n = OF_REIHE.length, k = Math.max(1, Math.min(n, Math.floor((w - R) / (180 + R)))), pro = Math.ceil(n / Math.ceil(n / k)), b = Math.floor((w - 2 * R - (pro - 1) * R) / pro);
   const yZ = [R]; for(let z = 1; z * pro < n; z++){ const davor = ls.filter(l => { const i = OF_REIHE.indexOf(l.art_id); return i >= (z - 1) * pro && i < z * pro; }); yZ[z] = yZ[z - 1] + 44 + 12 * 28 + 24 + R; } /* fester Platz für 12 Einträge, danach scrollt die Liste */
@@ -767,7 +767,7 @@ async function ladeAlles(){
     if(MA) S.boards = [eigen];
     await ladeBoard();
     // aus dem Offertentool: Offerte zugesagt → ?zusage=<offerte_id>
-    { const zid = new URLSearchParams(location.search).get('zusage'); if(zid){ history.replaceState(null, '', location.pathname + location.hash); await zusageAusOffertentool(zid); } }
+    { const zid = new URLSearchParams(location.search).get('zusage'); if(zid){ history.replaceState(null, '', location.pathname + location.hash); } /* alter Link: Zusagen geht seit 2026-12-01 direkt im Offertentool */ }
     // aus Einstellungen › Pendenzen («Meine Einstellungen»): Fenster gleich offen
     if(location.hash === '#einstellungen'){ S.set = true; zeichneOver(); history.replaceState(null, '', location.pathname + location.search); }
     pzNavBereit = true; pzNavMerken();
@@ -788,14 +788,14 @@ async function ladeBoard(){
   S.gruppen = rg.data; S.pz = rp.data;
   await plEigeneOffen(); await plLaden();
   if(istOfferten()){ // Abgesagt nach 30, Funkstille nach 120 Tagen ins Archiv; Ansicht «meine» = nur eigene Offerten
-    for(const [artId, tage, status] of [['of_abgesagt', 30, 'abgesagt'], ['of_keine', 120, 'funkstille']]){
+    for(const [artId, tage, status] of [['of_abgesagt', 30, 'abgesagt'], ['of_keine', 120, 'funkstille'], ['of_zugesagt', 30, 'zugesagt']]){
       const li = ls.find(l => l.art_id === artId), alt = li ? S.pz.filter(p => p.liste_id === li.id && Date.now() - new Date(p.liste_seit) > tage * 864e5) : [];
       if(!alt.length) continue;
       const { error: ea } = await sb.from('pendenz').update({ erledigt: true, erledigt_am: new Date().toISOString(), offerte_status: status }).in('id', alt.map(p => p.id));
       if(!ea) S.pz = S.pz.filter(p => !alt.includes(p)); }
 { /* Zugestellt → nach 12 Tagen automatisch in «Nachfassen» (2026-12-01) */ const lz = ls.find(l => l.art_id === 'of_zugestellt'), ln = ls.find(l => l.art_id === 'of_nachgefasst');      const reif = lz && ln ? S.pz.filter(p => p.liste_id === lz.id && !p.erledigt && Date.now() - new Date(p.liste_seit) > 12 * 864e5) : [];      if(reif.length){ const { error: en } = await sb.from('pendenz').update({ liste_id: ln.id, gruppe_id: null }).in('id', reif.map(p => p.id)); if(!en) reif.forEach(p => { p.liste_id = ln.id; p.gruppe_id = null; p.liste_seit = new Date().toISOString(); }); } }
     // «Zugesagt» zeigt die zugesagten Offerten aus Büro-Board «Planung» (dieselben Karten, Liste selbst hier unsichtbar)
-    const { data: pl } = await sb.from('pendenz_liste').select('*').eq('rolle', 'planung').maybeSingle();
+    const pl = null; /* Zugesagt ist seit 2026-12-01 eine normale Liste, keine Verbindung mehr zu «Planung» und zum Planer */
     if(pl){ S.listen.push({ ...pl, bereich: '_aus', versteckt: true });
       const { data: zp } = await sb.from('pendenz').select('*').eq('liste_id', pl.id).eq('erledigt', false).eq('offerte_status', 'zugesagt');
       // im Planer eingeplant: bleibt sichtbar, bis die Arbeit vorbei ist (Ende des Planer-Balkens), dann automatisch ins Archiv.
@@ -865,7 +865,7 @@ function pdHtml(p, opt = {}){
     if(faellig(p, l)) ind.push(`<span class="faellig" title="Nachfassen fällig">${A('telefon')}</span>`);
     ind.push(`<button class="chance c${p.chance || 0}" data-chance="${p.id}" aria-label="Chance: ${CHANCE[p.chance || 0]}" title="Chance: ${CHANCE[p.chance || 0]}"><i></i><i></i><i></i></button>`); }
   // Zugesagt: Stand im Einsatzplaner (eingeplant / im Vorrat / noch nicht – Knopf zum Nachholen)
-  const zuges = istOfferten() && p.offerte_status === 'zugesagt';
+  const zuges = false; /* keine Planer-Anzeige mehr (2026-12-01) */
   if(zuges) ind.push(p.eingeplant_am ? `<span class="vst ein" title="Im Einsatzplaner eingeplant – kommt ins Archiv, wenn die Arbeit vorbei ist${S.ende?.get(p.planer_einsatz_id) ? ' (' + new Date(S.ende.get(p.planer_einsatz_id)).toLocaleDateString('de-CH') + ')' : ''}">eingeplant</span>`
     : S.vorrat.has(p.id) ? '<span class="vst" title="Liegt im Arbeitsvorrat des Einsatzplaners">im Vorrat</span>'
     : `<button class="vst neu" data-vorrat="${p.id}" title="Noch nicht im Einsatzplaner – jetzt in den Arbeitsvorrat legen">In den Vorrat</button>`);
@@ -889,7 +889,7 @@ function listHtml(l){
     // Eingabefeld erst nach Klick aufs Plus im Kopf, Mikrofon darin (Enter speichert, Esc schliesst)
     body = (S.addOffen === l.id ? `<div class="zadd"><input type="text" id="add-${l.id}" placeholder="Neue Pendenz …" aria-label="Neue Pendenz für ${esc(z.t)}"><button class="kg-ibtn${recZiel === 'add-' + l.id ? ' on' : ''}" data-mic="add-${l.id}" aria-label="Sprechen" title="Sprechen">${K('mikrofon')}</button><button class="kg-ibtn zok" data-zok="${l.id}" aria-label="Speichern" title="Speichern">${K('check')}</button></div>` : '')
       + `<div class="cards" data-drop="${l.id}">${erinn}${ps.map(p => pdHtml(p, { zeit:true })).join('')}</div>`;
-  } else { const a = art(l.art_id), gs = S.gruppen.filter(g => g.liste_id === l.id), zu = l.art_id === 'of_zugesagt';
+  } else { const a = art(l.art_id), gs = S.gruppen.filter(g => g.liste_id === l.id), zu = false;
     const ps = zu ? S.pz.filter(p => p.offerte_status === 'zugesagt' && listeById(p.liste_id)?.versteckt) : sortiert(l);
     // Erfassen wie in Wann?: Plus im Kopf öffnet oben ein Feld mit Mikrofon (Team-box und Offerten-Board: kein Erfassen – Offerten kommen nur über «Offerte zugestellt»)
     const erfassbar = !(l.art_id === 'team' || l.art_id === 'mail' || OF(l.art_id)) /* «Mails» nur übers Mail-Postfach */, wort = l.art_id === 'notizen' ? 'Notiz' : 'Pendenz';
@@ -918,7 +918,8 @@ function listHtml(l){
       + (l.art_id === 'of_zugestellt' && !ps.length ? '<div class="zhint">Kommt nach 12 Tagen automatisch ins Nachfassen.</div>' : '')
       + (l.art_id === 'of_abgesagt' ? '<div class="zhint">Kommt nach 30 Tagen automatisch ins Archiv.</div>' : '')
       + (l.art_id === 'of_keine' ? '<div class="zhint">Kommt nach 120 Tagen automatisch ins Archiv.</div>' : '')
-      + (l.art_id === 'of_zugesagt' ? '<div class="zhint">Liegt auch im Büro-Board unter «Planung».</div>' : '');
+      + (l.art_id === 'of_zugesagt' && !ps.length ? '<div class="zhint">Kommt nach 30 Tagen automatisch ins Archiv.</div>' : '')
+      + '';
   }
   // Hintergrund: selbst gewählt überall; sonst in der Mitte Stufe 5 (Palette) bzw. ganz fein in der Titelfarbe (alte Farben)
   // alle Listen im ruhigen Stil (weiss, Zeilen mit feiner Linie); Hintergrund nur, wenn selbst gewählt
@@ -1038,9 +1039,9 @@ function zeichne(){
   if(seiteHtml !== S._seiteHtml){ $('pzSeite').innerHTML = seiteHtml; S._seiteHtml = seiteHtml; $('pzSucheSlot').appendChild(pzSucheEl()); }
   // Ablagefelder: Offerten-Board nur Archivieren (Zugesagt ist dort eine Liste); «In anderes Board» braucht es dort nicht
   document.body.classList.toggle('offest', istOfferten());
-  const dzs = (MA ? [['archiv', 'archiv', 'Archivieren']] : istOfferten() ? [['archiv', 'archiv', 'Archivieren'], ['zusage', 'check', 'Zugesagt']] : [['archiv', 'archiv', 'Archivieren'], ['board', 'senden', 'In anderes Board'], ['planer', 'kalender', 'In den Planer'], ...(S.board.typ === 'person' && ofBoard() ? [['offerte', 'check', 'Offerte zugestellt']] : [])]).map(([z, ic, t]) => `<div class="dz${S.treffer === z ? ' treffer' : ''}" data-dzone="${z}" title="${t}">${K(ic, 15)}<span>${t}</span></div>`).join('');
+  const dzs = (MA ? [['archiv', 'archiv', 'Archivieren']] : istOfferten() ? [['archiv', 'archiv', 'Archivieren']] : [['archiv', 'archiv', 'Archivieren'], ['board', 'senden', 'In anderes Board'], ['planer', 'kalender', 'In den Planer'], ...(S.board.typ === 'person' && ofBoard() ? [['offerte', 'check', 'Offerte zugestellt']] : [])]).map(([z, ic, t]) => `<div class="dz${S.treffer === z ? ' treffer' : ''}" data-dzone="${z}" title="${t}">${K(ic, 15)}<span>${t}</span></div>`).join('');
   // Offerten-Board: «Zugesagt» steht rechts unter «Archivieren» – hineinziehen = zugesagt, darunter die zugesagten Offerten
-  const zlist = istOfferten() ? S.listen.find(l => l.art_id === 'of_zugesagt') : null;
+  const zlist = null;
   const ablage = `<div class="ablage"><div class="ptitle" style="padding:0"><span>Hierher ziehen</span></div><div class="dzs">${dzs}</div></div>`
     // darunter nur eine ruhige Liste der zugesagten Offerten (abgelegt wird oben auf «Zugesagt»)
     + (zlist ? (() => { const zp = S.pz.filter(p => p.offerte_status === 'zugesagt' && listeById(p.liste_id)?.versteckt);
@@ -1131,7 +1132,7 @@ function detHtml(){
     ${mails.length ? `<div class="strip"><div class="lab">${A('brief', 13)}Mails und Anhänge</div><div class="tiles">${mails.map(dateiTile).join('')}</div></div>` : ''}
     ${dd ? `<div class="confirm">«${esc(dd.name)}» wirklich löschen?<span class="sp"></span><button class="btn btn-ghost" data-ddno>Abbrechen</button><button class="btn btn-danger" data-ddyes>Löschen</button></div>` : ''}
     ${p.planer_einsatz_id ? `<div class="strip"><div class="lab">${K('kalender', 13)}Im Einsatzplaner</div><a class="small" href="einsatzplaner-live-v1.html" target="_blank" rel="noopener">Offener Auftrag – im Planer anschauen</a></div>` : ''}
-    <div class="foot">${S.board.typ === 'person' && p.zeit && !l.zeit ? `<button class="btn btn-ghost" data-auszeit="${p.id}" title="Aus «${esc(ZEIT[p.zeit].t)}» nehmen – die Pendenz bleibt in «${esc(l.titel)}»">${K('zurueck', 15)}Zurück in «${esc(l.titel)}»</button>` : ''}<span class="sp"></span>${OF(l.art_id) ? `<button class="btn btn-ghost" data-zusage="${p.id}">${K('check', 15)}Zugesagt → Planung</button>` : ''}<button class="btn btn-ghost" data-archiv="${p.id}">${K('archiv', 15)}Archivieren</button></div>
+    <div class="foot">${S.board.typ === 'person' && p.zeit && !l.zeit ? `<button class="btn btn-ghost" data-auszeit="${p.id}" title="Aus «${esc(ZEIT[p.zeit].t)}» nehmen – die Pendenz bleibt in «${esc(l.titel)}»">${K('zurueck', 15)}Zurück in «${esc(l.titel)}»</button>` : ''}<span class="sp"></span><button class="btn btn-ghost" data-archiv="${p.id}">${K('archiv', 15)}Archivieren</button></div>
   </aside>`;
 }
 // Browser «Zurück»: Board-Wechsel und geöffnete Pendenz sind Schritte im Verlauf (Adresse bleibt gleich)
@@ -2135,11 +2136,11 @@ document.addEventListener('drop', async e => {
     // Heute = Datum heute (Sammeltermin im Kalender), Woche/Monat = ohne Datum
     p.datum = to.zeit === 1 ? heuteStr() : null; if(to.zeit !== 1) p.datum_seit = null;
     zeichne(); return upd('pendenz', p.id, { zeit: p.zeit, zeit_sortierung: p.zeit_sortierung, liste_id: p.liste_id, datum: p.datum, datum_seit: p.datum_seit || null }); }
-  // Offerten: in «Zugesagt» = zugesagt (wandert nach Büro-Board «Planung»); aus «Zugesagt» zurück = Status weg
-  if(to.art_id === 'of_zugesagt'){ if(p.offerte_status === 'zugesagt') return zeichne(); return zusagen(p); }
+  // Offerten: in «Zugesagt» = Status zugesagt (nur Anzeige, keine Verbindung zum Planer – 2026-12-01); aus «Zugesagt» heraus = Status weg
+  const zNeu = to.art_id === 'of_zugesagt' ? 'zugesagt' : null;
   const sNeu = zwischen(sortVon(cs[i - 1]), sortVon(cs[i]));
-  if(p.offerte_status === 'zugesagt' && OF(to.art_id)){ p.offerte_status = null; p.liste_seit = new Date().toISOString(); p.liste_id = to.id; p.gruppe_id = null; p.sortierung = sNeu;
-    zeichne(); return upd('pendenz', p.id, { liste_id: p.liste_id, gruppe_id: null, sortierung: p.sortierung, offerte_status: null }); }
+  if(OF(to.art_id) && (p.offerte_status === 'zugesagt') !== !!zNeu){ p.offerte_status = zNeu; p.liste_seit = new Date().toISOString(); p.liste_id = to.id; p.gruppe_id = null; p.sortierung = sNeu;
+    zeichne(); return upd('pendenz', p.id, { liste_id: p.liste_id, gruppe_id: null, sortierung: p.sortierung, offerte_status: zNeu }); }
   if(p.liste_id !== to.id) p.liste_seit = new Date().toISOString(); // Erinnerung zählt ab jetzt (in der DB per Trigger)
   // Gruppe = Titel darüber; direkt unter einen zugeklappten Titel gelegt → Gruppe aufklappen, damit die Pendenz sichtbar bleibt
   if(to.zu){ to.zu = false; upd('pendenz_liste', to.id, { zu: false }); } /* zugeklappte Liste: aufklappen, damit die Pendenz sichtbar bleibt (2026-12-01) */
