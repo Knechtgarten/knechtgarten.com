@@ -386,6 +386,7 @@ header.app .wrap{min-height:46px;}
 header.app.kg-leiste .wrap{display:flex!important;align-items:center!important;max-width:none!important;padding:0 16px!important;margin:0!important;gap:14px!important;flex-wrap:nowrap!important;height:auto!important;}
 header.app.kg-leiste .kg-reiter{display:flex!important;align-items:stretch;gap:2px;flex:1 1 auto;min-width:0;margin:0!important;background:transparent!important;border:0!important;overflow-x:auto;scrollbar-width:none;}
 header.app.kg-leiste .kg-reiter.hidden{visibility:hidden;}
+header.app.kg-leiste .kg-schnell{position:absolute;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;z-index:3;} .kg-schnell a{display:flex;border-radius:8px;opacity:.8;transition:opacity .12s,transform .12s;} .kg-schnell a:hover{opacity:1;transform:translateY(-1px);} .kg-schnell a.on{opacity:1;box-shadow:0 0 0 2px rgba(255,255,255,.55);}
 header.app.kg-leiste .kg-reiter::-webkit-scrollbar,header.app.kg-leiste .kg-reiter .wrap::-webkit-scrollbar{display:none;}
 header.app.kg-leiste .kg-reiter .wrap{display:flex!important;align-items:stretch;gap:2px;flex:1;padding:0!important;min-height:0!important;max-width:none!important;margin:0!important;
   background:transparent!important;overflow:visible!important;}
@@ -795,6 +796,31 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   }
   KG.seitenleiste = () => { const h = document.querySelector('header.app'); if(h) seitenleiste(h); };
 
+  /* Schnellzugriff (2026-12-01): «Meine Tools» als nackte Icons in der dunklen Leiste. Fester Start bei SCHNELL_X px (Platz für die längsten
+     Reiter); stehen die Reiter weiter rechts, rückt er nach. Hat es nicht genug Platz (schmales Fenster, Icons rechts in den Reitern), bleibt er weg. */
+  const SCHNELL_X = 640;
+  function schnellzugriff(head, btn, reiter, ub){
+    if(aktuell.k === 'home' || document.querySelector('.kg-schnell')) return;
+    const sz = document.createElement('nav'); sz.className = 'kg-schnell'; sz.setAttribute('aria-label', 'Meine Tools'); sz.style.visibility = 'hidden';
+    if(getComputedStyle(head).position === 'static') head.style.position = 'relative';
+    head.appendChild(sz);
+    const lage = () => {
+      if(!sz.children.length){ sz.style.visibility = 'hidden'; return; }
+      const hr = head.getBoundingClientRect(); let ende = btn.getBoundingClientRect().right, grenze = ub.getBoundingClientRect().left || hr.right, nachSp = false;
+      if(reiter) [...reiter.querySelectorAll('a,button,.navsp')].forEach(x => { if(x.classList.contains('navsp') || x.classList.contains('neu')){ nachSp = true; return; }
+        if(!x.offsetParent) return; const r = x.getBoundingClientRect(); if(!r.width) return; if(nachSp) grenze = Math.min(grenze, r.left); else ende = Math.max(ende, r.right); });
+      const x = Math.max(hr.left + SCHNELL_X, ende + 24);
+      sz.style.left = (x - hr.left) + 'px';
+      sz.style.visibility = (window.innerWidth < 900 || x + sz.offsetWidth > grenze - 16) ? 'hidden' : 'visible';
+    };
+    ladeSichtbarkeit().then(s => {
+      const L = menuListen(s);
+      sz.innerHTML = L.meine.map(t => `<a href="${t.url}" class="${t.k === aktuell.k ? 'on' : ''}" title="${esc(t.n)}" aria-label="${esc(t.n)}">${KG.toolIcon(t.k, 26)}</a>`).join('');
+      lage(); setTimeout(lage, 600); setTimeout(lage, 2000);
+    });
+    window.addEventListener('resize', lage);
+  }
+
   function vereinheitlichen(head, wrap, btn){
     head.classList.add('kg-leiste');
     document.documentElement.style.setProperty('--kg-tool', aktuell.farbe === '#FFFFFF' ? '#323E4E' : aktuell.farbe);
@@ -834,6 +860,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     const ub = document.getElementById('userbar');
     if(!ub) return;
     wrap.appendChild(ub);
+    schnellzugriff(head, btn, reiter, ub);
     const hilfeOrig = document.getElementById('supportChatBtn');
     if(hilfeOrig){
       const h = document.createElement('button'); h.type = 'button'; h.className = 'kg-rund'; h.title = 'Hilfe & Support'; h.setAttribute('aria-label', 'Hilfe & Support');
