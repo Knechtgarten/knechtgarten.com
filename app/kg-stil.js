@@ -386,7 +386,7 @@ header.app .wrap{min-height:46px;}
 header.app.kg-leiste .wrap{display:flex!important;align-items:center!important;max-width:none!important;padding:0 16px!important;margin:0!important;gap:14px!important;flex-wrap:nowrap!important;height:auto!important;}
 header.app.kg-leiste .kg-reiter{display:flex!important;align-items:stretch;gap:2px;flex:1 1 auto;min-width:0;margin:0!important;background:transparent!important;border:0!important;overflow-x:auto;scrollbar-width:none;}
 header.app.kg-leiste .kg-reiter.hidden{visibility:hidden;}
-header.app.kg-leiste .kg-schnell{position:absolute;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;z-index:3;} .kg-schnell a{display:flex;border-radius:8px;opacity:.8;transition:opacity .12s,transform .12s;} .kg-schnell a:hover{opacity:1;transform:translateY(-1px);} .kg-schnell .kg-ti{background:transparent!important;color:#fff!important;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8);} .kg-schnell a.on{opacity:1;} .kg-schnell a.on .kg-ti{background:rgba(255,255,255,.2)!important;box-shadow:inset 0 0 0 1.5px #fff;} /* schlicht: weisser Rahmen, weisses Strich-Signet (2026-12-01) */
+header.app.kg-leiste .kg-schnell{position:absolute;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;z-index:3;} .kg-schnell a{display:flex;border-radius:8px;opacity:.8;transition:opacity .12s,transform .12s;} .kg-schnell a:hover{opacity:1;transform:translateY(-1px);} .kg-schnell .kg-ti{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:transparent;color:var(--sf,#fff);box-shadow:inset 0 0 0 1.5px var(--sf,#fff);} .kg-schnell a.on{opacity:1;} .kg-schnell a.on .kg-ti{background:rgba(255,255,255,.14);} /* Strich und Rahmen in der Tool-Farbe (2026-12-01) */
 header.app.kg-leiste .kg-reiter::-webkit-scrollbar,header.app.kg-leiste .kg-reiter .wrap::-webkit-scrollbar{display:none;}
 header.app.kg-leiste .kg-reiter .wrap{display:flex!important;align-items:stretch;gap:2px;flex:1;padding:0!important;min-height:0!important;max-width:none!important;margin:0!important;
   background:transparent!important;overflow:visible!important;}
@@ -796,9 +796,11 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   }
   KG.seitenleiste = () => { const h = document.querySelector('header.app'); if(h) seitenleiste(h); };
 
-  /* Schnellzugriff (2026-12-01): «Meine Tools» als nackte Icons in der dunklen Leiste. Fester Start bei SCHNELL_X px (Platz für die längsten
-     Reiter); stehen die Reiter weiter rechts, rückt er nach. Hat es nicht genug Platz (schmales Fenster, Icons rechts in den Reitern), bleibt er weg. */
-  const SCHNELL_X = 640;
+  /* Schnellzugriff (2026-12-01): «Meine Tools» als Strich-Icons in der Tool-Farbe (Offertentool/Artikelstamm weiss) rechts in der dunklen Leiste,
+     immer SCHNELL_R px vom rechten Rand (Platz für alle Knöpfe rechts: Telefon, Hilfe, Mitteilungen, Zahnrad, Person) – steht in jedem Tool gleich.
+     Hat es nicht genug Platz (schmales Fenster, lange Reiter), bleibt er weg. */
+  const SCHNELL_R = 300;
+  const schnellFarbe = t => { if(t.k === 'offerten' || t.k === 'artikel') return '#FFFFFF'; const f = Object.values(PAL).find(a => a.includes(t.farbe)); return f ? f[2] : '#FFFFFF'; };
   function schnellzugriff(head, btn, reiter, ub){
     if(aktuell.k === 'home' || document.querySelector('.kg-schnell')) return;
     const sz = document.createElement('div'); sz.className = 'kg-schnell'; sz.setAttribute('role', 'navigation'); sz.setAttribute('aria-label', 'Meine Tools'); sz.style.visibility = 'hidden';
@@ -809,13 +811,12 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
       const hr = head.getBoundingClientRect(); let ende = btn.getBoundingClientRect().right, grenze = ub.getBoundingClientRect().left || hr.right, nachSp = false;
       if(reiter) [...reiter.querySelectorAll('a,button,.navsp')].forEach(x => { if(x.classList.contains('navsp') || x.classList.contains('neu')){ nachSp = true; return; }
         if(!x.offsetParent) return; const r = x.getBoundingClientRect(); if(!r.width) return; if(nachSp) grenze = Math.min(grenze, r.left); else ende = Math.max(ende, r.right); });
-      const x = Math.max(hr.left + SCHNELL_X, ende + 24);
-      sz.style.left = (x - hr.left) + 'px';
-      sz.style.visibility = (window.innerWidth < 900 || x + sz.offsetWidth > grenze - 16) ? 'hidden' : 'visible';
+      sz.style.right = SCHNELL_R + 'px'; const x = hr.right - SCHNELL_R - sz.offsetWidth;
+      sz.style.visibility = (window.innerWidth < 900 || x < ende + 24 || hr.right - SCHNELL_R > grenze - 12) ? 'hidden' : 'visible';
     };
     ladeSichtbarkeit().then(s => {
       const L = menuListen(s);
-      sz.innerHTML = L.meine.map(t => `<a href="${t.url}" class="${t.k === aktuell.k ? 'on' : ''}" title="${esc(t.n)}" aria-label="${esc(t.n)}">${KG.toolIcon(t.k, 26)}</a>`).join('');
+      sz.innerHTML = L.meine.map(t => `<a href="${t.url}" class="${t.k === aktuell.k ? 'on' : ''}" title="${esc(t.n)}" aria-label="${esc(t.n)}" style="--sf:${schnellFarbe(t)}"><span class="kg-ti"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TI[t.k] || ''}</svg></span></a>`).join('');
       lage(); setTimeout(lage, 600); setTimeout(lage, 2000);
     });
     window.addEventListener('resize', lage);
@@ -855,7 +856,10 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     } else if(sub && !head.contains(sub)){
       reiter = sub;
     }
-    if(reiter){ reiter.classList.add('kg-reiter'); btn.after(reiter); }
+    if(reiter){ reiter.classList.add('kg-reiter'); btn.after(reiter);
+      /* nur ein Reiter mit dem Namen des Tools (z. B. Kontakte): sagt nichts, weg (2026-12-01) */
+      const rt = [...reiter.querySelectorAll('a:not(.navic):not(.icobtn):not(.gear), :scope > .wrap > button:not(.navic)')].filter(a => a.textContent.trim());
+      if(rt.length === 1 && rt[0].textContent.trim() === aktuell.n) rt[0].style.display = 'none'; }
 
     const ub = document.getElementById('userbar');
     if(!ub) return;
