@@ -80,7 +80,7 @@ Deno.serve(async () => {
       const titel = (betreff || '').replace(/^\s*((fwd?|wg|aw|re|tr)\s*:\s*)+/i, '').trim() || '(ohne Betreff)';
       const notiz = text ? `<p>${esc(text.slice(0, 20000)).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>` : null;
       const { data: p, error } = await admin.from('pendenz').insert({ liste_id: l.id, titel: titel.slice(0, 300), notiz, zeit: l.zeit || 0, sortierung: ((mx || [])[0]?.sortierung || 0) + 1,
-        herkunft, erstellt_von: board.besitzer_id || null }).select('id').single();
+        herkunft, absender: (von || '').slice(0, 300) || null, erstellt_von: board.besitzer_id || null }).select('id').single();
       if (error) throw error;
 
       // Dateien: Mail als PDF, dann jeder Anhang
