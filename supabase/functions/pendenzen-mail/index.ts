@@ -63,7 +63,7 @@ Deno.serve(async () => {
     if (!r.ok) throw new Error('Gmail ' + r.status + ' ' + (await r.text()).slice(0, 200)); return r.json(); };
 
   // Mail → Pendenz in der Liste «Mails» des Boards (Titel = Betreff, Notiz = Text, Dateien = Mail-PDF + Anhänge)
-  async function pendenzAusMail(m: any, board: any, herkunft: string) {
+  async function pendenzAusMail(m: any, board: any, herkunft: string, gm: (p: string) => Promise<any> = gmail) {
     const id = m.id;
     const H = (n: string) => (m.payload.headers || []).filter((h: any) => h.name.toLowerCase() === n.toLowerCase()).map((h: any) => h.value).join(', ');
     const von = H('From'), betreff = H('Subject'), datum = H('Date');
@@ -94,7 +94,7 @@ Deno.serve(async () => {
       for (const a of tl.filter((x) => x.filename && x.body?.attachmentId)) {
         const inline = /inline/i.test((a.headers || []).find((h: any) => h.name.toLowerCase() === 'content-disposition')?.value || '');
         if (inline && /^image\//.test(a.mimeType) && (a.body.size || 0) < 30000) continue;   // Logos in Signaturen weglassen
-        const d = await gmail(`messages/${id}/attachments/${a.body.attachmentId}`);
+        const d = await gm(`messages/${id}/attachments/${a.body.attachmentId}`);
         await ablegen(a.filename, b64(d.data), a.mimeType, /^image\//.test(a.mimeType) ? 'foto' : 'datei');
       }
       return { pendenz_id: p.id, von, betreff };
@@ -134,69 +134,87 @@ Deno.serve(async () => {
     }
   }
 
-  // ===== 2) Gmail-Stern ↔ Pendenz (zweiseitig) für das Board des Kontos mail@ =====
-  // Stern gesetzt → Pendenz in «Mails» (Stern-Icon); Stern weg → Pendenz archiviert; Pendenz archiviert/gelöscht → Stern weg (braucht gmail.modify).
-  // Beim allerersten Lauf werden alle schon markierten Mails nur vermerkt (stern_alt), damit nicht alte Sterne auf einmal kommen.
-  const stern: any = { neu: 0, archiviert: 0, entsternt: 0 };
-  const sternBoard: any = (boards || []).find((b: any) => b.besitzer_id === u!.id);
-  if (sternBoard) {
+  // ===== 2) Gmail-Stern ↔ Pendenz (zweiseitig), für JEDE Person mit eigener Gmail-Verbindung (2026-12-01; vorher nur mail@) =====
+  // Stern gesetzt → Pendenz in «Mails» des eigenen Boards (Stern-Icon); Stern weg → Pendenz archiviert; Pendenz archiviert/gelöscht → Stern weg (braucht gmail.modify).
+  // Beim allerersten Lauf eines Kontos werden alle schon markierten Mails nur vermerkt (stern_alt), damit nicht alte Sterne auf einmal kommen.
+  // pendenz_mail.gmail_id: mail@ wie bisher ohne Präfix, alle anderen Konten «<8 Zeichen benutzer_id>:<gmail-id>» (Gmail-IDs gelten pro Postfach).
+  async function sternAbgleich(acc: { uid: string; email: string; scope: string; token: string; board: any; pre: string }) {
+    const st: any = { konto: acc.email, neu: 0, archiviert: 0, entsternt: 0 };
+    const gm = async (pfad: string) => { const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + pfad, { headers: { Authorization: 'Bearer ' + acc.token } });
+      if (!r.ok) throw new Error('Gmail ' + r.status + ' ' + (await r.text()).slice(0, 200)); return r.json(); };
+    const K = (id: string) => acc.pre + id, roh = (k: string) => (acc.pre ? k.slice(acc.pre.length) : k);
+    const meins = (k: string) => (acc.pre ? k.startsWith(acc.pre) : !k.includes(':'));
     try {
       const markiert: string[] = []; let tok = '';
-      do { const r = await gmail('messages?maxResults=500&labelIds=STARRED' + (tok ? '&pageToken=' + tok : '')); (r.messages || []).forEach((m: any) => markiert.push(m.id)); tok = r.nextPageToken || ''; } while (tok && markiert.length < 30000);   // alle Sterne (sonst falsch als «weg» bzw. «neu» erkannt)
+      do { const r = await gm('messages?maxResults=500&labelIds=STARRED' + (tok ? '&pageToken=' + tok : '')); (r.messages || []).forEach((m: any) => markiert.push(K(m.id))); tok = r.nextPageToken || ''; } while (tok && markiert.length < 30000);
       const setM = new Set(markiert);
-      // alle bekannten Mails seitenweise (eine in()-Abfrage mit tausenden IDs wäre zu lang)
+      // bekannte Mails dieses Kontos seitenweise, feste Reihenfolge (sonst Zeilen übersprungen → «Treesse»-Fehler 2026-11-28)
       const BEK = new Map<string, string>();
-      // feste Reihenfolge (order), sonst überspringt das seitenweise Lesen Zeilen → Mail gilt fälschlich als neu (2026-11-28: 617× «Treesse»)
-      for (let von = 0; ; von += 1000) { const { data: s, error: se } = await admin.from('pendenz_mail').select('gmail_id,status').order('gmail_id').order('status').range(von, von + 999); if (se) throw se; (s || []).forEach((x: any) => BEK.set(x.gmail_id, x.status)); if (!s || s.length < 1000) break; }
-      const bekannt = [...BEK.values()].some((s) => s.startsWith('stern'));
+      for (let von = 0; ; von += 1000) {
+        let q = admin.from('pendenz_mail').select('gmail_id,status').order('gmail_id').order('status').range(von, von + 999);
+        q = acc.pre ? q.like('gmail_id', acc.pre + '%') : q.not('gmail_id', 'like', '%:%');
+        const { data: s, error: se } = await q; if (se) throw se; (s || []).forEach((x: any) => BEK.set(x.gmail_id, x.status)); if (!s || s.length < 1000) break; }
+      const bekannt = [...BEK.entries()].some(([k, s]) => meins(k) && s.startsWith('stern'));
       if (!bekannt) {
-        // Start: vorhandene Sterne nur vermerken (Mails, die schon als Alias-Pendenz da sind, bleiben unberührt)
-        const rows: any[] = markiert.filter((id) => !BEK.has(id)).map((id) => ({ gmail_id: id, status: 'stern_alt' }));
-        rows.push({ gmail_id: 'stern-start-' + Date.now(), status: 'stern_alt' });   // Marker, falls gerade nichts markiert ist
+        const rows: any[] = markiert.filter((k) => !BEK.has(k)).map((k) => ({ gmail_id: k, an: acc.email, status: 'stern_alt' }));
+        rows.push({ gmail_id: K('stern-start-' + Date.now()), an: acc.email, status: 'stern_alt' });   // Marker, falls gerade nichts markiert ist
         for (let i = 0; i < rows.length; i += 200) await admin.from('pendenz_mail').insert(rows.slice(i, i + 200));
-        stern.start = rows.length - 1;
-      } else {
-        // a) neu markiert
-        // wieder markiert, nachdem die Pendenz schon erledigt war → als neue Pendenz behandeln
-        const wieder = markiert.filter((id) => BEK.get(id) === 'stern_weg');
-        if (wieder.length) await admin.from('pendenz_mail').delete().in('gmail_id', wieder.slice(0, 50));
-        const frisch = markiert.filter((id) => wieder.includes(id) || !BEK.has(id)).slice(0, 8);
-        for (const id of frisch.reverse()) {
-          try {
-            // Sicherheitsnetz: direkt nachfragen, ob die Mail doch schon vermerkt ist (nicht «wieder markiert»)
-            if (!wieder.includes(id)) { const { data: da } = await admin.from('pendenz_mail').select('gmail_id').eq('gmail_id', id).limit(1); if (da && da.length) continue; }
-            // ZUERST vermerken (2026-12-01): bricht die Funktion beim Anlegen ab (z. B. grosser Anhang, Zeitlimit),
-            // bleibt die Mail als «stern_neu» vermerkt und wird nie ein zweites Mal verarbeitet (vorher: alle 2 Min. eine neue Pendenz)
-            const { error: ve } = await admin.from('pendenz_mail').insert({ gmail_id: id, an: KONTO, status: 'stern_neu' });
-            if (ve) continue;   // schon vermerkt (z. B. paralleler Lauf)
-            const m = await gmail('messages/' + id + '?format=full');
-            const r = await pendenzAusMail(m, sternBoard, 'stern');
-            await admin.from('pendenz_mail').update({ pendenz_id: r.pendenz_id, von: r.von, betreff: r.betreff, status: 'stern' }).eq('gmail_id', id);
-            stern.neu++;
-          } catch (e) { await admin.from('pendenz_mail').upsert({ gmail_id: id, an: KONTO, status: 'fehler', fehler: 'Stern: ' + String((e as any)?.message || e).slice(0, 480) }, { onConflict: 'gmail_id' }); }
-        }
-        // b) aktive Stern-Pendenzen abgleichen
-        const { data: aktiv } = await admin.from('pendenz_mail').select('gmail_id,pendenz_id').eq('status', 'stern');
-        const pids = (aktiv || []).map((x: any) => x.pendenz_id).filter(Boolean);
-        const { data: pz } = pids.length ? await admin.from('pendenz').select('id,erledigt').in('id', pids) : { data: [] as any[] };
-        const darfAendern = /gmail\.modify/.test(v.scope || '');
-        for (const a of (aktiv || []) as any[]) {
-          const p: any = (pz || []).find((x: any) => x.id === a.pendenz_id), offenP = !!p && !p.erledigt;
-          if (offenP && !setM.has(a.gmail_id)) {          // Stern in Gmail entfernt → Pendenz archivieren
-            await admin.from('pendenz').update({ erledigt: true, erledigt_am: new Date().toISOString() }).eq('id', p.id);
-            await admin.from('pendenz_mail').update({ status: 'stern_weg' }).eq('gmail_id', a.gmail_id); stern.archiviert++;
-          } else if (!offenP && setM.has(a.gmail_id)) {   // Pendenz archiviert/gelöscht → Stern in Gmail entfernen
-            if (!darfAendern) { stern.ohneRecht = true; continue; }
-            const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${a.gmail_id}/modify`, { method: 'POST',
-              headers: { Authorization: 'Bearer ' + t.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ removeLabelIds: ['STARRED'] }) });
-            if (r.ok) { await admin.from('pendenz_mail').update({ status: 'stern_weg' }).eq('gmail_id', a.gmail_id); stern.entsternt++; }
-            else stern.fehler = 'Stern entfernen: ' + r.status;
-          } else if (!offenP && !setM.has(a.gmail_id)) {  // beides erledigt
-            await admin.from('pendenz_mail').update({ status: 'stern_weg' }).eq('gmail_id', a.gmail_id);
-          }
+        st.start = rows.length - 1; return st;
+      }
+      // a) neu markiert (wieder markiert nach erledigt = neu)
+      const wieder = markiert.filter((k) => BEK.get(k) === 'stern_weg');
+      if (wieder.length) await admin.from('pendenz_mail').delete().in('gmail_id', wieder.slice(0, 50));
+      const frisch = markiert.filter((k) => wieder.includes(k) || !BEK.has(k)).slice(0, 8);
+      for (const k of frisch.reverse()) {
+        try {
+          if (!wieder.includes(k)) { const { data: da } = await admin.from('pendenz_mail').select('gmail_id').eq('gmail_id', k).limit(1); if (da && da.length) continue; }
+          // ZUERST vermerken: bricht die Funktion ab (grosser Anhang, Zeitlimit), wird die Mail nie ein zweites Mal verarbeitet
+          const { error: ve } = await admin.from('pendenz_mail').insert({ gmail_id: k, an: acc.email, status: 'stern_neu' });
+          if (ve) continue;
+          const m = await gm('messages/' + roh(k) + '?format=full');
+          const r = await pendenzAusMail(m, acc.board, 'stern', gm);
+          await admin.from('pendenz_mail').update({ pendenz_id: r.pendenz_id, von: r.von, betreff: r.betreff, status: 'stern' }).eq('gmail_id', k);
+          st.neu++;
+        } catch (e) { await admin.from('pendenz_mail').upsert({ gmail_id: k, an: acc.email, status: 'fehler', fehler: 'Stern: ' + String((e as any)?.message || e).slice(0, 480) }, { onConflict: 'gmail_id' }); }
+      }
+      // b) aktive Stern-Pendenzen dieses Kontos abgleichen
+      let qa = admin.from('pendenz_mail').select('gmail_id,pendenz_id').eq('status', 'stern');
+      qa = acc.pre ? qa.like('gmail_id', acc.pre + '%') : qa.not('gmail_id', 'like', '%:%');
+      const { data: aktiv } = await qa;
+      const pids = (aktiv || []).map((x: any) => x.pendenz_id).filter(Boolean);
+      const { data: pz } = pids.length ? await admin.from('pendenz').select('id,erledigt').in('id', pids) : { data: [] as any[] };
+      const darfAendern = /gmail\.modify/.test(acc.scope || '');
+      for (const a of (aktiv || []) as any[]) {
+        const p: any = (pz || []).find((x: any) => x.id === a.pendenz_id), offenP = !!p && !p.erledigt;
+        if (offenP && !setM.has(a.gmail_id)) {
+          await admin.from('pendenz').update({ erledigt: true, erledigt_am: new Date().toISOString() }).eq('id', p.id);
+          await admin.from('pendenz_mail').update({ status: 'stern_weg' }).eq('gmail_id', a.gmail_id); st.archiviert++;
+        } else if (!offenP && setM.has(a.gmail_id)) {
+          if (!darfAendern) { st.ohneRecht = true; continue; }
+          const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${roh(a.gmail_id)}/modify`, { method: 'POST',
+            headers: { Authorization: 'Bearer ' + acc.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ removeLabelIds: ['STARRED'] }) });
+          if (r.ok) { await admin.from('pendenz_mail').update({ status: 'stern_weg' }).eq('gmail_id', a.gmail_id); st.entsternt++; }
+          else st.fehler = 'Stern entfernen: ' + r.status;
+        } else if (!offenP && !setM.has(a.gmail_id)) {
+          await admin.from('pendenz_mail').update({ status: 'stern_weg' }).eq('gmail_id', a.gmail_id);
         }
       }
-    } catch (e) { stern.fehler = String((e as any)?.message || e).slice(0, 300); }
+    } catch (e) { st.fehler = String((e as any)?.message || e).slice(0, 300); }
+    return st;
+  }
+  const stern: any[] = [];
+  // alle Konten mit Gmail-Recht und eigenem Personen-Board
+  const { data: verb } = await admin.from('google_verbindung').select('benutzer_id,refresh_token,scope').like('scope', '%gmail%');
+  for (const g of (verb || []) as any[]) {
+    const { data: b } = await admin.from('benutzer').select('id,email').eq('id', g.benutzer_id).maybeSingle();
+    const { data: brd } = await admin.from('pendenz_board').select('id,besitzer_id').eq('typ', 'person').eq('besitzer_id', g.benutzer_id).maybeSingle();
+    if (!b || !brd) continue;
+    let token = g.benutzer_id === u!.id ? t.access_token : '';
+    if (!token) { const tt = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ refresh_token: g.refresh_token, client_id: CLIENT_ID, client_secret: Deno.env.get('GOOGLE_CLIENT_SECRET')!, grant_type: 'refresh_token' }) })).json();
+      token = tt.access_token || ''; }
+    if (!token) { stern.push({ konto: b.email, fehler: 'Google-Token fehlgeschlagen' }); continue; }
+    stern.push(await sternAbgleich({ uid: g.benutzer_id, email: b.email, scope: g.scope, token, board: brd, pre: g.benutzer_id === u!.id ? '' : g.benutzer_id.slice(0, 8) + ':' }));
   }
   return json({ neu, geprueft, stern });
 });
