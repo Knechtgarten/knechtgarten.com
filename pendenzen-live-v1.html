@@ -182,6 +182,7 @@ body.ohnelisten [data-set]{display:none;}
 .list.zl .card{border-radius:0;border:0;border-top:1px solid rgba(50,62,78,.07);padding:0 8px 0 10px;gap:8px;height:28px;background:transparent;}
 .list.zl .card .tx{font-size:13px;}
 .card .mailtx{display:flex;gap:10px;min-width:0;} .card .mailtx .mabs{flex:0 1 auto;max-width:50%;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .card .mailtx .mbt{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} /* Mails: Absender | Betreff */
+.ofnach{position:relative;} .ofnach.an{color:var(--red);border-color:var(--red);} .ofnach i{position:absolute;top:-6px;right:-7px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--red);color:#fff;font:700 10px/15px system-ui;font-style:normal;text-align:center;} .ofub{border-top:1px solid var(--line);} .ofub-t{display:flex;align-items:center;gap:6px;padding:6px 12px 4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5C3F94;} .ofub-t svg{width:13px;height:13px;}
 .list.zl .card .pr{display:none;} /* grauer Zeit-Streifen in den Listen weg (Zeit sieht man in «Wann?») */
 .list.zl .card .pr:hover{width:7px;}
 .list.zl .card .pr.person{width:4px;}
@@ -810,6 +811,15 @@ async function ladeBoard(){
       const zids = (zp || []).map(p => p.id), { data: vr } = zids.length ? await sb.from('planer_vorrat').select('pendenz_id').in('pendenz_id', zids) : { data: [] };
       S.vorrat = new Set((vr || []).map(v => v.pendenz_id)); }
     if(S.ofMeine) S.pz = S.pz.filter(p => ofVon(p) === ME); }
+  // Mein Board › Offerten: Anzahl «Nachfassen» (Telefon im Kopf) und unten die eigenen Offerten aus «Überarbeiten» (dieselben Karten, 2026-12-01)
+  S.ofNach = 0; S.ofUeb = null;
+  if(S.board.typ === 'person' && !MA && S.listen.some(l => l.art_id === 'offerte')){ const ob = ofBoard();
+    if(ob){ const { data: ol2 } = await sb.from('pendenz_liste').select('*').eq('board_id', ob.id).in('art_id', ['of_nachgefasst', 'of_ueberarbeiten']);
+      const ln = (ol2 || []).find(l => l.art_id === 'of_nachgefasst'), lu = (ol2 || []).find(l => l.art_id === 'of_ueberarbeiten');
+      const { data: op2 } = ol2?.length ? await sb.from('pendenz').select('*').in('liste_id', ol2.map(l => l.id)).eq('erledigt', false) : { data: [] };
+      const mein = (op2 || []).filter(p => ofVon(p) === ME); S.ofNach = ln ? mein.filter(p => p.liste_id === ln.id).length : 0;
+      if(lu){ S.ofUeb = lu.id; if(!S.listen.some(x => x.id === lu.id)) S.listen.push({ ...lu, bereich: '_aus', versteckt: true });
+        const da = new Set(S.pz.map(x => x.id)); S.pz.push(...mein.filter(p => p.liste_id === lu.id && !da.has(p.id))); } } }
   { const ids = [...new Set(S.pz.map(p => p.kunde_id).filter(id => id && !KUNDE_CACHE[id]))]; // Kundenname auf den Offerten-Karten
     if(ids.length){ const { data: ku } = await sb.from('kunde').select('id,name,strasse,plz,ort').in('id', ids); (ku || []).forEach(k => KUNDE_CACHE[k.id] = k); } }
   S.erinn = S.board.typ === 'person' ? await ladeErinnerungen() : [];
@@ -885,7 +895,7 @@ function listHtml(l){
     const erfassbar = !(l.art_id === 'team' || l.art_id === 'mail' || OF(l.art_id)) /* «Mails» nur übers Mail-Postfach */, wort = l.art_id === 'notizen' ? 'Notiz' : 'Pendenz';
     // Mit Gruppen: Plus sitzt im grauen Gruppenbalken (dann keine Gruppen-Wahl nötig), im Kopf kein Plus mehr
     const gPlus = erfassbar && gs.length && l.art_id !== 'offerte';
-    kopf = `<div class="lh${zu || hellAuf(listFarbe(l)) ? ' hell' : ''}" data-drag="${l.id}" style="background:${listFarbe(l)}"><button class="tog" data-tog="${l.id}" aria-label="Auf-/zuklappen">${K('chev')}</button>${A(a.icon)}<b>${esc(l.titel)}${l.zu && sortiert(l).length ? ` <span class="plz">${sortiert(l).length}</span>` : ""}</b>${erfassbar && !gPlus ? `<button class="kg-ibtn lplus" data-plus="${l.id}" aria-label="Neue ${wort} in ${esc(l.titel)}" title="Neue ${wort}">${K('plus')}</button>` : ''}<button class="kg-ibtn" data-set="${l.id}" aria-label="Liste einstellen">${K('gear')}</button></div>`;
+    kopf = `<div class="lh${zu || hellAuf(listFarbe(l)) ? ' hell' : ''}" data-drag="${l.id}" style="background:${listFarbe(l)}"><button class="tog" data-tog="${l.id}" aria-label="Auf-/zuklappen">${K('chev')}</button>${A(a.icon)}<b>${esc(l.titel)}${l.zu && sortiert(l).length ? ` <span class="plz">${sortiert(l).length}</span>` : ""}</b>${erfassbar && !gPlus ? `<button class="kg-ibtn lplus" data-plus="${l.id}" aria-label="Neue ${wort} in ${esc(l.titel)}" title="Neue ${wort}">${K('plus')}</button>` : ''}${l.art_id === 'offerte' && S.board?.typ === 'person' && ofBoard() ? `<button class="kg-ibtn ofnach${S.ofNach ? ' an' : ''}" data-ofnach="1" title="${S.ofNach ? S.ofNach + ' Offerten zum Nachfassen – ' : ''}Meine Offerten öffnen" aria-label="Meine Offerten öffnen">${A('telefon')}${S.ofNach ? `<i>${S.ofNach}</i>` : ''}</button>` : ''}<button class="kg-ibtn" data-set="${l.id}" aria-label="Liste einstellen">${K('gear')}</button></div>`;
     // Gruppentitel = Trenner: Titel und Pendenzen in einer Reihenfolge, alles unter einem Titel gehört zu dieser Gruppe
     let akt = null;
     const folge = [...ps.map(p => ({ p, s: p.sortierung })), ...gs.map(g => ({ g, s: g.sortierung }))].sort((a, b) => a.s - b.s || (a.g ? -1 : 1));
@@ -904,6 +914,7 @@ function listHtml(l){
       + (l.art_id === 'mail' && S.board?.typ === 'person' && S.board?.besitzer_id === ME && GSTERN && !GSTERN.verbunden ? `<div class="zhint"><button type="button" class="gverb" data-gstern>${K('stern', 12)} Gmail-Sterne zweiseitig verbinden</button></div>` : '')
       + (l.art_id === 'mail' && S.board?.mail_kuerzel && !ps.length ? `<div class="zhint">${'Hier landen Mails an '}<b class="pmadr" title="Mails (auch weitergeleitete) von einer @knechtgarten.ch-Adresse an diese Adresse werden hier zur Pendenz – mit dem Mail als PDF und allen Anhängen. Kommt nach 1–2 Minuten.">${esc(S.board.mail_kuerzel)}.pendenzen@knechtgarten.ch</b></div>` : '')
       + (l.art_id === 'sammel' && !ps.length ? '<div class="zhint">Hier landet, was du unterwegs mit der Pendenzen-App erfasst. Von hier in die richtige Liste ziehen.</div>' : '')
+      + (l.art_id === 'offerte' && S.ofUeb ? (() => { const up = S.pz.filter(p => p.liste_id === S.ofUeb).sort((a, b) => a.sortierung - b.sortierung); return up.length ? `<div class="ofub"><div class="ofub-t">${A('stift')}Überarbeiten</div><div class="cards">${up.map(p => pdHtml(p)).join('')}</div></div>` : ''; })() : '')
       + (l.art_id === 'of_zugestellt' && !ps.length ? '<div class="zhint">Kommt nach 12 Tagen automatisch ins Nachfassen.</div>' : '')
       + (l.art_id === 'of_abgesagt' ? '<div class="zhint">Kommt nach 30 Tagen automatisch ins Archiv.</div>' : '')
       + (l.art_id === 'of_keine' ? '<div class="zhint">Kommt nach 120 Tagen automatisch ins Archiv.</div>' : '')
@@ -1034,7 +1045,7 @@ function zeichne(){
     // darunter nur eine ruhige Liste der zugesagten Offerten (abgelegt wird oben auf «Zugesagt»)
     + (zlist ? (() => { const zp = S.pz.filter(p => p.offerte_status === 'zugesagt' && listeById(p.liste_id)?.versteckt);
       return `<div class="ablzu"><div class="ptitle" style="padding:0"><span>Zugesagte Offerten</span></div><div class="zuliste">${zp.map(p => pdHtml(p)).join('') || '<div class="zhint">Noch keine.</div>'}</div><div class="zhint">Liegt auch im Büro-Board unter «Planung».</div></div>`; })() : '');
-  $('main').innerHTML = `<div class="zones">${reihe().map((zn, i) => { const ls = S.listen.filter(l => bereichOf(l) === zn && l !== zlist && !(MA && (l.art_id === 'team' || l.art_id === 'sammel' || (l.zeit && l.zeit !== 1))) && !(l.art_id === 'unsortiert' && !sortiert(l).length)), w = bw[zn];
+  $('main').innerHTML = `<div class="zones">${reihe().map((zn, i) => { const ls = S.listen.filter(l => bereichOf(l) === zn && l !== zlist && !(MA && (l.art_id === 'team' || l.art_id === 'sammel')) && !(l.zeit && l.zeit !== 1) /* Woche/Monat weg (2026-12-01) */ && !(l.art_id === 'unsortiert' && !sortiert(l).length)), w = bw[zn];
     // mit Google-Kalender verbunden: «Heute» steckt im Rad (Mitte = heute) → eigene Liste «Heute» weg (ausser im schmalen Bereich ohne Rad)
     if(zn === 'zeit' && ohneHeute() && modusFuer(ls, w, zn) !== 'schmal'){ const hl = ls.find(l => l.zeit === 1); if(hl){ S.heuteAnker = { x: lX(hl), b: lBreite(hl) }; ls.splice(ls.indexOf(hl), 1); } }
     const modus = modusFuer(ls, w, zn); KAPPE = w - 2 * R; if(istOfferten()) ofLage(ls, w);
@@ -1146,7 +1157,7 @@ window.addEventListener('popstate', async ev => {
 function zeichneOver(){
   let h = '';
   if(S.sel) h += S.ein.oeffnen === 'fenster' ? `<div class="dbg" data-bg="det">${detHtml()}</div>` : detHtml();
-  if(S.zpick){ const p = S.pz.find(x => x.id === S.zpick.id); if(p) h += `<div class="pop" style="left:${S.zpick.x}px;top:${S.zpick.y}px">${[1,2,3,0].map(z => `<button class="zopt" data-zset="${z}" aria-pressed="${p.zeit === z}"><i style="background:${z ? ZEIT[z].c : '#fff'}"></i>${z ? ZEIT[z].t : 'Irgendwann'}</button>`).join('')}</div>`; }
+  if(S.zpick){ const p = S.pz.find(x => x.id === S.zpick.id); if(p) h += `<div class="pop" style="left:${S.zpick.x}px;top:${S.zpick.y}px">${[1,0].map(z => `<button class="zopt" data-zset="${z}" aria-pressed="${p.zeit === z}"><i style="background:${z ? ZEIT[z].c : '#fff'}"></i>${z ? ZEIT[z].t : 'Irgendwann'}</button>`).join('')}</div>`; }
   if(S.pop){ const l = listeById(S.pop), el = document.querySelector(`[data-list="${S.pop}"]`); if(l && el){ const r = el.getBoundingClientRect();
     h += `<div class="pop" style="width:260px;left:${Math.max(8, Math.min(innerWidth - 270, r.right - 260))}px;top:${Math.min(innerHeight - 260, r.top + 40)}px">
       ${fixListe(l) ? `<div class="fld"><label>Name</label><div class="small"><b>${esc(l.titel)}</b> <span class="muted">– fester Name</span></div></div>` : `<div class="fld"><label for="lname">Name</label><input type="text" id="lname" value="${esc(l.titel)}"></div>`}
@@ -1813,6 +1824,7 @@ document.addEventListener('click', async e => {
   if(d.chance){ e.stopPropagation(); const p = S.pz.find(x => x.id === d.chance); p.chance = ((p.chance || 0) + 1) % 4 || null; zeichne(); return upd('pendenz', p.id, { chance: p.chance }); }
   if(d.dchance != null){ const p = S.pz.find(x => x.id === S.sel); p.chance = +d.dchance || null; zeichne(); return upd('pendenz', p.id, { chance: p.chance }); }
   if(d.zusage){ const p = S.pz.find(x => x.id === d.zusage); if(p) return zusagen(p); return; }
+  if(d.ofnach){ e.stopPropagation(); const ob = ofBoard(); if(ob){ await wechsleBoard(ob.id + '|m'); ladeUrls(); } return; }
   if(d.erinn){ const ob = ofBoard(); if(!ob) return;
     await wechsleBoard(ob.id + '|m'); S.sel = S.pz.some(p => p.id === d.erinn) ? d.erinn : null; zeichne(); return ladeUrls(); }
   // Archiv-Ansicht
@@ -2114,6 +2126,7 @@ document.addEventListener('drop', async e => {
   const p = S.pz.find(x => x.id === dc), to = listeById(z.dataset.drop), { cs, i } = dropIdx(z, e.clientY), dcVonZiel = dcVon; dc = null;
   const vor = cs[i - 1] && S.pz.find(x => x.id === cs[i - 1].dataset.card), nach = cs[i] && S.pz.find(x => x.id === cs[i].dataset.card);
   const von = listeById(p.liste_id);
+  if(von?.versteckt && OF(von.art_id) && !OF(to.art_id)){ zeichne(); return toast('Auf «Offerte zugestellt» ziehen – oder in «Meine Offerten» verschieben.'); } /* Überarbeiten-Spiegel bleibt im Offerten-Board */
   // Team-box nimmt nur von aussen (eigene Pendenzen nicht hineinziehen); Notizen bekommen keine Zeit
   if(to.art_id === 'team' && von?.art_id !== 'team'){ zeichne(); return toast('In die Team-box kommt nur, was dir Kollegen zuschieben.'); }
   if(to.zeit && von?.art_id === 'notizen'){ zeichne(); return toast('Notizen haben keine Zeit – sie bleiben in «Dauernde Notizen».'); }
