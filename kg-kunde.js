@@ -220,7 +220,7 @@
           <button type="button" class="kgk-b g" data-ohaupt="${o.id}" style="padding:3px 9px;font-size:11.5px" title="Diese Liegenschaft wird die Hauptadresse (z. B. Umzug ins Ferienhaus), die bisherige Hauptadresse wird ein Objekt">Zur Hauptadresse</button>
           <button type="button" class="kg-ibtn" data-oed="${o.id}" title="Bearbeiten" aria-label="Bearbeiten">${ic('edit', 13)}</button>
           <button type="button" class="kg-ibtn danger" data-oweg="${o.id}" title="Löschen" aria-label="Löschen">${ic('trash', 13)}</button></div>`).join('')
-        || '<div class="kgk-leer">Kein Objekt – gearbeitet wird an der Kundenadresse.</div>'}</div>
+        || '<div class="kgk-leer">Noch kein Objekt.</div>'}</div>
         <button type="button" class="kgk-plus" data-oneu>${ic('plus', 13)} Objekt</button><div data-oform></div>`;
       const form = (o) => {
         const f = el.querySelector('[data-oform]');
