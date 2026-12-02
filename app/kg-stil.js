@@ -38,6 +38,7 @@
     buch: '<path d="M3 5.5C5.5 4.5 9 4.5 12 6.5c3-2 6.5-2 9-1v13c-2.5-1-6-1-9 1-3-2-6.5-2-9-1z"/><path d="M12 6.5v13"/>',
     rechnung: '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     notiz: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h6"/>',
+    haus: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',   // Objekt/Liegenschaft (Pflegekarte, 2026-12-02)
     plus: '<path d="M12 5v14M5 12h14"/>',
     minus: '<path d="M5 12h14"/>',
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.5 3.4-6 7-6s6.4 2.5 7 6"/>',   // Kunde / Person (Vorschläge in Suchen)
