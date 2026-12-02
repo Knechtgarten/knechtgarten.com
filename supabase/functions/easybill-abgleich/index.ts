@@ -1,5 +1,6 @@
 // ============================================================================
-// Easybill-Abgleich (nur lesend, in Easybill wird nichts geschrieben).
+// Easybill-Abgleich (nur lesend, in Easybill wird nichts geschrieben). Kundenadressen führt unser Tool:
+// bestehende Kunden werden nicht überschrieben, nur neue aus Easybill kommen dazu (2026-12-02).
 // Holt den Kundenstamm in unsere Tabelle kunde (Zuordnung über easybill_id,
 // nur echte Kunden mit Kundennummer), die Lieferanten (Lieferantennummer) in
 // easybill_lieferant (mit Zuordnung zu unserer Lieferantenliste) sowie die
@@ -99,8 +100,10 @@ Deno.serve(async (req) => {
       land: LAND[k.country] || k.country || null,
       kontaktdaten: { telefon1: k.phone_1 || null, telefon2: k.phone_2 || null, fax: k.fax || null, mobil: k.mobile || null, emails: k.emails || [] },
     }));
+    // Seit 2026-12-02 führt unser Tool die Adressen (nur Tool → Easybill): bestehende Kunden werden NICHT mehr
+    // überschrieben, nur Kunden, die jemand direkt in Easybill angelegt hat, kommen neu dazu (ON CONFLICT DO NOTHING).
     for (let i = 0; i < zeilen.length; i += 500) {
-      const { error } = await db.from('kunde').upsert(zeilen.slice(i, i + 500), { onConflict: 'easybill_id' });
+      const { error } = await db.from('kunde').upsert(zeilen.slice(i, i + 500), { onConflict: 'easybill_id', ignoreDuplicates: true });
       if (error) throw new Error('Kunden speichern: ' + error.message);
     }
     // 'kunden': nur der Kundenstamm (schnell, z. B. Knopf im Fenster «Neue Offerte» nach dem Erfassen in Easybill)

@@ -133,6 +133,47 @@ async function dokumentExistiert(documentId: number, auth: string): Promise<bool
   }
 }
 
+// Korrespondenz an Stammkontakt (2026-12-02): Hat der Kunde in Kontakte einen Stammkontakt mit Häkchen
+// «Korrespondenz an Stammkontakt», geht das Angebot an dessen Adresse – über einen Easybill-Kontakt beim Kunden
+// (customer bleibt der Kunde, die Rechnung später also auch). Der Kontakt wird über die Notiz wiedergefunden und
+// bei jedem Export mit der aktuellen Adresse aus unserem Tool nachgeführt (unser Tool führt die Adressen).
+const LAND_CODE: Record<string, string> = { schweiz: 'CH', deutschland: 'DE', 'österreich': 'AT', oesterreich: 'AT', liechtenstein: 'LI', frankreich: 'FR', italien: 'IT' };
+const ANREDE_CODE: Record<string, number> = { herr: 1, frau: 2, firma: 3, familie: 5 };
+export async function korrespondenzKontakt(sb: any, kundeId: string, ebKunde: number, auth: string): Promise<number | null> {
+  const { data: bz } = await sb.from('kunde_beziehung')
+    .select('stamm:kunde_zu ( id, name, firma, anrede, vorname, nachname, zusatz1, zusatz2, strasse, plz, ort, land, kontaktdaten )')
+    .eq('kunde_von', kundeId).eq('art', 'stamm').eq('korrespondenz', true).maybeSingle();
+  const s = bz?.stamm;
+  if (!s) return null;
+  if (!s.strasse || !s.ort) throw new Error(`Der Stammkontakt «${s.name}» hat keine vollständige Adresse (Strasse und Ort nötig).`);
+  const marke = `Knecht-Tool Stammkontakt ${s.id}`;
+  const kd = s.kontaktdaten || {};
+  const kontakt = {
+    company_name: s.firma || null,
+    first_name: s.firma ? null : (s.vorname || null),
+    last_name: s.firma ? null : (s.nachname || s.name || null),
+    salutation: ANREDE_CODE[(s.anrede || '').toLowerCase()] ?? 0,
+    suffix_1: s.zusatz1 || null, suffix_2: s.zusatz2 || null,
+    street: s.strasse, zip_code: s.plz || null, city: s.ort,
+    country: LAND_CODE[(s.land || 'Schweiz').toLowerCase()] || 'CH',
+    phone_1: kd.telefon1 || null, mobile: kd.mobil || null,
+    emails: Array.isArray(kd.emails) ? kd.emails.filter(Boolean) : [],
+    note: marke,
+  };
+  const basis = `${EASYBILL_BASE_URL}/customers/${ebKunde}/contacts`;
+  const liste = await fetch(`${basis}?limit=1000`, { headers: { Authorization: auth } });
+  if (!liste.ok) throw new Error(`Easybill-Kontakte konnten nicht gelesen werden (${liste.status}).`);
+  const vorhanden = ((await liste.json())?.items || []).find((c: any) => (c.note || '').includes(marke));
+  const res = await fetch(vorhanden ? `${basis}/${vorhanden.id}` : basis, {
+    method: vorhanden ? 'PUT' : 'POST',
+    headers: { Authorization: auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify(kontakt),
+  });
+  const r = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`Easybill-Kontakt für den Stammkontakt abgelehnt: ${JSON.stringify(r)}`);
+  return r.id ?? vorhanden?.id ?? null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -159,7 +200,7 @@ Deno.serve(async (req) => {
       .select(`
         id, titel, offertnummer, kosten_snapshot, easybill_document_id, easybill_document_number,
         beschreibung_block, optionen_text_liste,
-        kunde:kunde_id ( easybill_id, name ),
+        kunde:kunde_id ( id, easybill_id, name ),
         ersteller:erstellt_von ( email )
       `)
       .eq('id', offerte_id)
@@ -247,10 +288,15 @@ Deno.serve(async (req) => {
     const aufrufer = token ? (await sb.auth.getUser(token).catch(() => null))?.data?.user?.email : undefined;
     const login_id = await easybillLoginFuer([(offerte.ersteller as any)?.email, aufrufer], auth);
 
+    // Korrespondenz an Stammkontakt: Easybill-Kontakt beim Kunden anlegen bzw. nachführen
+    let kontaktId: number | null = null;
+    try { kontaktId = await korrespondenzKontakt(sb, kunde.id, kunde.easybill_id, auth); }
+    catch (e) { return json({ error: String((e as Error).message || e) }, 400); }
     const payload = {
       type: 'OFFER',
       title: offerte.titel || undefined,
       customer_id: kunde.easybill_id,
+      contact_id: kontaktId, // Korrespondenz an Stammkontakt (sonst null = Kundenadresse)
       currency: 'CHF',
       login_id,
       items,
