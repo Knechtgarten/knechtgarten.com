@@ -216,7 +216,7 @@
     const zeichne = async () => {
       const { data } = await sb.from('kunde_objekt').select('*').eq('kunde_id', kundeId).order('reihenfolge').order('erstellt_am');
       const liste = data || [];
-      el.innerHTML = `<div class="kgk-liste">${liste.map(o => `<div class="kgk-z" data-id="${o.id}"><span class="t"><b>${esc(o.name || 'Objekt')}</b> <span>${esc(adrText(o))}</span></span>
+      el.innerHTML = `<div class="kgk-liste">${liste.map(o => `<div class="kgk-z" data-id="${o.id}"><span class="t"><b>${esc(o.name || 'Objekt')}</b> <span>${esc(adrText(o))}</span>${o.notiz ? `<small style="display:block;color:#8B9097">${esc(o.notiz)}</small>` : ''}</span>
           <button type="button" class="kg-ibtn" data-oed="${o.id}" title="Bearbeiten" aria-label="Bearbeiten">${ic('edit', 13)}</button>
           <button type="button" class="kg-ibtn danger" data-oweg="${o.id}" title="Löschen" aria-label="Löschen">${ic('trash', 13)}</button></div>`).join('')
         || '<div class="kgk-leer">Kein Objekt – gearbeitet wird an der Kundenadresse.</div>'}</div>
@@ -227,6 +227,7 @@
           <div class="kgk-row"><div class="kgk-fld" style="flex:2"><label>Strasse/Hausnummer</label><input data-f="strasse" value="${esc(o?.strasse || '')}"></div>
           <div class="kgk-fld" style="flex:.7"><label>PLZ</label><input data-f="plz" maxlength="5" value="${esc(o?.plz || '')}"></div>
           <div class="kgk-fld" style="flex:1.3"><label>Ort</label><input data-f="ort" value="${esc(o?.ort || '')}"></div></div>
+          <div class="kgk-row"><div class="kgk-fld"><label>Notiz</label><input data-f="notiz" placeholder="z. B. Zufahrt, Schlüssel, Ansprechperson" value="${esc(o?.notiz || '')}"></div></div>
           <div class="kgk-err"></div>
           <div class="kgk-btns" style="margin-top:6px"><button type="button" class="kgk-b g" data-x>Abbrechen</button><button type="button" class="kgk-b" data-s>${o ? 'Speichern' : 'Hinzufügen'}</button></div></div>`;
         f.querySelectorAll('input').forEach(i => i.setAttribute('autocomplete', 'off'));
