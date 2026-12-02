@@ -139,10 +139,12 @@ async function dokumentExistiert(documentId: number, auth: string): Promise<bool
 // bei jedem Export mit der aktuellen Adresse aus unserem Tool nachgeführt (unser Tool führt die Adressen).
 const LAND_CODE: Record<string, string> = { schweiz: 'CH', deutschland: 'DE', 'österreich': 'AT', oesterreich: 'AT', liechtenstein: 'LI', frankreich: 'FR', italien: 'IT' };
 const ANREDE_CODE: Record<string, number> = { herr: 1, frau: 2, firma: 3, familie: 5 };
-export async function korrespondenzKontakt(sb: any, kundeId: string, ebKunde: number, auth: string): Promise<number | null> {
+export async function korrespondenzKontakt(sb: any, kundeId: string, ebKunde: number, auth: string, wahl: boolean | null = null): Promise<number | null> {
   const { data: bz } = await sb.from('kunde_beziehung')
-    .select('stamm:kunde_zu ( id, name, firma, anrede, vorname, nachname, zusatz1, zusatz2, strasse, plz, ort, land, kontaktdaten )')
-    .eq('kunde_von', kundeId).eq('art', 'stamm').eq('korrespondenz', true).maybeSingle();
+    .select('korrespondenz, stamm:kunde_zu ( id, name, firma, anrede, vorname, nachname, zusatz1, zusatz2, strasse, plz, ort, land, kontaktdaten )')
+    .eq('kunde_von', kundeId).eq('art', 'stamm').maybeSingle();
+  // Wahl in der Offerte (offerte.korrespondenz_stamm) geht vor, sonst das Häkchen beim Stammkontakt
+  if (!(wahl ?? bz?.korrespondenz)) return null;
   const s = bz?.stamm;
   if (!s) return null;
   if (!s.strasse || !s.ort) throw new Error(`Der Stammkontakt «${s.name}» hat keine vollständige Adresse (Strasse und Ort nötig).`);
@@ -200,7 +202,8 @@ Deno.serve(async (req) => {
       .select(`
         id, titel, offertnummer, kosten_snapshot, easybill_document_id, easybill_document_number,
         beschreibung_block, optionen_text_liste,
-        kunde:kunde_id ( id, easybill_id, name ),
+        korrespondenz_stamm, adresse_fix, objekt:objekt_id ( name, strasse, plz, ort ),
+        kunde:kunde_id ( id, easybill_id, name, strasse, plz, ort ),
         ersteller:erstellt_von ( email )
       `)
       .eq('id', offerte_id)
@@ -290,8 +293,14 @@ Deno.serve(async (req) => {
 
     // Korrespondenz an Stammkontakt: Easybill-Kontakt beim Kunden anlegen bzw. nachführen
     let kontaktId: number | null = null;
-    try { kontaktId = await korrespondenzKontakt(sb, kunde.id, kunde.easybill_id, auth); }
+    try { kontaktId = await korrespondenzKontakt(sb, kunde.id, kunde.easybill_id, auth, (offerte as any).korrespondenz_stamm ?? null); }
     catch (e) { return json({ error: String((e as Error).message || e) }, 400); }
+    // Angebot an den Stammkontakt: erste Zeile «Betrifft» mit Kunde und Arbeitsort (Objekt > frühere Adresse > Kundenadresse)
+    if (kontaktId) {
+      const o = (offerte as any).objekt || (offerte as any).adresse_fix || kunde;
+      const adr = [o?.strasse, [o?.plz, o?.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      items.unshift({ type: 'TEXT', description: `<b>Betrifft:</b> ${[kunde.name, (offerte as any).objekt?.name, adr].filter(Boolean).join(', ')}` });
+    }
     const payload = {
       type: 'OFFER',
       title: offerte.titel || undefined,
