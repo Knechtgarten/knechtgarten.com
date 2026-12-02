@@ -217,6 +217,7 @@
       const { data } = await sb.from('kunde_objekt').select('*').eq('kunde_id', kundeId).order('reihenfolge').order('erstellt_am');
       const liste = data || [];
       el.innerHTML = `<div class="kgk-liste">${liste.map(o => `<div class="kgk-z" data-id="${o.id}"><span class="t"><b>${esc(o.name || 'Objekt')}</b> <span>${esc(adrText(o))}</span>${o.notiz ? `<small style="display:block;color:#8B9097">${esc(o.notiz)}</small>` : ''}</span>
+          <button type="button" class="kgk-b g" data-ohaupt="${o.id}" style="padding:3px 9px;font-size:11.5px" title="Diese Liegenschaft wird die Hauptadresse (z. B. Umzug ins Ferienhaus), die bisherige Hauptadresse wird ein Objekt">Zur Hauptadresse</button>
           <button type="button" class="kg-ibtn" data-oed="${o.id}" title="Bearbeiten" aria-label="Bearbeiten">${ic('edit', 13)}</button>
           <button type="button" class="kg-ibtn danger" data-oweg="${o.id}" title="Löschen" aria-label="Löschen">${ic('trash', 13)}</button></div>`).join('')
         || '<div class="kgk-leer">Kein Objekt – gearbeitet wird an der Kundenadresse.</div>'}</div>
@@ -242,6 +243,21 @@
         };
       };
       el.querySelector('[data-oneu]').onclick = () => form(null);
+      // Objekt zur Hauptadresse machen (Tausch in der Datenbank, danach Easybill nachführen)
+      el.querySelectorAll('[data-ohaupt]').forEach(b => b.onclick = async () => {
+        const o = liste.find(x => x.id === b.dataset.ohaupt);
+        if(!o.strasse || !o.ort){ alert('Das Objekt braucht zuerst Strasse und Ort.'); return; }
+        if(!confirm(`«${o.name || adrText(o)}» zur Hauptadresse machen?\n\nDie Kundenadresse wird ${adrText(o)} (auch in Easybill). Die bisherige Hauptadresse bleibt als Objekt «Bisherige Hauptadresse». Offerten, Pflege, Fotos und Dokumente wechseln mit ihrer Adresse.`)) return;
+        b.disabled = true;
+        const { data, error } = await sb.rpc('kunde_objekt_zur_hauptadresse', { p_objekt: o.id });
+        if(error){ b.disabled = false; alert(error.message); return; }
+        if(data?.easybill_id){
+          const { data: eb, error: fe } = await sb.functions.invoke('easybill-kunde-aendern', { body: { kunde_id: kundeId, dokumente: [] } });
+          const msg = eb?.error || (fe && fe.message);
+          if(msg) alert('Gespeichert, aber Easybill hat die neue Adresse nicht übernommen: ' + msg + ' – bitte in Easybill nachtragen.');
+        }
+        await zeichne(); nachher && nachher();
+      });
       el.querySelectorAll('[data-oed]').forEach(b => b.onclick = () => form(liste.find(x => x.id === b.dataset.oed)));
       el.querySelectorAll('[data-oweg]').forEach(b => b.onclick = async () => {
         const o = liste.find(x => x.id === b.dataset.oweg);
