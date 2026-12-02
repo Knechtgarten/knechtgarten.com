@@ -366,6 +366,8 @@ tr.offertenrow .det section:not(.kk) h4{color:var(--muted);}
 .kmarten label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;} .kmarten label.aus{opacity:.45;cursor:default;}
 .kmarten input{width:15px;height:15px;margin:0;accent-color:#323E4E;}
 .kmarten #kmAusEb{margin-left:auto;font-size:12px;}
+.kmarten label.fest{opacity:1;cursor:default;font-weight:600;} .kmarten label.fest input{opacity:.7;}
+#kundeModalOvl [hidden]{display:none!important;} /* Klassen mit display (kmarten, kmebchk) dürfen «hidden» nicht überstimmen */
 .kmebchk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#232B35;margin-right:auto;cursor:pointer;} .kmebchk input{width:15px;height:15px;margin:0;accent-color:#323E4E;}
 .kmebhinweis{font-size:12px;color:#6B7079;background:#F5F7F9;border:1px solid #E1E5E9;border-radius:8px;padding:7px 10px;margin-bottom:10px;}
 #kundenSearchInput:focus{outline:none;border-color:var(--primary);background:#fff;}
@@ -2181,6 +2183,7 @@ function kmSperren(an){
 const kmArtRecht = a => a === 'lieferant' ? IST_ADMIN : a === 'benutzer' ? IST_BUERO : MIT_ADR;
 const kmArtenWahl = () => new Set([...document.querySelectorAll('#kmArten [data-kart]')].filter(c => c.checked && !c.disabled).map(c => c.dataset.kart));
 function kmArtenAnzeigen(){
+  if(kmEditId) return; // beim Bearbeiten bleibt alles wie es ist (nur weitere Rolle ankreuzen)
   const a = kmArtenWahl();
   $('kmEb').hidden = !a.has('kunde'); $('kmAusEb').hidden = !a.has('kunde');
   $('kmKundennummer').closest('.fld').style.display = a.has('kunde') ? '' : 'none';
@@ -2190,7 +2193,8 @@ document.querySelectorAll('#kmArten [data-kart]').forEach(c => c.addEventListene
 $('kmAusEb').addEventListener('click', () => { $('kundeModalOvl').classList.remove('show'); openEasybillImport(null); });
 function openKundeModalNeu(vorwahl){
   kmEditId = null;
-  $('kmArten').hidden = false;
+  $('kmArten').hidden = false; $('kmArten').querySelector('span').textContent = 'Erfassen als';
+  document.querySelectorAll('#kmArten label').forEach(l => l.classList.remove('fest'));
   const vor = vorwahl || (modus === 'ma' ? 'benutzer' : bereich === 'lief' ? 'lieferant' : 'kunde');
   document.querySelectorAll('#kmArten [data-kart]').forEach(c => { const ok = kmArtRecht(c.dataset.kart); c.disabled = !ok; c.checked = ok && c.dataset.kart === vor;
     c.parentElement.classList.toggle('aus', !ok); c.parentElement.title = ok ? '' : (c.dataset.kart === 'lieferant' ? 'Lieferanten erfasst ein Admin' : 'Mitarbeitende erfasst das Büro'); });
@@ -2208,7 +2212,14 @@ function openKundeModalNeu(vorwahl){
 }
 
 function openKundeModalBearbeiten(k){
-  kmEditId = k.id; $('kmArten').hidden = true; $('kmAusEb').hidden = true; $('kmKundennummer').closest('.fld').style.display = '';
+  kmEditId = k.id; $('kmAusEb').hidden = true; $('kmKundennummer').closest('.fld').style.display = '';
+  // Erfasst als: bestehende Rollen angekreuzt (fest), eine weitere Rolle kann dazukommen (wird angelegt und verknüpft)
+  $('kmArten').hidden = false; $('kmArten').querySelector('span').textContent = 'Erfasst als';
+  const da = new Set(['kunde', ...VERKN.filter(v => v.art === 'gleich' && ((v.a_typ === 'kunde' && v.a_id === k.id) || (v.b_typ === 'kunde' && v.b_id === k.id))).map(v => v.a_typ === 'kunde' && v.a_id === k.id ? v.b_typ : v.a_typ)]);
+  const nA = { lieferant: 'Lieferant', benutzer: 'Mitarbeitende' };
+  document.querySelectorAll('#kmArten [data-kart]').forEach(c => { const a = c.dataset.kart, hat = da.has(a), ok = kmArtRecht(a);
+    c.checked = hat; c.disabled = hat || !ok; c.parentElement.classList.toggle('fest', hat); c.parentElement.classList.toggle('aus', !hat && !ok);
+    c.parentElement.title = hat ? 'So erfasst' : ok ? `Ankreuzen: zusätzlich als ${nA[a]} erfassen (beide verknüpft)` : (a === 'lieferant' ? 'Lieferanten erfasst ein Admin' : 'Mitarbeitende erfasst das Büro'); });
   $('kundeModalTitel').textContent = 'Kunde bearbeiten'; kmEbId = k.easybill_id || null; $('kmEb').hidden = !!kmEbId;
   $('kmKundennummer').value = k.kundennummer || '';
   $('kmFirma').value = k.firma || '';
@@ -2287,7 +2298,7 @@ async function kmSpeichern(inEb){
     }
   };
   // Neuer Kontakt: gewählte Arten (Kunde / Lieferant / Mitarbeitende)
-  const arten = kmEditId ? new Set(['kunde']) : kmArtenWahl();
+  const arten = kmEditId ? new Set(['kunde']) : kmArtenWahl(), extra = kmEditId ? kmArtenWahl() : null; // extra: beim Bearbeiten neu angekreuzte Rollen
   if(!arten.size){ $('kmStatus').textContent = 'Bitte wählen: Kunde, Lieferant oder Mitarbeitende.'; $('kmStatus').className = 'status err'; return; }
   if(!arten.has('kunde')) inEb = false;
   if(inEb){
@@ -2307,7 +2318,7 @@ async function kmSpeichern(inEb){
     $('kmSave').disabled = false; $('kmStatus').textContent = '';
     if(!r) return;
     if(!r.ok){ $('kmStatus').textContent = 'Fehler: ' + r.text; $('kmStatus').className = 'status err'; return; }
-    kmGeaendert = true; await kmZu();
+    kmGeaendert = true; await kmZu(); if(extra && extra.size) await kmNeuAnlegen(extra, payload, false, kmEditId);
     if(r.warnung) alert(r.text); else showToast(r.text);
     OFFERTEN_PRO_KUNDE[kmEditId] = null;
     return;
@@ -2318,14 +2329,15 @@ async function kmSpeichern(inEb){
   }
   if(error){ $('kmStatus').textContent = 'Fehler: ' + error.message; $('kmStatus').className = 'status err'; return; }
   $('kundeModalOvl').classList.remove('show');
+  if(extra && extra.size) await kmNeuAnlegen(extra, payload, false, kmEditId);
   showToast(inEb ? `In Easybill angelegt${payload.kundennummer ? ' (Nr. ' + payload.kundennummer + ')' : ''} und verknüpft.` : kmEditId ? 'Kunde gespeichert.' : 'Kunde angelegt.');
   await ladeKundenListe();
 }
 // Neuer Kontakt anlegen: je Art ein eigener Eintrag (kunde / lieferant / benutzer), untereinander verknüpft (kontakt_verknuepfung, art «gleich»)
-async function kmNeuAnlegen(arten, payload, inEb){
+async function kmNeuAnlegen(arten, payload, inEb, kundeId = null){ // kundeId: bestehender Kunde bekommt weitere Rollen
   const fehler = t => { $('kmStatus').textContent = t; $('kmStatus').className = 'status err'; $('kmSave').disabled = false; };
   $('kmSave').disabled = true; $('kmStatus').textContent = 'Wird gespeichert …'; $('kmStatus').className = 'status';
-  const neu = [], kd = payload.kontaktdaten;
+  const neu = kundeId ? [['kunde', kundeId]] : [], kd = payload.kontaktdaten;
   if(arten.has('kunde')){
     const { data, error } = await sb.from('kunde').insert(payload).select('id').single();
     if(error) return fehler('Kunde: ' + error.message); neu.push(['kunde', data.id]);
@@ -2352,8 +2364,9 @@ async function kmNeuAnlegen(arten, payload, inEb){
   $('kmSave').disabled = false; $('kmStatus').textContent = '';
   $('kundeModalOvl').classList.remove('show');
   const namen = { kunde: 'Kunde', lieferant: 'Lieferant', benutzer: 'Mitarbeitende' };
-  showToast(`Angelegt als ${neu.map(x => namen[x[0]]).join(', ')}${inEb ? ' – Kunde auch in Easybill' + (payload.kundennummer ? ' (Nr. ' + payload.kundennummer + ')' : '') : ''}.`);
+  showToast(`${kundeId ? 'Zusätzlich angelegt als' : 'Angelegt als'} ${neu.filter(x => x[1] !== kundeId).map(x => namen[x[0]]).join(', ')}${inEb ? ' – Kunde auch in Easybill' + (payload.kundennummer ? ' (Nr. ' + payload.kundennummer + ')' : '') : ''}.`);
   await ladeVerkn();
+  if(kundeId){ if(arten.has('benutzer')) MA.geladen = false; if(arten.has('lieferant')) await ladeKontaktDaten(); return renderKundenTable(); } // beim Bearbeiten: Ansicht bleibt
   // dorthin wechseln, wo der neue Eintrag steht (Mitarbeitende vor Lieferant vor Kunde, wenn nur eine Art)
   if(arten.has('benutzer') && !arten.has('kunde')){ MA.offen = neu.find(x => x[0] === 'benutzer')[1]; MA.scrollen = true; MA.geladen = false; modus = 'ma'; bereich = 'kunden'; return renderKundenTable(); }
   if(arten.has('lieferant') && !arten.has('kunde')){ await ladeKontaktDaten(); bereich = 'lief'; modus = 'adr'; return renderKundenTable(); }
