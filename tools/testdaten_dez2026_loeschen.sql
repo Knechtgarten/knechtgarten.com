@@ -8,5 +8,11 @@ delete from planer_einsatz_info where einsatz_id in (select id from testdaten wh
 delete from pendenz where planer_einsatz_id in (select id from testdaten where tabelle = 'planer_einsatz');
 delete from planer_einsatz where id in (select id from testdaten where tabelle = 'planer_einsatz');
 delete from testdaten;
+-- Testdaten AAA-Testkunde (Verbindungen, Objekt, Pflege), angelegt 2026-12-02
+delete from pflege_kunde_arbeit where kunde_kategorie_id::text like 'c1a0de00%';
+delete from pflege_kunde_kategorie where id::text like 'c1a0de00%';
+delete from pflege_kunde where notiz = 'TEST (Claude)';
+delete from kunde_objekt where id = 'c1a0de00-0000-4000-8000-0000000000b1';
+delete from kunde_beziehung where kunde_zu = 'f9837e58-175c-4ffb-9f6a-839ecc0dfafa' and kunde_von in ('557b3252-16df-4352-b954-7bcf3ba2831f','7e570000-0000-4000-8000-000000000001','7e570000-0000-4000-8000-000000000101');
 commit;
 select 'gelöscht' as status;
