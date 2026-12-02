@@ -7,7 +7,7 @@
 <script src="/kg-vorrat.js?v=2"></script>
 <script src="/kg-verlauf.js?v=4"></script>
 <script src="/kg-bereiche.js?v=3"></script>
-<script src="/kg-kunde.js?v=2"></script>
+<script src="/kg-kunde.js?v=3"></script>
 <script>if(/[?&]offerte=/.test(location.search)) document.documentElement.classList.add('doklaedt');</script>
 <title>Tool A (live) – Offerten-Eingabe</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -919,6 +919,15 @@ html.doklaedt #emptystate{display:none !important}
 .dkkundeklick:hover{border-bottom-color:var(--muted)}
 .dkkpop{position:fixed;z-index:800;width:370px;max-width:calc(100vw - 16px);background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(50,62,78,.2);padding:8px}
 .dkkpop[hidden]{display:none}
+.dkkort{border-bottom:1px solid var(--line);padding:0 0 8px;margin-bottom:8px;display:flex;flex-direction:column;gap:2px}
+.dkkort[hidden]{display:none}
+.dkkortt{font-size:11px;font-weight:600;color:var(--muted);padding:0 4px 3px}
+.dkko{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid transparent;border-radius:6px;background:#fff;padding:5px 8px;font:inherit;font-size:12.5px;color:var(--ink);cursor:pointer;text-align:left}
+.dkko span{font-size:11.5px;color:var(--muted)}
+.dkko:hover{background:#F5F7F9}
+.dkko.an{border-color:#323E4E;background:#F5F7F9}
+.dkortk{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 9px;font:inherit;font-size:11.5px;font-weight:600;color:var(--primary);cursor:pointer;margin-left:2px}
+.dkortk[hidden]{display:none}
 .dkkpop .dkkadr{display:flex;align-items:center;gap:7px;width:100%;border:0;border-bottom:1px solid var(--line);background:#fff;padding:4px 4px 9px;margin-bottom:8px;font:inherit;font-size:12.5px;font-weight:600;color:var(--primary);cursor:pointer;text-align:left}
 .dkkpop .dkkadr:hover span{text-decoration:underline}
 .dkkpop .dkkq{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;height:32px;padding:0 9px;font:inherit;font-size:12.5px}
@@ -8237,8 +8246,37 @@ $('supportChatInput').addEventListener('keydown', (e) => {
   const auf = () => {
     const r = kn.getBoundingClientRect();
     pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 380)) + 'px'; pop.style.top = (r.bottom + 6) + 'px';
-    pop.hidden = false; q.value = ''; suchen(); q.focus();
+    pop.hidden = false; q.value = ''; suchen(); q.focus(); ortZeichnen();
   };
+  // Arbeitsort direkt hier wählen, wenn der Kunde Objekte hat (2026-12-02): Hauptadresse oder ein Objekt – Fahrzeit und Werke rechnen damit
+  const ortBox = document.createElement('div'); ortBox.className = 'dkkort'; ortBox.hidden = true;
+  pop.insertBefore(ortBox, q);
+  const OBJ_K = {};
+  const objekteVon = async kid => { if(!kid) return []; if(!OBJ_K[kid]){ const { data } = await sb.from('kunde_objekt').select('id,name,strasse,plz,ort').eq('kunde_id', kid).order('reihenfolge').order('erstellt_am'); OBJ_K[kid] = data || []; } return OBJ_K[kid]; };
+  const offId = () => typeof currentOfferteId !== 'undefined' ? currentOfferteId : null;
+  const aktObjekt = () => ARBEITSORT && ARBEITSORT.offerteId === offId() && ARBEITSORT.quelle === 'objekt' ? ARBEITSORT.id : '';
+  async function ortZeichnen(){
+    const ob = await objekteVon(currentKundeId), k = alleKunden.find(x => x.id === currentKundeId);
+    ortBox.hidden = !ob.length || !offId() || !k; if(ortBox.hidden) return;
+    const a = aktObjekt();
+    ortBox.innerHTML = '<div class="dkkortt">Arbeitsort dieser Offerte</div>'
+      + [{ id: '', name: 'Hauptadresse', strasse: k.strasse, plz: k.plz, ort: k.ort }].concat(ob).map(o => `<button type="button" class="dkko${o.id === a ? ' an' : ''}" data-obj="${o.id}"><b>${esc(o.name || 'Objekt')}</b><span>${esc(adr(o))}</span></button>`).join('');
+  }
+  ortBox.addEventListener('click', async e => {
+    const b = e.target.closest('[data-obj]'); if(!b || !offId()) return;
+    const id = b.dataset.obj || null; if((id || '') === aktObjekt()) return zu();
+    const { error } = await sb.from('offerte').update({ objekt_id: id }).eq('id', offId());
+    if(error){ alert('Arbeitsort konnte nicht gespeichert werden: ' + (error.message || error)); return; }
+    zu(); await arbeitsortAnwenden(offId());
+    if(!ARBEITSORT){ const k = alleKunden.find(x => x.id === currentKundeId); if(k){ zeigeKundeAdresse(k); const plz = document.getElementById('kundePlz'); if(plz) plz.value = k.plz || ''; } }
+    recalc(); planAutosave();
+  });
+  // Im Blattkopf neben der Adresse: «Arbeitsort ▾», sobald der Kunde Objekte hat
+  const ortKnopf = document.createElement('button'); ortKnopf.type = 'button'; ortKnopf.className = 'dkortk'; ortKnopf.hidden = true;
+  ortKnopf.title = 'Arbeitsort wählen: Hauptadresse oder Objekt'; ortKnopf.textContent = 'Arbeitsort ▾';
+  ortKnopf.addEventListener('click', e => { e.stopPropagation(); pop.hidden ? auf() : zu(); });
+  setInterval(async () => { const da = document.getElementById('dkAdr'); if(!da) return; if(ortKnopf.parentElement !== da.parentElement) da.after(ortKnopf);
+    ortKnopf.hidden = !offId() || !(await objekteVon(currentKundeId)).length; }, 1000);
   const waehlen = async k => {
     zu();
     if(!k || typeof currentOfferteId === 'undefined' || !currentOfferteId || k.id === currentKundeId) return;
