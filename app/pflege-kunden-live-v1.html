@@ -198,6 +198,12 @@ tbody tr:last-child td{border-bottom:none;}
 .objs button:hover{border-color:var(--accent-lime);}
 .objs button[aria-pressed="true"]{background:var(--accent-lime);border-color:var(--accent-lime);font-weight:700;}
 .objs .obj-neu{color:var(--muted);border-style:dashed;}
+.objs button:disabled{cursor:default;} /* Orte als Chips (2026-12-02) */
+.pf-verb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;} .pf-verb .i{width:14px;height:14px;color:var(--muted);} .pf-verb a{color:var(--primary);} .pf-verb .kg-neben{padding:3px 10px;font-size:12px;}
+.ort-h{display:flex;align-items:baseline;gap:8px;margin:18px 0 6px;padding:0 2px;font-size:13px;color:var(--primary);} .ort-h .i{width:14px;height:14px;align-self:center;} .ort-h span{font-size:12px;color:var(--muted);}
+.pf-ortz td{background:#F5F7F9;padding:7px 10px!important;font-size:12.5px;color:var(--primary);border-top:1px solid var(--line);} .pf-ortz b{margin-right:8px;} .pf-ortz span{color:var(--muted);font-size:12px;} .pf-ortz .i{width:13px;height:13px;vertical-align:-2px;margin-right:4px;}
+.pf-orttag{display:inline-block;margin-right:6px;padding:0 6px;border-radius:8px;background:#F5F7F9;border:1px solid var(--line);font-size:11px;color:#4C5C70;}
+.sp-ort{display:flex;align-items:center;gap:8px;padding:6px 8px 8px;border-bottom:1px solid var(--line);margin-bottom:4px;} .sp-ort label{font-size:12px;font-weight:700;color:var(--primary);} .sp-ort select{flex:1;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;}
 .wtage{display:flex;align-items:center;gap:3px;flex-wrap:wrap;}
 .wtage > span{margin-right:5px;}
 .wtage button{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:28px;height:24px;border-radius:4px;border:1px solid #8B9097;font-size:11px;font-weight:700;color:var(--primary);background:#fff;}
@@ -374,7 +380,7 @@ tbody tr:last-child td{border-bottom:none;}
 .allg-h small{font-size:11.5px;color:var(--muted);}
 
 /* Fotos (gehoeren zum Kunden, Kategorien als Schlagwort) */
-#fotocard.over{outline:2px dashed var(--primary);outline-offset:-6px;background:var(--soft);}
+.fotocard.over{outline:2px dashed var(--primary);outline-offset:-6px;background:var(--soft);}
 .ftags{display:flex;gap:4px;flex-wrap:wrap;}
 .ftags button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;background:#fff;}
 .ftags button span{color:var(--muted);font-size:11px;}
@@ -793,12 +799,14 @@ async function ladeAlles(){
     sb.from('pflege_tag').select('*').order('name'),
     sb.from('pflege_region').select('*').order('reihenfolge'),
     sb.from('pflege_region_plz').select('*'),
-    sb.from('pflege_kunde_arbeit_alt').select('*').eq('erledigt', false)
+    sb.from('pflege_kunde_arbeit_alt').select('*').eq('erledigt', false),
+    sb.from('kunde_beziehung').select('kunde_von,kunde_zu,art')
   ]);
   const fehler = r.find(x => x.error);
   if(fehler){ showToast(friendlyError(fehler.error), true); return; }
   [S.kat, S.felder, S.arbeiten, S.tabellen, S.spalten, S.zust, S.kunden, S.obj, S.kk, S.kz, S.ka, S.fotos, S.fk, S.dok, S.dk, S.tags, S.reg] = r.map(x => x.data || []);
   S.regPlz = Object.fromEntries((r[17].data || []).map(x => [x.plz, x.region_id]));
+  S.bez = r[19].data || []; // Verbindungen aus Kontakte (Stammkontakt / angehängt)
   S.alt = Object.fromEntries((r[18].data || []).map(x => [x.kunde_arbeit_id, x])); // bisherige eigene Wochen (bis 27.11.2026), noch nicht umgewandelt
   S.kunden.sort((a, b) => (a.kunde?.name || '').localeCompare(b.kunde?.name || '', 'de'));
   render();
@@ -818,7 +826,50 @@ async function speichere(tabelle, filter, werte){
 // ---------------------------------------------------------------------------
 // #k=<kunde_id>&o=<objekt_id>: gewaehltes Objekt, ohne o= die Hauptadresse
 const aktKundeId = () => (location.hash.match(/k=([0-9a-f-]+)/) || [])[1] || null;
-const aktObjektId = () => { const id = (location.hash.match(/[&#]o=([0-9a-f-]+)/) || [])[1]; return id && S.obj.some(o => o.id === id) ? id : null; };
+// Orte (2026-12-02): Hauptadresse + Objekte als Chips zum Ein-/Ausblenden, alle sichtbaren in EINEM Pflegeplan.
+// Mit «Dazunehmen» (pflege_kunde.verbunden_anzeigen) auch die Orte der verbundenen Pflegekunden (Stammkontakt / angehängt).
+// #k=…&o=<objekt_id> zeigt nur dieses Objekt (z. B. neues Objekt, Links von aussen).
+let ORT_CTX = null; // Ort des Abschnitts, der gerade gezeichnet bzw. angeklickt wird
+const ortKey = (kid, oid) => kid + '|' + (oid || '');
+const verbundeneVon = kid => [...new Set((S.bez || []).filter(b => b.art === 'stamm' && (b.kunde_von === kid || b.kunde_zu === kid)).map(b => b.kunde_von === kid ? b.kunde_zu : b.kunde_von))].filter(id => kundeById(id));
+function orteVon(kid){
+  const k = kundeById(kid); if(!k) return [];
+  const eigen = (kx, fremd) => [{ key: ortKey(kx.kunde_id, null), kunde_id: kx.kunde_id, objekt_id: null, name: 'Hauptadresse', adr: adrText(kx.kunde || {}) },
+    ...objekteVon(kx.kunde_id).map(o => ({ key: ortKey(kx.kunde_id, o.id), kunde_id: kx.kunde_id, objekt_id: o.id, name: o.name || 'Objekt', adr: [o.strasse, [o.plz, o.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ') }))]
+    .map(o => ({ ...o, fremd, kundeName: kx.kunde?.name || '' }));
+  const L = eigen(k, false);
+  if(k.verbunden_anzeigen) verbundeneVon(kid).forEach(id => L.push(...eigen(kundeById(id), true)));
+  return L;
+}
+const ortLabel = o => o.fremd ? `${o.kundeName} · ${o.name}` : o.name;
+const ORTE_AUS = (() => { try { return JSON.parse(localStorage.getItem('pfOrteAus') || '{}'); } catch { return {}; } })(); // pro Gerät: ausgeblendete Orte je Kunde
+function sichtbareOrte(kid){
+  const L = orteVon(kid), o = (location.hash.match(/[&#]o=([0-9a-f-]+)/) || [])[1];
+  if(o && L.some(x => x.objekt_id === o)) return L.filter(x => x.objekt_id === o);
+  const aus = new Set(ORTE_AUS[kid] || []), s = L.filter(x => !aus.has(x.key));
+  return s.length ? s : L.slice(0, 1);
+}
+const ortVonKey = key => (key && orteVon(aktKundeId()).find(o => o.key === key)) || null;
+const ortVon = el => ortVonKey(el?.closest?.('[data-ort]')?.dataset.ort);
+const ortVonKk = kk => kk ? ortVonKey(ortKey(kk.kunde_id, kk.objekt_id)) : null;
+// der eine Ort, um den es geht: Abschnitt/Klick, sonst der einzige sichtbare, sonst die Hauptadresse
+const ortAkt = () => { if(ORT_CTX) return ORT_CTX; const kid = aktKundeId(), s = kid ? sichtbareOrte(kid) : []; return s.length === 1 ? s[0] : { key: ortKey(kid, null), kunde_id: kid, objekt_id: null, name: 'Hauptadresse' }; };
+const aktObjektId = () => ortAkt().objekt_id || null;
+// Chip: Klick = Ort ein-/ausblenden, Doppelklick = nur diesen Ort (pro Gerät gemerkt)
+function ortSchalten(kid, key, nur){
+  const L = orteVon(kid), s = new Set(sichtbareOrte(kid).map(o => o.key));
+  if(nur){ s.clear(); s.add(key); } else if(s.has(key)){ if(s.size === 1) return; s.delete(key); } else s.add(key);
+  ORTE_AUS[kid] = L.filter(o => !s.has(o.key)).map(o => o.key);
+  try { localStorage.setItem('pfOrteAus', JSON.stringify(ORTE_AUS)); } catch {}
+  if(/[&#]o=/.test(location.hash)) zeigeObjekt(kid, null); else render();
+}
+document.addEventListener('dblclick', e => { const b = e.target.closest('[data-act="ort"]'); if(b && aktKundeId()) ortSchalten(aktKundeId(), b.dataset.ok, true); });
+// Abschnitt pro sichtbarem Ort (Kacheln, Fotos, Dokumente); bei mehreren mit Ort als Überschrift
+function proOrt(orte, fn){
+  const mehr = orte.length > 1;
+  const html = orte.map(o => { ORT_CTX = o; const inhalt = fn(o); return `<div data-ort="${o.key}">${mehr ? `<div class="ort-h">${o.objekt_id ? '' : I('pin')}<b>${esc(ortLabel(o))}</b>${o.adr ? `<span>${esc(o.adr)}</span>` : ''}</div>` : ''}${inhalt}</div>`; }).join('');
+  ORT_CTX = null; return html;
+}
 const OBJ_AUF = new Set(); // Objekt-Block «Adresse und Notizen zum Objekt»: standardmässig zu, aufgeklappte Objekte merken
 const zeigeObjekt = (kundeId, objektId) => { location.hash = 'k=' + kundeId + (objektId ? '&o=' + objektId : ''); };
 let letzterKunde = null;
@@ -1323,23 +1374,29 @@ function jahrZeilen(zeilen){
     (occ.length ? occ : [{ kw: 99, art: null }]).forEach(o => out.push({ ...z, occ: o })); });
   return out.sort((a, b) => a.occ.kw - b.occ.kw || (a.occ.wt || 0) - (b.occ.wt || 0) || katReihe(a.kk) - katReihe(b.kk) || arbName(a.ka).localeCompare(arbName(b.ka), 'de'));
 }
-function pflegeHtml(kks){
-  const alle = pflegeZeilen(kks);
+// orteM: mehrere sichtbare Orte (sonst null) – nach Kategorie: Arbeiten pro Ort mit Zwischenzeile, Jahresplan: Ort klein in der Zeile
+function pflegeHtml(kks, orteM){
+  const ortI = kk => orteM ? orteM.findIndex(o => o.kunde_id === kk.kunde_id && (o.objekt_id || null) === (kk.objekt_id || null)) : 0;
+  const alle = pflegeZeilen(kks).sort((a, b) => ortI(a.kk) - ortI(b.kk)); // stabil: innerhalb des Orts bleibt die Reihenfolge
   if(S.pfKat && !alle.some(z => z.kk.kategorie_id === S.pfKat)) S.pfKat = '';
   const zeilen = alle.filter(z => !S.pfKat || z.kk.kategorie_id === S.pfKat);
+  let ortVorher = -1;
+  const ortZeile = z => { if(!orteM || S.pfSort === 'jahr') return ''; const i = ortI(z.kk); if(i === ortVorher) return ''; ortVorher = i; vorher = null; const o = orteM[i] || {};
+    return `<tr class="pf-ortz"><td colspan="6">${o.objekt_id ? '' : I('pin')}<b>${esc(ortLabel(o))}</b>${o.adr ? `<span>${esc(o.adr)}</span>` : ''}</td></tr>`; };
+  const ortTag = kk => orteM && S.pfSort === 'jahr' ? `<span class="pf-orttag">${esc(ortLabel(orteM[ortI(kk)] || {}))}</span>` : '';
   const katsMit = S.kat.filter(c => alle.some(z => z.kk.kategorie_id === c.id));
   let vorher = null;
   let kwVorher = null; const jahr = S.pfSort === 'jahr';
-  const zeile = ({ ka, kk, occ }) => {
+  const zeile = ({ ka, kk, occ }) => { const oz = ortZeile({ kk }); // Zwischenzeile vor dem ersten Eintrag eines Orts
     const kat = katById(kk.kategorie_id), erste = kat?.id !== vorher; vorher = kat?.id;
     const a = ka.arbeit_id && S.arbeiten.find(x => x.id === ka.arbeit_id), r = +ka.rhythmus_jahre || 1;
     const ablauf = a ? (a.ablauf || '').split('\n').map(s => s.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean) : [];
     const zuOk = !!ka.zustaendig_id, fix = !!ka.fixe_woche && zuOk; // Fix nur mit zuständiger Person sinnvoll
     const modStd = !!(a && (a.standard_kws || []).length) && !ka.standard_aus && !fixeTage(ka).length; // Zeitpunkt Standardwochen (sonst fixer Tag)
-    return `<tr data-id="${ka.id}" data-kk="${kk.id}" class="kg-zeile">
+    return oz + `<tr data-id="${ka.id}" data-kk="${kk.id}" class="kg-zeile">
       <td>${jahr ? (occ.kw !== kwVorher ? ((kwVorher = occ.kw), `<span class="pf-kw">${occ.kw < 99 ? 'KW ' + occ.kw : 'ohne'}</span>`) : '') : erste && kat ? `<span class="pf-kat">${dot(kat)}${esc(kat.name)}</span>` : ''}</td>
       <td><select class="zs${zuOk ? '' : ' leer'}" data-act="arb-zust" aria-label="Zuständig"><option value="">niemand</option>${zustAuswahl(zuOk ? [ka.zustaendig_id] : []).map(b => `<option value="${b.id}"${b.id === ka.zustaendig_id ? ' selected' : ''}>${esc(zustName(b.id))}</option>`).join('')}</select></td>
-      <td>${jahr && kat ? `<span class="pf-kdot" title="${esc(kat.name)}">${dot(kat)}</span>` : ''}${a ? `<span class="wt-n"${ablauf.length ? ` title="${esc('Ablauf:\n• ' + ablauf.join('\n• '))}"` : ''}>${esc(a.name)}</span>`
+      <td>${ortTag(kk)}${jahr && kat ? `<span class="pf-kdot" title="${esc(kat.name)}">${dot(kat)}</span>` : ''}${a ? `<span class="wt-n"${ablauf.length ? ` title="${esc('Ablauf:\n• ' + ablauf.join('\n• '))}"` : ''}>${esc(a.name)}</span>`
         : `<span class="wt-n wt-ed" contenteditable="plaintext-only" spellcheck="false" data-act="zus-titel" title="Klicken zum Umbenennen">${esc(ka.titel || 'Eigene Arbeit')}</span>${ka.beschrieb ? `<div class="wt-bes" title="${esc(ka.beschrieb)}">${esc(ka.beschrieb.split('\n')[0])}</div>` : ''}`}</td>
       <td>${jahr ? `<span class="pf-occ">${occ.art === 'std' ? 'Standardwoche' : occ.art === 'fix' ? 'Fixer Tag · ' + WT_NAMEN[(occ.wt || 1) - 1] : 'kein Zeitpunkt'}</span>` : zeitpunktHtml(ka)}</td>
       <td><span class="zt"><input class="tin" type="text" inputmode="decimal" data-act="arb-zeit" value="${zeitText(ka.dauer_min)}" placeholder="${a && a.dauer_min != null ? zeitText(a.dauer_min) : '–'}" title="${a && a.dauer_min != null ? 'Standard: ' + zeitText(a.dauer_min) + ' Std. – hier für diesen Kunden überschreiben' : 'Zeit für diesen Kunden in Stunden (z. B. 1,5)'}" aria-label="Zeit in Stunden"><span>Std.</span></span></td>
@@ -1356,13 +1413,14 @@ function pflegeHtml(kks){
     </tr>`;
   };
   // Standardarbeit hinzufügen: alle drei Kategorien, schon vorhandene fallen weg
-  const da = new Set(alle.filter(z => z.ka.arbeit_id).map(z => z.ka.arbeit_id));
+  const da = new Set(orteM ? [] : alle.filter(z => z.ka.arbeit_id).map(z => z.ka.arbeit_id)); // mehrere Orte: Ort im Menü wählen, nichts ausgegraut
   const gruppen = S.kat.map(c => ({ c, l: [...arbeitenVon(c.id)].sort((x, y) => x.name.localeCompare(y.name, 'de')) })).filter(g => g.l.length); // alle Standardarbeiten, vorhandene ausgegraut
   return `<section class="card panel">
     <div class="panel-h"><div class="pf-hl"><h3>Pflege</h3><span class="seg pf-sort" role="group" aria-label="Sortierung"><button type="button" data-act="pf-sort" data-v="kat" aria-pressed="${!jahr}" title="Gruppiert nach Gartenpflege, Bewässerung, Pool">Nach Kategorie</button><button type="button" data-act="pf-sort" data-v="jahr" aria-pressed="${jahr}" title="Alle Einsätze nach Kalenderwoche – wer mehrmals vorkommt, erscheint in jeder Woche">Jahresplan</button></span></div>
       <details class="ms spick addk" id="spick">
         <summary class="btn btn-ghost">${I('plus')}Arbeit hinzufügen</summary>
         <div class="ms-panel sp-panel">
+          ${orteM ? `<div class="sp-ort"><label for="spOrt">Für</label><select id="spOrt">${orteM.map(o => `<option value="${o.key}">${esc(ortLabel(o))}</option>`).join('')}</select></div>` : ''}
           ${gruppen.map(g => `<div class="sp-h">${esc(g.c.name)}</div>${g.l.map(a => da.has(a.id) ? `<div class="sp-item sp-da"><span>${esc(a.name)}</span><span class="muted small">schon dabei</span></div>`
             : `<button type="button" class="sp-item" data-act="std-add" data-arbeit="${a.id}"><span>${esc(a.name)}</span><span class="muted small">${wochenKurz(a.standard_kws)}</span></button>`).join('')}`).join('')}
           <div class="sp-sep"></div>
@@ -1384,7 +1442,7 @@ const kkHatDaten = kk => !!kk && (Object.keys(kk.werte || {}).length > 0 || (kk.
 function kachelnHtml(kks){
   return `<div class="kacheln">${S.kat.map(kat => {
     const kk = kks.find(x => x.kategorie_id === kat.id), hat = kkHatDaten(kk);
-    const auf = kk && (S.kachelAuf[kat.id] ?? hat);
+    const auf = kk && (S.kachelAuf[ortAkt().key + '|' + kat.id] ?? hat); // pro Ort gemerkt
     const nW = kk ? Object.keys(kk.werte || {}).length : 0, nV = kk ? (kk.bewaesserung || []).length : 0;
     const sum = !hat ? 'noch keine Angaben' : [nW ? `${nW} ${nW === 1 ? 'Angabe' : 'Angaben'}` : '', nV ? `${nV} ${nV === 1 ? 'Ventil' : 'Ventile'} im Plan` : ''].filter(Boolean).join(' · ') || 'Angaben erfasst';
     const tab = tabelleVon(kat.id);
@@ -1398,8 +1456,8 @@ function kachelnHtml(kks){
   }).join('')}</div>`;
 }
 // Kunde/Objekt + Kategorie: vorhandenen Eintrag nehmen, sonst anlegen
-async function kkSicher(katId){
-  const kundeId = aktKundeId(), oid = aktObjektId();
+async function kkSicher(katId, ort = S.zielOrt || ortAkt()){ // Ort: Abschnitt/Klick bzw. im Menü gewählt
+  const kundeId = ort.kunde_id, oid = ort.objekt_id || null;
   let kk = S.kk.find(x => x.kunde_id === kundeId && (x.objekt_id || null) === oid && x.kategorie_id === katId);
   if(kk) return kk;
   const { data, error } = await sb.from('pflege_kunde_kategorie').insert({ kunde_id: kundeId, objekt_id: oid, kategorie_id: katId }).select().single();
@@ -1543,10 +1601,11 @@ const bpKopie = kk => JSON.parse(JSON.stringify(kk.bewaesserung || []));
 
 function renderDetail(kundeId){
   const k = kundeById(kundeId), ku = k.kunde || {};
-  const oid = aktObjektId(), obj = oid && S.obj.find(o => o.id === oid), objs = objekteVon(kundeId);
-  const kks = kkVonKunde(kundeId, oid);
+  const orte = orteVon(kundeId), sicht = sichtbareOrte(kundeId), sichtK = new Set(sicht.map(o => o.key)), mehr = sicht.length > 1;
+  const ein = mehr ? null : sicht[0], obj = ein && !ein.fremd && ein.objekt_id && S.obj.find(o => o.id === ein.objekt_id);
+  const kks = sicht.flatMap(o => kkVonKunde(o.kunde_id, o.objekt_id)), verb = verbundeneVon(kundeId);
   S.ktab = null; // keine Reiter mehr (2026-11-27)
-  const body = pflegeHtml(kks) + kachelnHtml(kks);
+  const body = pflegeHtml(kks, mehr ? sicht : null) + proOrt(sicht, o => kachelnHtml(kkVonKunde(o.kunde_id, o.objekt_id)));
 
   // Detailansicht: «Alle Kunden» als Segment links in der weissen Leiste statt im Inhalt
   $('pfSeite').innerHTML = `<div class="kg-l"><button class="kg-neben" data-act="zurueck">${I('back')}Alle Kunden</button></div>`;
@@ -1563,11 +1622,13 @@ function renderDetail(kundeId){
             : `<div class="eb-warn">${I('link-off')}<span>Nicht mit Easybill verknüpft</span><button type="button" class="btn btn-ghost bp-kn" data-act="eb-verknuepfen">${I('link')}Mit Easybill verknüpfen</button></div>`}
         </div>
         <div class="kh-unten">
-        <div class="objs" role="group" aria-label="Hauptadresse oder Objekt">
-          <button type="button" data-act="objekt" data-o="" aria-pressed="${!obj}">${I('pin')}Hauptadresse</button>
-          ${objs.map(o => `<button type="button" data-act="objekt" data-o="${o.id}" aria-pressed="${o.id === oid}">${esc(objektName(o))}</button>`).join('')}
+        <div class="objs" role="group" aria-label="Orte ein- und ausblenden">
+          ${orte.length > 1 ? orte.map(o => `<button type="button" data-act="ort" data-ok="${o.key}" aria-pressed="${sichtK.has(o.key)}" title="Klick: ein- oder ausblenden · Doppelklick: nur diesen Ort">${o.objekt_id ? '' : I('pin')}${esc(ortLabel(o))}</button>`).join('')
+            : `<button type="button" aria-pressed="true" disabled>${I('pin')}Hauptadresse</button>`}
           <button type="button" class="obj-neu" data-act="objekt-neu">${I('plus')}Objekt</button>
         </div>
+        ${verb.length ? `<div class="pf-verb">${I('link')}<span class="muted small">Verbunden:</span>${verb.map(id => `<a href="#k=${id}">${esc(kundeById(id).kunde?.name || '')}</a>`).join('<span class="muted">,</span>')}
+          <button type="button" class="kg-neben" data-act="verb-an" aria-pressed="${!!k.verbunden_anzeigen}" title="Orte der verbundenen Pflegekunden im selben Pflegeplan zeigen (gilt für alle)">${k.verbunden_anzeigen ? 'Wieder weglassen' : 'Dazunehmen'}</button></div>` : ''}
         ${k.abo_typ === 'mit_voranmeldung' ? `<div class="kanaele kh-kanaele" role="group" aria-label="Voranmeldung per"><span class="muted small">Kontaktweg</span>${KANAELE.map(c =>
           `<button type="button" class="kanal-b" data-act="kanal" data-k="${c.id}" aria-pressed="${(k.voranmeldung_kanaele || []).includes(c.id)}" title="Voranmeldung per ${c.n}">${I(c.ic)}${c.n}</button>`).join('')}</div>` : ''}
         </div>
@@ -1594,8 +1655,8 @@ function renderDetail(kundeId){
       <div class="field kh-notiz"><label for="oNotiz">Notiz zum Objekt</label><textarea id="oNotiz" class="autogrow" rows="3" data-act="obj-feld" data-f="notiz" placeholder="Kontakt vor Ort, Zugang, Schlüssel, Parkplatz">${esc(obj.notiz || '')}</textarea></div>
     </section>` : ''}
     <div class="pf-body">${body}</div>
-    ${fotosHtml(kundeId, kks)}
-    ${dokumenteHtml(kundeId, kks)}
+    ${proOrt(sicht, o => fotosHtml(o.kunde_id, kkVonKunde(o.kunde_id, o.objekt_id)))}
+    ${proOrt(sicht, o => dokumenteHtml(o.kunde_id))}
     <div id="auftraege">${auftraegeHtml(kundeId)}</div>
     <div style="margin-top:18px"><button class="addrow danger" data-act="kunde-entfernen">Kunde aus dem Pflege-Tool entfernen</button></div>`;
   passeTextareasAn();
@@ -1689,7 +1750,7 @@ function zeigeAngebotListe(){
   $('modalOvl').classList.add('show');
 }
 function zeigeDokDetail(){
-  const m = S.modal, d = m.draft, kks = kkVonKunde(aktKundeId(), aktObjektId()), istAng = d.art === 'angebot', wort = istAng ? 'Angebot' : 'Dokument';
+  const zo = S.zielOrt || ortAkt(), m = S.modal, d = m.draft, kks = kkVonKunde(zo.kunde_id, zo.objekt_id || null), istAng = d.art === 'angebot', wort = istAng ? 'Angebot' : 'Dokument';
   $('modalBox').innerHTML = `
     <div class="ovl-h"><div><div class="muted small">${d.easybill_nummer ? 'Easybill ' + esc(d.easybill_nummer) : 'PDF' + (d.dateiname ? ' · ' + esc(d.dateiname) : '')}</div><h3>${m.neu ? wort + ' hinzufügen' : wort + ' bearbeiten'}</h3></div>
       <button class="icon-btn" data-m="zu" aria-label="Schliessen">${I('x')}</button></div>
@@ -1705,7 +1766,7 @@ function zeigeDokDetail(){
   $('modalOvl').classList.add('show');
 }
 async function speichereDok(knopf){
-  const m = S.modal, d = m.draft, kundeId = aktKundeId(), objektId = aktObjektId();
+  const zo = S.zielOrt || ortAkt(), m = S.modal, d = m.draft, kundeId = zo.kunde_id, objektId = zo.objekt_id || null;
   const titel = $('dokTitel').value.trim() || d.titel || 'Dokument';
   const datum = $('dokDatum') ? ($('dokDatum').value || null) : d.datum;
   const kats = [...$('modalBox').querySelectorAll('.chkl input[value]:checked')].map(x => x.value);
@@ -1808,7 +1869,7 @@ function fotoFilter(f, tag){ const k = fotoKats(f.id); return tag === '' ? true 
 
 function fotosHtml(kundeId, kks){
   const alle = fotosVon(kundeId), liste = alle; S.fotoTag = ""; // Fotos ohne Filter nach Kategorie (2026-11-27)
-  return `<section class="card panel" id="fotocard">
+  return `<section class="card panel fotocard">
     <div class="panel-h"><h3>Fotos <span class="muted small">${alle.length}</span></h3>${S.hochladen ? `<span class="muted small">${S.hochladen} ${S.hochladen === 1 ? 'Foto wird' : 'Fotos werden'} hochgeladen …</span>` : ''}</div>
     <div class="foto-grid">${liste.map(f => `
       <div class="ft" data-foto="${f.id}">
@@ -1823,13 +1884,13 @@ function fotosHtml(kundeId, kks){
 let urlsZeit = Date.now();
 async function ladeFotoUrls(kundeId){
   if(Date.now() - urlsZeit > 50 * 60000){ S.urls = {}; urlsZeit = Date.now(); }   // Links gelten 1 h, rechtzeitig erneuern
-  const pfade = fotosVon(kundeId).flatMap(f => [f.storage_pfad, vorschauPfad(f.storage_pfad)]).filter(p => !S.urls[p]);
+  const pfade = sichtbareOrte(kundeId).flatMap(o => fotosVon(o.kunde_id, o.objekt_id)).flatMap(f => [f.storage_pfad, vorschauPfad(f.storage_pfad)]).filter(p => !S.urls[p]);
   if(!pfade.length) return;
   const { data, error } = await sb.storage.from(FOTO_BUCKET).createSignedUrls(pfade, 3600);
   if(error){ showToast(friendlyError(error), true); return; }
   (data || []).forEach(d => { if(d.signedUrl) S.urls[d.path] = d.signedUrl; });
   // nur die Bilder nachtragen, nicht die ganze Seite neu aufbauen (Eingaben bleiben)
-  document.querySelectorAll('#fotocard .ft[data-foto]').forEach(el => {
+  document.querySelectorAll('.fotocard .ft[data-foto]').forEach(el => {
     const f = S.fotos.find(x => x.id === el.dataset.foto), url = f && S.urls[vorschauPfad(f.storage_pfad)];
     const btn = el.querySelector('.ft-img'); if(url && !btn.querySelector('img')) btn.innerHTML = `<img alt="" src="${esc(url)}">`;
   });
@@ -1846,7 +1907,7 @@ async function verkleinere(datei, max, qualitaet){
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Bild konnte nicht umgewandelt werden')), 'image/jpeg', qualitaet));
 }
 async function ladeFotosHoch(dateien){
-  const kundeId = aktKundeId(), objektId = aktObjektId(); if(!kundeId) return;
+  const zo = S.zielOrt || ortAkt(), kundeId = zo.kunde_id, objektId = zo.objekt_id || null; if(!kundeId) return;
   const bilder = [...dateien].filter(d => d.type.startsWith('image/') || /\.(heic|heif)$/i.test(d.name));
   if(!bilder.length) return;
   // Neue Fotos bekommen die offene Kategorie als Schlagwort (ausser Filter «Ohne Zuordnung»)
@@ -1873,7 +1934,7 @@ async function ladeFotosHoch(dateien){
       showToast(`«${d.name}» konnte nicht hochgeladen werden: ${friendlyError(err)}`, true);
     }
     S.hochladen--;
-    if(aktKundeId() === kundeId) render();
+    if(aktKundeId()) render(); // auch Fotos eines verbundenen Kunden
   }
   showToast('Fotos gespeichert.');
 }
@@ -1941,9 +2002,9 @@ document.addEventListener('keydown', e => {
   if(e.key === 'ArrowRight' || e.key === 'ArrowLeft'){ const n = S.lb.liste.length; S.lb.i = (S.lb.i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n; zeigeLb(); }
 });
 // Fotos auf den Rahmen ziehen
-['dragenter', 'dragover'].forEach(t => $('app').addEventListener(t, e => { const c = e.target.closest('#fotocard'); if(c && e.dataTransfer?.types.includes('Files')){ e.preventDefault(); c.classList.add('over'); } }));
-$('app').addEventListener('dragleave', e => { const c = e.target.closest('#fotocard'); if(c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
-$('app').addEventListener('drop', e => { const c = e.target.closest('#fotocard'); if(c){ e.preventDefault(); c.classList.remove('over'); ladeFotosHoch(e.dataTransfer.files); } });
+['dragenter', 'dragover'].forEach(t => $('app').addEventListener(t, e => { const c = e.target.closest('.fotocard'); if(c && e.dataTransfer?.types.includes('Files')){ e.preventDefault(); c.classList.add('over'); } }));
+$('app').addEventListener('dragleave', e => { const c = e.target.closest('.fotocard'); if(c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
+$('app').addEventListener('drop', e => { const c = e.target.closest('.fotocard'); if(c){ e.preventDefault(); c.classList.remove('over'); S.zielOrt = ortVon(c) || ortAkt(); ladeFotosHoch(e.dataTransfer.files); } });
 function passeTextareasAn(){
   $('app').querySelectorAll('textarea.autogrow').forEach(t => { t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight + 2, 70) + 'px'; });
 }
@@ -2148,6 +2209,7 @@ appUndLeiste('change', async e => {
   const el = e.target, act = el.dataset.act;
   if(!act) return;
   const kundeId = aktKundeId(), k = kundeId && kundeById(kundeId), kk = kkVon(el);
+  ORT_CTX = ortVon(el); S.zielOrt = ORT_CTX || ortVonKk(kk) || ortAkt(); // Ort des Abschnitts bzw. der Zeile
 
   if(act === 'f-kat'){ S.f.kat = el.value; renderListeZeilen(); }
   else if(act === 'foto-add'){ const dateien = [...el.files]; el.value = ''; ladeFotosHoch(dateien); }
@@ -2267,6 +2329,7 @@ appUndLeiste('click', async e => {
   const b = e.target.closest('[data-act]');
   if(!b || b.tagName === 'INPUT' || b.tagName === 'SELECT' || b.tagName === 'TEXTAREA') return;
   const act = b.dataset.act, kundeId = aktKundeId(), k = kundeId && kundeById(kundeId), kk = kkVon(b);
+  ORT_CTX = ortVon(b); S.zielOrt = ORT_CTX || ortVonKk(kk) || ((act === 'std-add' || act === 'zus-add') && ortVonKey($('spOrt')?.value)) || ortAkt(); // Ort: Abschnitt, Zeile oder im Menü gewählt
 
   if(act === 'kunde-oeffnen') location.hash = 'k=' + b.dataset.id;
   else if(act === 'eb-oeffnen') oeffneEasybill();
@@ -2304,10 +2367,15 @@ appUndLeiste('click', async e => {
   else if(act === 'pf-sort'){ S.pfSort = b.dataset.v; try { localStorage.setItem('pfSort', S.pfSort); } catch {} render(); }
   else if(act === 'kachel'){ // Kachel auf/zu; ohne Eintrag zuerst die Kategorie beim Kunden anlegen
     const katId = b.dataset.kat, kkK = kkVon(b) || await kkSicher(katId); if(!kkK) return;
-    S.kachelAuf[katId] = !b.closest('.kachel').classList.contains('zu') ? false : true; render();
+    S.kachelAuf[ortAkt().key + '|' + katId] = !b.closest('.kachel').classList.contains('zu') ? false : true; render();
   }
   else if(act === 'arb-notiz') oeffneNotiz(S.ka.find(x => x.id === b.closest('[data-id]').dataset.id));
   else if(act === 'objekt') zeigeObjekt(kundeId, b.dataset.o || null);
+  else if(act === 'ort') ortSchalten(kundeId, b.dataset.ok, false);
+  else if(act === 'verb-an'){ // verbundene Pflegekunden dazunehmen / weglassen (gilt für alle)
+    const v = !k.verbunden_anzeigen;
+    if(await speichere('pflege_kunde', { kunde_id: kundeId }, { verbunden_anzeigen: v })){ k.verbunden_anzeigen = v; render(); }
+  }
   else if(act === 'obj-auf'){ const oid = aktObjektId(); if(!oid) return; OBJ_AUF.has(oid) ? OBJ_AUF.delete(oid) : OBJ_AUF.add(oid); render(); }
   else if(act === 'objekt-neu'){
     const reihe = Math.max(0, ...objekteVon(kundeId).map(o => o.reihenfolge ?? 0)) + 1;
