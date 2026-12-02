@@ -928,7 +928,9 @@ html.doklaedt #emptystate{display:none !important}
 .dkko.an{border-color:#323E4E;background:#F5F7F9}
 .dkortk{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 9px;font:inherit;font-size:11.5px;font-weight:600;color:var(--primary);cursor:pointer;margin-left:2px}
 .dkortk[hidden]{display:none}
-.dkkorr{font-size:11.5px;font-weight:600;color:var(--primary);background:#D6E7F4;border-radius:999px;padding:1px 9px;margin-left:6px}
+.dkkorr{display:inline-flex;margin-left:6px;border:1px solid var(--line);border-radius:999px;overflow:hidden;vertical-align:middle}
+.dkkorr button{border:0;background:#fff;font:inherit;font-size:11.5px;font-weight:600;color:var(--muted);padding:1px 9px;cursor:pointer}
+.dkkorr button.an{background:#D6E7F4;color:var(--primary)}
 .dkkorr[hidden]{display:none}
 .dkkpop .dkkadr{display:flex;align-items:center;gap:7px;width:100%;border:0;border-bottom:1px solid var(--line);background:#fff;padding:4px 4px 9px;margin-bottom:8px;font:inherit;font-size:12.5px;font-weight:600;color:var(--primary);cursor:pointer;text-align:left}
 .dkkpop .dkkadr:hover span{text-decoration:underline}
@@ -8278,14 +8280,26 @@ $('supportChatInput').addEventListener('keydown', (e) => {
   ortKnopf.title = 'Arbeitsort wählen: Hauptadresse oder Objekt'; ortKnopf.textContent = 'Arbeitsort ▾';
   ortKnopf.addEventListener('click', e => { e.stopPropagation(); pop.hidden ? auf() : zu(); });
   // Korrespondenz an Stammkontakt (Kontakte › Verbindungen): Hinweis im Blattkopf, der Easybill-Export adressiert das Angebot dorthin
+  // Pro Offerte umschaltbar (offerte.korrespondenz_stamm; null = Häkchen beim Stammkontakt). Gerechnet wird immer mit Kunde/Objekt.
   const korr = document.createElement('span'); korr.className = 't dkkorr'; korr.hidden = true;
-  const KORR_K = {};
-  const korrVon = async kid => { if(!kid) return null; if(!(kid in KORR_K)){ const { data } = await sb.from('kunde_beziehung').select('stamm:kunde_zu(name,strasse,plz,ort)').eq('kunde_von', kid).eq('art', 'stamm').eq('korrespondenz', true).maybeSingle(); KORR_K[kid] = data?.stamm || null; } return KORR_K[kid]; };
+  korr.title = 'Wohin das Easybill-Angebot geht. Fahrzeit und Werke rechnen immer mit dem Kunden bzw. Objekt.';
+  const KORR_K = {}, KORR_O = {};
+  const stammVon = async kid => { if(!kid) return null; if(!(kid in KORR_K)){ const { data } = await sb.from('kunde_beziehung').select('korrespondenz, stamm:kunde_zu(name,strasse,plz,ort)').eq('kunde_von', kid).eq('art', 'stamm').maybeSingle(); KORR_K[kid] = data?.stamm ? { ...data.stamm, std: !!data.korrespondenz } : null; } return KORR_K[kid]; };
+  const wahlVon = async oid => { if(!(oid in KORR_O)){ const { data } = await sb.from('offerte').select('korrespondenz_stamm').eq('id', oid).maybeSingle(); KORR_O[oid] = data ? data.korrespondenz_stamm : null; } return KORR_O[oid]; };
+  korr.addEventListener('click', async e => {
+    const b = e.target.closest('[data-korr]'); if(!b || !offId()) return; e.stopPropagation();
+    const v = b.dataset.korr === '1';
+    const { error } = await sb.from('offerte').update({ korrespondenz_stamm: v }).eq('id', offId());
+    if(error){ alert('Konnte nicht gespeichert werden: ' + (error.message || error)); return; }
+    KORR_O[offId()] = v; korr.dataset.v = '';
+  });
   setInterval(async () => { const da = document.getElementById('dkAdr'); if(!da) return; if(ortKnopf.parentElement !== da.parentElement) da.after(ortKnopf);
     if(korr.parentElement !== da.parentElement) ortKnopf.after(korr);
     ortKnopf.hidden = !offId() || !(await objekteVon(currentKundeId)).length;
-    const s = await korrVon(currentKundeId); korr.hidden = !s;
-    if(s){ const t = `Korrespondenz an ${s.name}${s.ort ? ', ' + s.ort : ''}`; if(korr.textContent !== t){ korr.textContent = t; korr.title = 'Stammkontakt mit «Korrespondenz an Stammkontakt» (Kontakte › Verbindungen): das Easybill-Angebot geht an ' + [s.name, s.strasse, [s.plz, s.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ') + ' – die Rechnung bleibt beim Kunden.'; } }
+    const s = offId() ? await stammVon(currentKundeId) : null; korr.hidden = !s; if(!s) return;
+    const w = await wahlVon(offId()), an = w == null ? s.std : w, k = alleKunden.find(x => x.id === currentKundeId);
+    const sig = [offId(), s.name, an].join('|'); if(korr.dataset.v === sig) return; korr.dataset.v = sig;
+    korr.innerHTML = `<button type="button" data-korr="0" class="${an ? '' : 'an'}" title="Angebot an ${esc(k?.name || 'den Kunden')}">An Kunde</button><button type="button" data-korr="1" class="${an ? 'an' : ''}" title="Angebot an ${esc([s.name, s.strasse, [s.plz, s.ort].filter(Boolean).join(' ')].filter(Boolean).join(', '))} – mit «Betrifft»-Zeile für den Kunden, Rechnung bleibt beim Kunden">Korrespondenz an ${esc(s.name)}</button>`;
   }, 1000);
   const waehlen = async k => {
     zu();
