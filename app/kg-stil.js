@@ -802,7 +802,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   const SCHNELL_R = 300;
   const schnellFarbe = t => { if(t.k === 'offerten' || t.k === 'artikel') return '#FFFFFF'; const f = Object.values(PAL).find(a => a.includes(t.farbe)); return f ? f[2] : '#FFFFFF'; };
   function schnellzugriff(head, btn, reiter, ub){
-    if(aktuell.k === 'home' || document.querySelector('.kg-schnell')) return;
+    if(document.querySelector('.kg-schnell')) return;
     const sz = document.createElement('div'); sz.className = 'kg-schnell'; sz.setAttribute('role', 'navigation'); sz.setAttribute('aria-label', 'Meine Tools'); sz.style.visibility = 'hidden';
     if(getComputedStyle(head).position === 'static') head.style.position = 'relative';
     head.appendChild(sz);
