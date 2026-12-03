@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<script src="/kg-pw-schutz.js?v=5"></script>
+<script src="/kg-stil.js?v=115"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planer – Test Platzierung</title>
+<style>
+:root{--ink:#323E4E;--bg:#F5F7F9;--line:#DCE2E8;--grau:#8B9097;}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,"Segoe UI",Arial,sans-serif;}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px;}
+h1{font-size:22px;margin:0 0 4px;} .sub{color:var(--grau);margin:0 0 18px;}
+.sum{display:flex;gap:10px;align-items:center;margin:0 0 14px;font-weight:600;}
+.pill{padding:3px 12px;border-radius:12px;font-size:13px;} .pill.ok{background:#D1DB5F;color:#323E4E;} .pill.nok{background:#CC5E76;color:#fff;}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px;}
+th{background:#EEF1F4;font-weight:600;} td.r{text-align:right;white-space:nowrap;}
+.ja{color:#5F8A6B;font-weight:700;} .nein{color:#CC5E76;font-weight:700;}
+.zeile{position:relative;height:18px;margin-top:4px;background:repeating-linear-gradient(90deg,transparent 0 69px,#E6EAEE 69px 70px);}
+.zeile div{position:absolute;top:2px;height:14px;border-radius:3px;}
+.zeile .we{background:#EEF1F4;top:0;height:18px;border-radius:0;} .zeile .o{background:#8B9097;} .zeile .a{background:#D6E7F4;} .zeile .b{background:#323E4E;} .zeile .x{border:2px dashed #CC5E76;box-sizing:border-box;}
+small{color:var(--grau);}
+</style>
+</head>
+<body>
+<main>
+  <h1>Planer – Test Platzierung</h1>
+  <p class="sub">Prüft die Regel aus <code>kg-platz.js</code> (Regel C: der kürzere Eintrag hat Vorrang, höchstens ein Drittel überspringen). Tag 0 = Montag, 1 Feld = 1 Tag.</p>
+  <div class="sum" id="sum"></div>
+  <table><thead><tr><th>Fall</th><th>Erwartet</th><th>Ergebnis</th><th class="r">ok</th></tr></thead><tbody id="tb"></tbody></table>
+  <p><small>Grau = andere Einträge, hellblau = Absenz, dunkel = Ergebnis, rot gestrichelt = fehlt.</small></p>
+</main>
+<script src="/kg-platz.js?v=1"></script>
+<script>
+const { platz, zaehlen } = KGPlatz;
+const we = d => d % 7 >= 5;
+const frei = extra => k => we(k >> 1) || (extra || []).includes(k >> 1);
+const E = (s, e, extra = {}) => ({ s, e, tage: extra.tage ?? (e - s), absenz: !!extra.absenz, name: extra.name || '' });
+const tagLab = u => { const d = Math.floor(u + 1e-9); return ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][d % 7] + ' ' + (Math.floor(d / 7) + 1) + '.W' + (u - d > 1e-6 ? ' NM' : ''); };
+const bis = u => tagLab(Math.ceil(u - 1e-9) - 1);
+const faelle = [
+  { t: '10 Tage in leere Zeile', b: { s: 0, n: 20 }, a: [], soll: r => r.ok && r.e === 12 },
+  { t: '10 Tage über einen 1-Tages-Kurs (Mi)', b: { s: 0, n: 20 }, a: [E(2, 3, { name: 'Kurs' })], soll: r => r.ok && r.e === 15 && r.skip === 2 },
+  { t: '3 Tage vor einen 5-Tages-Auftrag (ab Mi): zu kurz', b: { s: 0, n: 6 }, a: [E(2, 7, { tage: 5 })], soll: r => !r.ok && r.fehlt === 2 && r.eKurz === 2 },
+  { t: '3 Tage mitten in 4-Wochen-Baustelle (Di): hineinlegen', b: { s: 1, n: 6 }, a: [E(0, 26, { tage: 20 })], soll: r => r.ok && r.wirt && r.e === 4 },
+  { t: 'Gleich lang (3 und 3): überspringt nicht', b: { s: 0, n: 6 }, a: [E(1, 4, { tage: 3 })], soll: r => !r.ok && r.nKurz === 2 },
+  { t: 'Drittel-Grenze: 4 Tage über zwei 1-Tages-Termine', b: { s: 0, n: 8 }, a: [E(1, 2, { tage: 1 }), E(3, 4, { tage: 1 })], soll: r => !r.ok && r.block?.drittel },
+  { t: 'Absenz (Frei) zählt nie, auch nicht zur Grenze', b: { s: 0, n: 8 }, a: [E(1, 3, { absenz: true })], soll: r => r.ok && r.e === 8 && r.skip === 0 },
+  { t: 'Porgner: 4 T ab Do, Mo belegt (1 Tag)', b: { s: 3, n: 8 }, a: [E(7, 8, { tage: 1, name: 'Termin' })], soll: r => r.ok && r.e === 10 && JSON.stringify(r.segs) === '[[3,5],[8,10]]' },
+  { t: '4 T ab Do, Mo–Di belegt (2 Tage = halb so lang): Drittel überschritten', b: { s: 3, n: 8 }, a: [E(7, 9, { tage: 2 })], soll: r => !r.ok && r.block?.drittel },
+  { t: 'Start auf Samstag: beginnt Montag', b: { s: 5, n: 4 }, a: [], soll: r => r.ok && r.s === 7 && r.e === 9 },
+  { t: 'Start auf kürzerem Eintrag: beginnt danach', b: { s: 0, n: 10 }, a: [E(0, 1, { tage: 1 })], soll: r => r.ok && r.s === 1 && r.e === 8 },
+  { t: 'Feiertag (Do) wird übersprungen', b: { s: 0, n: 10 }, a: [], frei: [3], soll: r => r.ok && r.e === 8 && r.skip === 0 },
+  { t: 'Wirt endet vorher: zu kurz', b: { s: 3, n: 6 }, a: [E(0, 5, { tage: 5 })], soll: r => !r.ok && r.block?.wirtEnde && r.nKurz === 4 },
+  { t: 'Rand ziehen: über kürzeren Termin zählt ihn nicht', z: [0, 5], a: [E(2, 3, { tage: 1 })], soll: r => r.n === 8 && !r.konflikt.length },
+  { t: 'Rand ziehen in längeren Auftrag: Konflikt', z: [0, 5], a: [E(3, 12, { tage: 7 })], soll: r => r.konflikt.length === 1 }
+];
+const tb = document.getElementById('tb'); let gut = 0;
+const W = 70 / 1; // px pro Tag
+const balken = (cls, a, z) => `<div class="${cls}" style="left:${a * W / 2.5}px;width:${Math.max(3, (z - a) * W / 2.5)}px"></div>`;
+for(const f of faelle){
+  let r, txt;
+  if(f.z){ r = zaehlen(f.z[0], f.z[1], f.a, frei(f.frei)); txt = `${r.n / 2} T, Konflikte: ${r.konflikt.length}`; }
+  else { r = platz(f.b, f.a, frei(f.frei)); txt = r.ok ? `passt: ${tagLab(r.s)} bis ${bis(r.e)}, übersprungen ${r.skip / 2} T` : `zu kurz: fehlt ${r.fehlt / 2} T, einkürzen auf ${r.nKurz / 2} T${r.block?.drittel ? ' (Drittel-Grenze)' : r.block?.wirtEnde ? ' (Wirt endet)' : ''}`; }
+  const ok = !!f.soll(r); if(ok) gut++;
+  let z = ''; for(let d = 0; d < 28; d++) if(we(d) || (f.frei || []).includes(d)) z += balken('we', d, d + 1);
+  f.a.forEach(o => z += balken(o.absenz ? 'a' : 'o', o.s, o.e));
+  (r.segs || []).forEach(([a, b]) => z += balken('b', a, b));
+  if(r.ok === false && r.eVoll > r.eKurz) z += balken('x', r.eKurz, r.eVoll);
+  tb.insertAdjacentHTML('beforeend', `<tr><td>${f.t}<div class="zeile">${z}</div></td><td><small>${f.soll.toString().replace(/^r => /, '').replace(/</g, '&lt;')}</small></td><td>${txt}</td><td class="r ${ok ? 'ja' : 'nein'}">${ok ? '✓' : '✗'}</td></tr>`);
+}
+// Tempo: 20-Tage-Auftrag in einer vollen Zeile (200 Einträge), 1000 Mal (≈ 1000 Mausbewegungen)
+const viele = []; for(let i = 0; i < 200; i++){ const s = i * 3 + 1; viele.push(E(s, s + 1, { tage: 1 })); }
+const t0 = performance.now(); for(let i = 0; i < 1000; i++) platz({ s: i % 300, n: 40 }, viele, frei()); const ms = (performance.now() - t0) / 1000;
+const tempoOk = ms < 2; if(tempoOk) gut++;
+tb.insertAdjacentHTML('beforeend', `<tr><td>Tempo: 20 Tage in voller Zeile (200 Einträge)</td><td><small>unter 2 ms pro Mausbewegung</small></td><td>${ms.toFixed(3)} ms pro Berechnung</td><td class="r ${tempoOk ? 'ja' : 'nein'}">${tempoOk ? '✓' : '✗'}</td></tr>`);
+const total = faelle.length + 1;
+document.getElementById('sum').innerHTML = `<span class="pill ${gut === total ? 'ok' : 'nok'}">${gut} von ${total} bestanden</span>`;
+window.TEST_ERGEBNIS = { gut, total, ms };
+</script>
+</body>
+</html>
