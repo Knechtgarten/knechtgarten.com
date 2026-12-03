@@ -30,7 +30,7 @@ function extrahiereJsonObjekt(text: string): Record<string, unknown> {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const { audio_base64, mime_type, text: eingabe, modus, kunden, korrigieren } = await req.json().catch(() => ({}));
+    const { audio_base64, mime_type, text: eingabe, modus, kunden, korrigieren, titel_pendenz } = await req.json().catch(() => ({}));
     const istNotiz = modus === 'notiz';
     const kundenListe: string[] = Array.isArray(kunden) ? kunden.map((k: unknown) => String(k)).slice(0, 12) : [];
     const nurText = typeof eingabe === 'string' && eingabe.trim().length > 0;
@@ -73,6 +73,20 @@ Wenn nichts Verständliches drinsteht, gib bei beiden "" zurück.
 Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"korrigiert": string, "titel": string}`;
     const p = istNotiz ? promptNotiz : istPendenz ? promptPendenz(korrigieren !== false) : prompt;
 
+    // Modus «ergaenzung» (Handy, 2026-12-03): gesprochene Ergänzung zu einer bestehenden Pendenz – korrigieren, Anrede weg, nichts kürzen
+    if (modus === 'ergaenzung' && nurText) {
+      try {
+        const r: any = await new Anthropic().messages.create({
+          model: 'claude-sonnet-5-5', max_tokens: 800,
+          system: `Du bekommst eine gesprochene Ergänzung zu einer bestehenden Pendenz (To-do) von Knechtgarten, einem Gartenbauunternehmen in Heimenschwand (Kanton Bern, Schweiz). Der Text kommt von der Spracherkennung des Handys und kann Hörfehler enthalten; Fachwörter aus Gartenbau, Poolbau, Bewässerung, Maschinen und Baustelle sind häufig.
+Schreibe die Ergänzung in sauberem Schweizer Hochdeutsch (ss statt ß): Rechtschreibung, Satzzeichen, Hörfehler und Fachbegriffe korrigieren, Füllwörter weg. Anrede an das Handy weglassen (z. B. «Ergänze noch», «Schreib dazu», «Füge hinzu»). NICHT kürzen, nichts hinzufügen. Mehrere Punkte als Zeilen mit «• ».
+Antworte AUSSCHLIESSLICH mit einem JSON-Objekt: {"text": string}`,
+          messages: [{ role: 'user', content: (titel_pendenz ? `Pendenz: ${String(titel_pendenz).slice(0, 300)}\n\n` : '') + 'Ergänzung: ' + eingabe.trim().slice(0, 4000) }],
+        } as any);
+        const t = (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+        return json({ text: String(extrahiereJsonObjekt(t).text ?? '').trim() || eingabe.trim() });
+      } catch (_e) { return json({ text: eingabe.trim() }); }
+    }
     // Modus «pendenz» mit Text (Handy-Startseite, 2026-12-03, Stefan: «muss wirklich gut funktionieren»): Claude versteht die Absicht
     // («Kannst du mir eine Pendenz machen, dass …» → nur die Aufgabe), korrigiert, entscheidet Titel/Notiz. Gemini bleibt Ersatz.
     if (istPendenz && nurText && Deno.env.get('ANTHROPIC_API_KEY')) {
@@ -89,11 +103,12 @@ So gehst du vor:
 3. "titel": die Aufgabe als kurze, klare Pendenz, wie man sie auf eine Liste schreibt, z. B. «Material bei HGC abholen», «Wärmetauscher bei Wegmüller bestellen», «Offerte Müller nachfassen». Höchstens 6 Wörter (plus «Test: »; Namen zählen nicht mit). Namen von Personen, Firmen und Kunden immer vollständig behalten (Vor- und Nachname, wie gesagt). Hörfehler korrigieren.
 4. "notiz": Nur wenn mehr gesagt wurde, als in den Titel passt (Details, Gründe, Mengen, Zeitpunkt wie «morgen», mehrere Punkte): der Inhalt in sauberem Schweizer Hochdeutsch (ss statt ß), korrigiert, aber NICHT gekürzt und ohne die Anrede aus Punkt 1. Mehrere Punkte als Zeilen mit «• ». Steht im Titel schon alles, ist "notiz" leer.
 Nichts erfinden, nichts hinzufügen. Wenn nichts Verständliches drinsteht: beide leer.
-Antworte AUSSCHLIESSLICH mit einem JSON-Objekt: {"titel": string, "notiz": string}`,
+${kundenListe.length ? `5. Baustellen dieser Person in den nächsten Tagen: ${kundenListe.map((k, i) => `${i}: ${k}`).join("; ")}. Wird eine davon erwähnt (Kunde oder Ort), gib ihre Nummer als "kunde" zurück, sonst -1.
+` : ""}Antworte AUSSCHLIESSLICH mit einem JSON-Objekt: {"titel": string, "notiz": string, "kunde": number}`,
           messages: [{ role: 'user', content: eingabe.trim().slice(0, 4000) }],
         } as any);
         const t = (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
-        const o = extrahiereJsonObjekt(t);
+        return json({ titel: String(o.titel ?? "").trim(), notiz: String(o.notiz ?? "").trim(), kunde: Number.isInteger(o.kunde) ? o.kunde : -1, ki: "claude" });
         return json({ titel: String(o.titel ?? '').trim(), notiz: String(o.notiz ?? '').trim(), ki: 'claude' });
       } catch (_e) { /* weiter mit Gemini */ }
     }
