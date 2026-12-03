@@ -382,6 +382,7 @@ body.ohnelisten [data-set]{display:none;}
 #tip span{display:block;color:var(--muted);font-size:12px;margin-top:4px;}
 .zhint{font-size:11px;color:var(--muted);padding:4px 4px 6px;}
 .pjof{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:5px 8px 6px;font-size:11.5px;color:var(--muted);border-bottom:1px solid #EEF1F4;} .pjof a{color:#4C5C70;text-decoration:underline;text-underline-offset:2px;} .pjof .pjk{margin-left:auto;} /* Projekt-Kachel: Offerten + Kontakt (2026-12-03) */
+.pjsicht{display:inline-flex;margin-left:14px;border:1px solid var(--line);border-radius:7px;overflow:hidden;} .pjsicht button{all:unset;cursor:pointer;padding:2px 10px;font-size:11.5px;font-weight:600;color:#4C5C70;text-transform:none;letter-spacing:0;} .pjsicht button[aria-pressed="true"]{background:#323E4E;color:#fff;} .pjarch{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;margin-left:10px;font-size:11.5px;font-weight:600;color:#4C5C70;text-transform:none;letter-spacing:0;} .pjarch:hover{text-decoration:underline;} .pjov{position:fixed;inset:0;background:rgba(50,62,78,.35);z-index:300;display:flex;align-items:flex-start;justify-content:center;padding-top:80px;} .pjovbox{background:#fff;border-radius:12px;width:min(640px,92vw);max-height:75vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.18);} .pjovk{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);font-size:14px;} .pjovl{overflow:auto;padding:6px 16px 14px;} .pjovz{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #EEF1F4;font-size:13px;} .pjovz .t{flex:1;min-width:0;} .pjovz small,.pjovz .d{color:var(--muted);font-size:11.5px;} /* Projekte Etappe 3 (2026-12-03) */
 .zgw{display:flex;flex-wrap:wrap;gap:4px;padding:6px 6px 5px;border-bottom:1px solid #EEF1F4;}
 .zgw button{all:unset;cursor:pointer;font-size:11px;font-weight:600;color:#323E4E;background:#F5F7F9;border:1px solid #D5DBE1;border-radius:99px;padding:2px 7px;white-space:nowrap;} .zgw button:hover{background:#D6E7F4;border-color:#9DC2DF;} .zgw button.ohne{font-weight:500;color:#6B7079;background:#fff;border-style:dashed;}
 .zhint .pmadr{font-weight:600;color:#4C5C70;user-select:all;cursor:text;}
@@ -655,9 +656,23 @@ const OF_REIHE = ['of_zugestellt', 'of_nachgefasst', 'of_ueberarbeiten', 'of_mel
 function ofLage(ls, w){ const n = OF_REIHE.length, k = Math.max(1, Math.min(n, Math.floor((w - R) / (180 + R)))), pro = Math.ceil(n / Math.ceil(n / k)), b = Math.floor((w - 2 * R - (pro - 1) * R) / pro);
   const yZ = [R]; for(let z = 1; z * pro < n; z++){ const davor = ls.filter(l => { const i = OF_REIHE.indexOf(l.art_id); return i >= (z - 1) * pro && i < z * pro; }); yZ[z] = yZ[z - 1] + 44 + 12 * 28 + 24 + R; } /* fester Platz für 12 Einträge, danach scrollt die Liste */
   ls.forEach(l => { const i = OF_REIHE.indexOf(l.art_id); if(i < 0) return; const z = Math.floor(i / pro), s = i % pro; l._fx = R + s * (b + R); l._fw = b; l._fy = yZ[z]; }); }
-// Projekte: Kacheln alphabetisch nach Kunde in so vielen gleich breiten Spalten wie Platz, jede in die gerade kürzeste Spalte
+// Projekte «nach Schritt» (2026-12-03): eine Kachel pro Schritt (Gruppentitel), darin die offenen Punkte aller Projekte mit Kundenname
+let PJ_SICHT = (() => { try { return localStorage.getItem('pz_pjsicht') || 'kunde'; } catch(e){ return 'kunde'; } })();
+function pjSchrittListen(){
+  const pl = new Set(S.listen.filter(l => l.art_id === 'projekt').map(l => l.id)), m = new Map();
+  S.gruppen.filter(g => pl.has(g.liste_id)).forEach(g => { const t = g.titel; if(!m.has(t)) m.set(t, { ord: g.sortierung, gids: new Set() }); const e = m.get(t); e.gids.add(g.id); e.ord = Math.min(e.ord, g.sortierung); });
+  return [...m].map(([t, e], i) => { const ps = S.pz.filter(p => e.gids.has(p.gruppe_id) && sichtbar(p))
+      .sort((a, b) => (listeById(a.liste_id)?.titel || '').localeCompare(listeById(b.liste_id)?.titel || '', 'de') || a.sortierung - b.sortierung);
+    return { id: 'pjs-' + i, art_id: 'projekt', titel: t, _schritt: true, _ps: ps, _ord: e.ord, x: R, y: R, zu: false }; });
+}
+function pjSchrittHtml(l){
+  return `<div class="list zl" data-list="${l.id}" style="left:${lX(l)}px;top:${l._fy ?? l.y}px;width:${lBreite(l)}px"><div class="lh" style="background:${artFarbe('projekt')}">${A('plan')}<b>${esc(l.titel)}</b></div>
+    <div class="body"><div class="cards">${l._ps.map(p => pdHtml(p, { kunde: true })).join('') || '<div class="zhint">Nichts offen.</div>'}</div></div></div>`;
+}
+const pjSichtHtml = () => `<span class="pjsicht" role="group" aria-label="Ansicht"><button type="button" data-pjsicht="kunde" aria-pressed="${PJ_SICHT !== 'schritt'}">nach Kunde</button><button type="button" data-pjsicht="schritt" aria-pressed="${PJ_SICHT === 'schritt'}">nach Schritt</button></span><button type="button" class="pjarch" data-pjarchiv title="Abgeschlossene Projekte anzeigen">${K('archiv', 13)}Abgeschlossene</button>`;
+// Projekte: Kacheln alphabetisch nach Kunde (bzw. nach Schritt in Vorlagen-Reihenfolge) in so vielen gleich breiten Spalten wie Platz, jede in die gerade kürzeste Spalte
 function pjLage(ls, w){ const k = Math.max(1, Math.floor((w - R) / (LW + R))), b = Math.floor((w - 2 * R - (k - 1) * R) / k), hoch = Array(k).fill(R);
-  [...ls].sort((a, c) => a.titel.localeCompare(c.titel, 'de')).forEach(l => { const s = hoch.indexOf(Math.min(...hoch)); l._fx = R + s * (b + R); l._fw = b; l._fy = hoch[s]; hoch[s] += estH(l) + R; }); }
+  [...ls].sort((a, c) => (a._ord ?? 0) - (c._ord ?? 0) || a.titel.localeCompare(c.titel, 'de')).forEach(l => { const s = hoch.indexOf(Math.min(...hoch)); l._fx = R + s * (b + R); l._fw = b; l._fy = hoch[s]; hoch[s] += estH(l) + R; }); }
 // alle Bereiche frei anordnen (Raster 20 px), auch die Mitte: zu breite Listen werden auf die Bereichsbreite gekürzt, was rechts nicht Platz hat, rückt nach links, Überlappungen rutschen nach unten
 function modusFuer(ls, w, zn){ return w <= 60 ? 'schmal' : 'frei'; }
 // eigenes Board: terminierte Pendenzen (Tag im Rad, Heute/Woche/Monat) stehen nur links, nicht mehr in ihrer Liste – sie merken sich Liste + Gruppe
@@ -670,7 +685,7 @@ const suchPasst = p => { if(SUCH.kunde && p.kunde_id !== SUCH.kunde.id) return f
 const sichtbar = p => (!SUCH.text && !SUCH.kunde) || suchPasst(p);
 const sortiert = l => S.pz.filter(p => p.liste_id === l.id && (l.zeit || !terminiert(p)) && sichtbar(p)).sort((a, b) => a.sortierung - b.sortierung || a.erstellt_am.localeCompare(b.erstellt_am));
 const zeitIds = z => S.pz.filter(p => p.zeit === z && sichtbar(p)).sort((a, b) => (a.zeit_sortierung ?? 1e12) - (b.zeit_sortierung ?? 1e12) || a.sortierung - b.sortierung);
-const estH = l => 44 + (l.zu ? 0 : Math.min(l.art_id === 'mail' ? 12 : 1e9, (l.zeit ? zeitIds(l.zeit) : sortiert(l)).length + (l.zeit === 1 ? S.erinn.length : 0)) * 29 + S.gruppen.filter(g => g.liste_id === l.id).length * 30 + 46);
+const estH = l => 44 + (l.zu ? 0 : Math.min(l.art_id === 'mail' ? 12 : 1e9, (l._ps ? l._ps : l.zeit ? zeitIds(l.zeit) : sortiert(l)).length + (l.zeit === 1 ? S.erinn.length : 0)) * 29 + S.gruppen.filter(g => g.liste_id === l.id).length * 30 + 46);
 const avatar = uid => { const b = S.benutzer[uid]; if(!b) return ''; const n = b.anzeigename || b.email || '?'; const k = n.split(/[\s.@]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('');
   let h = 0; for(const c of uid) h = (h * 31 + c.charCodeAt(0)) >>> 0; const pf = S.pfarbe?.[uid]; // Personenfarbe, sonst feste Ersatzfarbe
   return `<span class="av" style="background:${pf || AVF[h % AVF.length]}${pf ? ';color:var(--ink)' : ''}" title="${esc(n)}">${esc(k)}</span>`; };
@@ -911,9 +926,10 @@ function pdHtml(p, opt = {}){
       : notiz ? '<span class="pr person"></span>' // Notizen haben keine Zeit
       : `<button class="pr" data-zp="${p.id}" aria-label="Zeit: ${p.zeit ? ZEIT[p.zeit].t : 'irgendwann'}" title="Zeit: ${p.zeit ? ZEIT[p.zeit].t : 'irgendwann'} (klicken zum Ändern)"></button>`}<!-- Zeit-Farbe in den Listen weggelassen (Stefan 15.11.: verwirrt, man sieht es in «Wann?») -->
     ${opt.zeit && a ? `<span class="ty" style="background:${listFarbe(l)}" title="${esc(l.titel)}">${A(a.icon)}</span>` : ''}${herkunft}
-    ${l.art_id === 'mail' && p.absender ? `<span class="tx mailtx"><span class="mabs" title="${esc(p.absender)}">${esc(absName(p.absender))}</span><span class="mbt" title="${esc(p.titel)}">${esc(p.titel)}</span></span>` : `<span class="tx">${esc(p.titel)}${p.kunde_id && l.art_id !== 'projekt' && KUNDE_CACHE[p.kunde_id] && KUNDE_CACHE[p.kunde_id].name !== p.titel ? `<small class="pkd">${esc(KUNDE_CACHE[p.kunde_id].name)}</small>` : ''}</span>`}<span class="ind">${ind.join('')}</span></div>`;
+    ${l.art_id === 'mail' && p.absender ? `<span class="tx mailtx"><span class="mabs" title="${esc(p.absender)}">${esc(absName(p.absender))}</span><span class="mbt" title="${esc(p.titel)}">${esc(p.titel)}</span></span>` : `<span class="tx">${esc(p.titel)}${p.kunde_id && (opt.kunde || l.art_id !== 'projekt') && KUNDE_CACHE[p.kunde_id] && KUNDE_CACHE[p.kunde_id].name !== p.titel ? `<small class="pkd">${esc(KUNDE_CACHE[p.kunde_id].name)}</small>` : ''}</span>`}<span class="ind">${ind.join('')}</span></div>`;
 }
 function listHtml(l){
+  if(l._schritt) return pjSchrittHtml(l);
   if(PLART(l.art_id)) return plListHtml(l);
   let kopf, body;
   if(l.zeit){ const z = ZEIT[l.zeit], ps = zeitIds(l.zeit);
@@ -1148,6 +1164,7 @@ function zeichne(){
   $('main').innerHTML = `<div class="zones">${reihe().map((zn, i) => { const ls = S.listen.filter(l => bereichOf(l) === zn && l !== zlist && !(MA && (l.art_id === 'team' || l.art_id === 'sammel')) && !(l.zeit && l.zeit !== 1) /* Woche/Monat weg (2026-12-01) */ && !(l.art_id === 'unsortiert' && !sortiert(l).length)), w = bw[zn];
     // mit Google-Kalender verbunden: «Heute» steckt im Rad (Mitte = heute) → eigene Liste «Heute» weg (ausser im schmalen Bereich ohne Rad)
     if(zn === 'zeit' && ohneHeute() && modusFuer(ls, w, zn) !== 'schmal'){ const hl = ls.find(l => l.zeit === 1); if(hl){ S.heuteAnker = { x: lX(hl), b: lBreite(hl) }; ls.splice(ls.indexOf(hl), 1); } }
+    if(istProjekte() && PJ_SICHT === 'schritt' && zn === 'mitte') ls.splice(0, ls.length, ...pjSchrittListen());
     const modus = modusFuer(ls, w, zn); KAPPE = w - 2 * R; if(istOfferten()) ofLage(ls, w); if(istProjekte()) pjLage(ls, w);
     const geordnet = [...ls].sort((a, c) => a.y - c.y || a.x - c.x);
     const strip = l => { const z = l.zeit && ZEIT[l.zeit], a = !l.zeit && art(l.art_id); return `<button class="vstrip${(z ? z.hell : hellAuf(listFarbe(l))) ? ' hell' : ''}" data-open="${zn}" style="background:${z ? z.c : listFarbe(l)}" title="${esc(l.titel)}">${A(z ? z.icon : a.icon)}${esc(l.titel)}</button>`; };
@@ -1164,7 +1181,7 @@ function zeichne(){
     // Linie zwischen zwei festen Bereichen: der eine wird breiter, der andere gleich viel schmaler – nur diese Linie bewegt sich.
     const vor = reihe()[i - 1], paar = vor !== 'mitte' && zn !== 'mitte', fest = vor === 'mitte' ? zn : vor, links = fest === vor;
     return (i ? `<div class="split${S.splitOn === (paar ? vor + '|' + zn : fest) ? ' on' : ''}" ${paar ? `data-paar="${vor}|${zn}"` : `data-split="${fest}" data-links="${links ? 1 : 0}"`} role="separator" aria-label="Breite ändern"><span class="grip"></span></div>` : '')
-      + `<div class="pane ${zn === 'mitte' ? 'flex' : 'seite'}${modus === 'schmal' ? ' schmal' : ''}" data-pane="${zn}"${zn !== 'mitte' ? ` style="width:${w}px"` : ''}>${zn === 'team' ? ablage : ''}<div class="ptitle">${istProjekte() ? `${A('plan', 13)}<span>Projekte${S.ofMeine ? ' – meine' : ' – alle'}</span>` : istOfferten() ? `${A('dok', 13)}<span>Offerten${S.ofMeine ? ' – meine' : ' – alle'}</span>` : `${reihe().length > 1 ? `<span class="pgriff" data-pgriff="${zn}" title="Bereich verschieben: ziehen und auf einen anderen Bereich fallen lassen">${KG.icon('griff', 14)}</span>` : ''}${A(BEREICHE[zn][1], 13)}<span>${BEREICHE[zn][0]}</span>${zn === 'mitte' && ls.length > 1 ? `<button type="button" class="kg-ibtn pordnen" data-ordnen title="Ordnen: alle Listen zugeklappt nebeneinander und untereinander" aria-label="Listen ordnen">${KG.icon('raster', 13)}</button>` : ''}`}</div>${zn === 'zeit' && S.board?.typ === 'person' && modus !== 'schmal' ? (() => { const hl = ls.find(l => l.zeit === 1) || ls.find(l => l.zeit), an = S.heuteAnker; // gleich breit und bündig wie «Heute»
+      + `<div class="pane ${zn === 'mitte' ? 'flex' : 'seite'}${modus === 'schmal' ? ' schmal' : ''}" data-pane="${zn}"${zn !== 'mitte' ? ` style="width:${w}px"` : ''}>${zn === 'team' ? ablage : ''}<div class="ptitle">${istProjekte() ? `${A('plan', 13)}<span>Projekte${S.ofMeine ? ' – meine' : ' – alle'}</span>${pjSichtHtml()}` : istOfferten() ? `${A('dok', 13)}<span>Offerten${S.ofMeine ? ' – meine' : ' – alle'}</span>` : `${reihe().length > 1 ? `<span class="pgriff" data-pgriff="${zn}" title="Bereich verschieben: ziehen und auf einen anderen Bereich fallen lassen">${KG.icon('griff', 14)}</span>` : ''}${A(BEREICHE[zn][1], 13)}<span>${BEREICHE[zn][0]}</span>${zn === 'mitte' && ls.length > 1 ? `<button type="button" class="kg-ibtn pordnen" data-ordnen title="Ordnen: alle Listen zugeklappt nebeneinander und untereinander" aria-label="Listen ordnen">${KG.icon('raster', 13)}</button>` : ''}`}</div>${zn === 'zeit' && S.board?.typ === 'person' && modus !== 'schmal' ? (() => { const hl = ls.find(l => l.zeit === 1) || ls.find(l => l.zeit), an = S.heuteAnker; // gleich breit und bündig wie «Heute»
       // Drehrad immer links im Bereich «Wann?» (Woche/Monat weg, 2026-12-01; vorher Lage der Liste Heute → ragte in die Mitte)
       return `<div class="drehrad" id="drehrad" style="width:${Math.min(hl ? lBreite(hl) : an ? an.b : LW, KAPPE)}px;margin-left:${R}px">${drehradInnen()}</div>`; })() : ''}${inhalt}</div>`; }).join('')}`
     + (ablSpalte() ? `<div class="pane seite ablspalte${zlist ? ' breit' : ''}"><div style="height:12px"></div>${ablage}</div>` : '') + '</div>';
@@ -1526,6 +1543,7 @@ async function archivieren(p){
   const l = listeById(p.liste_id), st = OF(l?.art_id) ? { offerte_status: l.art_id === 'of_abgesagt' ? 'abgesagt' : 'archiviert' } : {};
   if(!(await upd('pendenz', p.id, { erledigt: true, erledigt_am: new Date().toISOString(), erledigt_von: ME, ...st }))){ S.pz.push(p); return zeichne(); }
   toast('Archiviert', async () => { if(await upd('pendenz', p.id, { erledigt: false, erledigt_am: null, erledigt_von: null, ...(st.offerte_status ? { offerte_status: null } : {}) })){ S.pz.push(p); zeichne(); } });
+  pjFertigFrage(l);
 }
 // Offerte geschrieben und versendet → direkt ins Offerten-Board, Liste «Zugestellt» (gehört dann mir)
 async function offerteZugestellt(p){
@@ -1722,6 +1740,35 @@ document.addEventListener('click', async e => {
   const { error } = await sb.from('projekt').delete().eq('id', pid); if(error) return fehler(error, 'Löschen');
   toast(`Projekt «${name}» gelöscht`); ladeBoard();
 }, true);
+// Projekte: Umschalter nach Kunde | nach Schritt, Fenster «Abgeschlossene» mit «Wieder öffnen»
+document.addEventListener('click', async e => {
+  const s = e.target.closest('[data-pjsicht]'), ar = e.target.closest('[data-pjarchiv]'), au = e.target.closest('[data-pjauf]'), zu = e.target.closest('[data-pjovzu]');
+  if(!s && !ar && !au && !zu && !e.target.classList?.contains('pjov')) return;
+  e.preventDefault(); e.stopPropagation();
+  if(s){ PJ_SICHT = s.dataset.pjsicht; try { localStorage.setItem('pz_pjsicht', PJ_SICHT); } catch(err){} return zeichne(); }
+  if(zu || e.target.classList?.contains('pjov')) return document.getElementById('pjov')?.remove();
+  if(au){ const pid = au.dataset.pjauf, kid = au.dataset.kid;
+    const { data: lauf } = await sb.from('projekt').select('id').eq('kunde_id', kid).is('archiviert_am', null).limit(1);
+    if(lauf?.length) return toast('Für diesen Kunden läuft schon ein Projekt – zuerst jenes abschliessen.', null, true);
+    const { error } = await sb.from('projekt').update({ archiviert_am: null }).eq('id', pid); if(error) return fehler(error, 'Wieder öffnen');
+    document.getElementById('pjov')?.remove(); toast('Projekt wieder geöffnet'); return ladeBoard(); }
+  const { data: pr, error } = await sb.from('projekt').select('id,kunde_id,archiviert_am,zugesagt_am,projektleiter_id,kunde(name,ort)').not('archiviert_am', 'is', null).not('liste_id', 'is', null).order('archiviert_am', { ascending: false }).limit(200);
+  if(error) return fehler(error, 'Archiv');
+  const liste = (pr || []).filter(p => !S.ofMeine || p.projektleiter_id === ME);
+  const d = document.createElement('div'); d.className = 'pjov'; d.id = 'pjov';
+  d.innerHTML = `<div class="pjovbox" role="dialog" aria-label="Abgeschlossene Projekte"><div class="pjovk"><b>Abgeschlossene Projekte${S.ofMeine ? ' – meine' : ''}</b><button type="button" class="kg-ibtn" data-pjovzu aria-label="Schliessen">${K('x')}</button></div>
+    <div class="pjovl">${liste.map(p => `<div class="pjovz kg-zeile"><span class="t">${esc(p.kunde?.name || 'Projekt')}${p.kunde?.ort ? ` <small>${esc(p.kunde.ort)}</small>` : ''}</span><span class="d">zugesagt ${esc(datumCH(p.zugesagt_am))} · abgeschlossen ${esc(datumCH(p.archiviert_am))}</span><button type="button" class="kg-neben" data-pjauf="${p.id}" data-kid="${p.kunde_id}">Wieder öffnen</button></div>`).join('') || '<div class="zhint">Noch keine abgeschlossenen Projekte.</div>'}</div></div>`;
+  document.body.appendChild(d);
+}, true);
+// Projekt-Punkt archiviert: sind Schlussrechnung und Zahlung damit ganz erledigt → fragen, ob das Projekt abgeschlossen werden soll
+async function pjFertigFrage(l){
+  if(l?.art_id !== 'projekt' || !l.projekt_id) return;
+  const gids = S.gruppen.filter(g => g.liste_id === l.id && ['Schlussrechnung', 'Zahlung'].includes(g.titel)).map(g => g.id);
+  if(!gids.length || S.pz.some(x => x.liste_id === l.id && gids.includes(x.gruppe_id))) return;
+  if(!confirm(`Schlussrechnung und Zahlung sind erledigt.\n\nProjekt «${l.titel}» jetzt abschliessen? Die Kachel kommt ins Archiv.`)) return;
+  const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString() }).eq('id', l.projekt_id); if(error) return fehler(error, 'Abschliessen');
+  toast(`Projekt «${l.titel}» abgeschlossen`); ladeBoard();
+}
 // Offertentool: Offerte auf «Zugesagt» gesetzt → Offerten-Board öffnen, Karte des Kunden zusagen (fehlt sie: anlegen), Offerte im Vorrat-Fenster schon angehakt
 async function zusageAusOffertentool(offId){
   const ob = ofBoard(); if(!ob || MA) return toast('Offerten-Board nicht gefunden – bitte von Hand zusagen.', null, true);
