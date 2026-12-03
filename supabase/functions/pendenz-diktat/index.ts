@@ -28,7 +28,7 @@ function extrahiereJsonObjekt(text: string): Record<string, unknown> {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const { audio_base64, mime_type, text: eingabe, modus, kunden } = await req.json().catch(() => ({}));
+    const { audio_base64, mime_type, text: eingabe, modus, kunden, korrigieren } = await req.json().catch(() => ({}));
     const istNotiz = modus === 'notiz';
     const kundenListe: string[] = Array.isArray(kunden) ? kunden.map((k: unknown) => String(k)).slice(0, 12) : [];
     const nurText = typeof eingabe === 'string' && eingabe.trim().length > 0;
@@ -60,7 +60,16 @@ ${kundenListe.length ? `Baustellen dieser Person in den nächsten Tagen: ${kunde
 Wird eine davon erwähnt (Name des Kunden oder Orts), gib ihre Nummer als "kunde" zurück, sonst -1.` : 'Gib "kunde": -1 zurück.'}
 Wenn nichts Verständliches gesagt wurde, gib "text": "" zurück.
 Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"text": string, "kunde": number}`;
-    const p = istNotiz ? promptNotiz : prompt;
+    // Modus «pendenz» (Widget «Pendenz erfassen», 2026-12-03): Text korrigieren wie ein guter Lektor, NICHT kürzen;
+    // dazu ein Titel aus 3–5 Wörtern (wird nur bei mehr als 6 Wörtern gebraucht). korrigieren=false: Text bleibt, nur der Titel.
+    const istPendenz = modus === 'pendenz';
+    const promptPendenz = (mitKorrektur: boolean) => `Das ist eine Pendenz, die ein Mitarbeiter von Knechtgarten (Gartenbau, Heimenschwand, Kanton Bern, Schweiz) ${mitKorrektur ? 'ins Handy gesprochen hat (von der Spracherkennung abgeschrieben, kann Hörfehler enthalten)' : 'getippt hat'}.
+Fachwörter aus Gartenbau, Bepflanzung, Schwimmteich, Poolbau, Bewässerung, Maschinen und Baustelle sind häufig (z. B. Häcksler, Quellstein, UVC, Rollrasen, Bagger, Offerte, AVOR, Rapport).
+${mitKorrektur ? `1. "korrigiert": den Text korrigiert – Rechtschreibung, Satzzeichen, Gross-/Kleinschreibung, offensichtliche Hörfehler und Fachbegriffe richtig, Schweizer Hochdeutsch (ss statt ß), Füllwörter weg. NICHT kürzen, nichts zusammenfassen, nichts hinzufügen, Sinn und Reihenfolge behalten.` : '1. "korrigiert": den Text unverändert zurückgeben.'}
+2. "titel": ein kurzer Pendenz-Titel aus 3 bis 5 Wörtern, z. B. "Häcksler bei Holder bestellen" oder "Offerte Müller nachfassen". Namen beibehalten, nichts erfinden.
+Wenn nichts Verständliches drinsteht, gib bei beiden "" zurück.
+Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"korrigiert": string, "titel": string}`;
+    const p = istNotiz ? promptNotiz : istPendenz ? promptPendenz(korrigieren !== false) : prompt;
 
     // Google benennt Modelle immer wieder um – mehrere Kandidaten durchprobieren (gleiches Muster wie preisliste-lesen)
     const MODELL_KANDIDATEN = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
@@ -86,6 +95,7 @@ Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"text": string, 
     try { o = extrahiereJsonObjekt(text); } catch (_e) { return json({ error: 'Antwort von Gemini war kein lesbares JSON.' }, 400); }
 
     if (istNotiz) return json({ text: String(o.text ?? '').trim(), kunde: Number.isInteger(o.kunde) ? o.kunde : -1 });
+    if (istPendenz) return json({ korrigiert: String(o.korrigiert ?? '').trim(), titel: String(o.titel ?? '').trim() });
     return json({ wortlich: String(o.wortlich ?? '').trim(), titel: String(o.titel ?? '').trim() });
   } catch (e) {
     return json({ error: String(e) }, 500);
