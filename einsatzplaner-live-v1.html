@@ -181,14 +181,14 @@ html:not(.ep-eingebettet) .bar.kopf .t.tz{max-width:none;color:#4C5C70;} html:no
 .bar .hl{left:0;} .bar .hr{right:0;}
 .bar:not(.ed) .hl,.bar:not(.ed) .hr{display:none;}
 /* Ziehen klar zeigen (2026-11-30): Mitte = Rahmen + Hand (verschieben), Rand = dicker dunkler Strich + ↔ (diese Seite ziehen); nur der Balken unter der Maus */
-.bar.ed{cursor:grab;} body.zieht-bar, body.zieht-bar *{cursor:grabbing!important;}
+.bar.ed{cursor:grab;} #ziehDecke{position:fixed;inset:0;z-index:2999;background:transparent;} /* Mauszeiger beim Ziehen: eigene Decke statt Klasse am body (die kostete bei vollem Plan 160 ms Stocken) */
 .bar.ed:hover:not(:has(.hl:hover,.hr:hover)){outline:2px solid #232B35;outline-offset:-2px;}
 /* Griffe (2026-12-03): über dem Balken erscheinen an beiden Enden kleine dunkle Laschen mit zwei Strichen; über der Lasche ganz dunkel + ↔ */
 .bar.ed .hl,.bar.ed .hr{width:8px;} .bar.ed.schmal .hl,.bar.ed.schmal .hr{width:5px;}
 .bar.ed .hl::after,.bar.ed .hr::after{content:"";position:absolute;inset:0;background:#232B35 linear-gradient(90deg,transparent 2px,rgba(255,255,255,.75) 2px 3px,transparent 3px 4px,rgba(255,255,255,.75) 4px 5px,transparent 5px) no-repeat center/7px 9px;opacity:0;transition:opacity .08s;}
 .bar.ed .hl::after{border-radius:2px 0 0 2px;} .bar.ed .hr::after{border-radius:0 2px 2px 0;}
 .bar.ed:hover .hl::after,.bar.ed:hover .hr::after{opacity:.45;} .bar.ed .hl:hover::after,.bar.ed .hr:hover::after{opacity:1;}
-body.zieht-bar .bar .hl::after,body.zieht-bar .bar .hr::after{opacity:0!important;} body.zieht-rand, body.zieht-rand *{cursor:ew-resize!important;}
+
 .bar:hover{filter:brightness(.95);}
 .bar.sel{outline:2px solid var(--primary);outline-offset:1px;z-index:3;}
 .bar.dim,.brg.dim{opacity:.22;}
@@ -4766,11 +4766,11 @@ function bindWindow(){
       drag.src ??= drag.id; // angeklickter Balken (vor Kopie/Wiederholung)
       // Kopie: Arbeitskopie bewegen, Original bleibt; gespeichert wird erst beim Loslassen
       if(!drag.moved && drag.copy){ const o = byId(drag.id); if(!o) return; drag.orig = o.rep || o.id;
-        const tmp = { ...o, id: 'K' + Date.now(), rep: null, wdh: null, fix: false, files: [], text: '', soll: null, at: [], kv: drag.orig }; EINS.push(tmp); drag.id = tmp.id; document.body.classList.add('kopiert'); }
+        const tmp = { ...o, id: 'K' + Date.now(), rep: null, wdh: null, fix: false, files: [], text: '', soll: null, at: [], kv: drag.orig }; EINS.push(tmp); drag.id = tmp.id; ziehDecke('copy'); }
       // Wiederholung ziehen: berechneten Termin ausblenden und eine Arbeitskopie bewegen (Rückfrage beim Loslassen)
       if(!drag.moved && drag.id.startsWith('R')){ const o = byId(drag.id), m = o && byId(o.rep); if(!m) return;
         (m.wdh.aus ||= []).push(isoDate(o.d)); const tmp = { ...o, id: 'T' + o.id, ohne: o.id }; EINS.push(tmp); drag.occ = { o: { ...o }, m }; drag.id = tmp.id; }
-      drag.moved = true; document.body.classList.add("zieht-bar"); const it = byId(drag.id); const du = snapU(uAt(e.clientX) - drag.u0); const sn = SNAP[zoom];
+      if(!drag.moved && !drag.copy) ziehDecke(drag.mode === 'move' ? 'grabbing' : 'ew-resize'); drag.moved = true; const it = byId(drag.id); const du = snapU(uAt(e.clientX) - drag.u0); const sn = SNAP[zoom];
       if(drag.mode === 'move'){ if(it.fix){ if(du) drag.fixHit = true; } else { it.s = r48(drag.s0 + du); it.e = r48(drag.e0 + du); } // Start fix: nur auf andere Person
         const zb = zielBei(drag, e.clientX, e.clientY), el = zb.lane; if(el && canEdit(el.dataset.mid) && P[el.dataset.mid]){ it.mid = el.dataset.mid;
           if(hatOffen(it.mid) && it.kind !== 'absenz' && it.kind !== 'hilfe' && !it.wdh && !drag.occ){ if(el.dataset.off === '1'){ it.ok = false; it.fw = false; } else { it.ok = true; it.fw = false; } } } // offene Linie = offen, Personenzeile = abgemacht
@@ -4781,13 +4781,15 @@ function bindWindow(){
         if(drag.pz0) it.pz = drag.pz0.map(([a, c]) => [r48(a + drag.s0 - it.s), r48(c + drag.s0 - it.s)]).filter(([a, c]) => c > 0).map(([a, c]) => [Math.max(0, a), c]);
         if(drag.at0){ const dk = Math.floor(drag.s0 * 2 + 1e-9) - Math.floor(it.s * 2 + 1e-9); it.at = drag.at0.map(r => r + dk).filter(r => r >= 0); } }
       else it.e = r48(Math.max(drag.s0 + sn, drag.e0 + du));
-      if(drag.mode !== 'move'){ drag.nR0 ??= pruefeSpanne(it, drag.s0, drag.e0, it.mid).n; drag.pl = pruefeSpanne(it, it.s, it.e, it.mid, drag.mode); }
+      if(drag.mode !== 'move'){ drag.nR0 ??= pruefeSpanne(it, drag.s0, drag.e0, it.mid).n; drag.pl = pruefeSpanne(it, it.s, it.e, it.mid, drag.mode);
+        /* langer Auftrag: Rand rastet am letzten (bzw. ersten) Arbeits-Halbtag ein – nie Ende am Sonntag oder mitten in den Ferien */
+        const sg = drag.pl.segs; if(it.e - it.s > 1 + 1e-6 && sg?.length){ if(drag.mode === 'r') it.e = r48(sg[sg.length - 1][1]); else if(!it.fix && !drag.pz0 && !drag.at0) it.s = r48(sg[0][0]); drag.pl = pruefeSpanne(it, it.s, it.e, it.mid, drag.mode); } }
       // Ziehen (2026-12-03): Verschieben = Balken gleitet pixelgenau mit, Rand = Balken bleibt blass stehen; nachgeführt werden nur
       // Schatten (Landeplatz) und Zettel. Der Plan wird erst beim Loslassen neu gezeichnet – kein Ruckeln, kein Zucken.
       if(!drag.els){ const q = CSS.escape(drag.src); drag.els = drag.copy ? [] : [...document.querySelectorAll(`#tl [data-id="${q}"],#tl [data-bid="${q}"],#tl [data-solo="${q}"],#tl [data-pzid="${q}"]`)];
         drag.els.forEach(x => x.classList.add(drag.mode === 'move' ? 'zieht' : 'zieht-rand')); drag.lane0 = drag.els.find(x => x.closest('.lane'))?.closest('.lane');
         drag.left0 = drag.els.length ? Math.min(...drag.els.map(x => x.getBoundingClientRect().left)) : e.clientX; drag.tage = Math.max(.5, Math.round((it.soll || LAY[it.id]?.n || (it.e - it.s)) * 2) / 2);
-        drag.lg = document.createElement('div'); drag.lg.className = 'lghost'; if(drag.mode !== 'move'){ document.body.classList.remove('zieht-bar'); document.body.classList.add('zieht-rand'); } }
+        drag.lg = document.createElement('div'); drag.lg.className = 'lghost'; }
       if(drag.mode === 'move'){ const dx = it.fix ? 0 : e.clientX - drag.x0, dy = e.clientY - drag.y0; drag.els.forEach(x => x.style.transform = `translate(${dx}px,${dy}px)`); }
       const zl = drag.mode === 'move' ? zielBei(drag, e.clientX, e.clientY).lane : drag.lane0;
       if(zl && zl.dataset.mid === it.mid){ if(drag.lg.parentNode !== zl) zl.appendChild(drag.lg); schatten(drag.lg, drag.pl, it.s, it.e); drag.lg.hidden = false; } else drag.lg.hidden = true;
@@ -4885,7 +4887,7 @@ function bindWindow(){
     }
   });
   addEventListener('pointerup', async e => {
-    const d = drag; drag = null; document.body.classList.remove('zieht-bar', 'zieht-rand'); zettel(); if(!d) return;
+    const d = drag; drag = null; ziehDecke(); zettel(); if(!d) return;
     if(d.els){ d.els.forEach(x => { x.classList.remove('zieht', 'zieht-rand'); x.style.transform = ''; }); d.lg?.remove(); d.vl?.remove(); if(d.moved) renderRows(); } // gleitender Balken: jetzt am Landeplatz zeichnen
     if(d.kind === 'resg'){ const it = byId(d.id); if(!it || !d.moved || Math.abs((it.res || 0) - d.res0) < .01) return;
       const v = it.res; if(!(await speichere(it, { reserve_tage: v }))){ it.res = d.res0; renderRows(); return; } if(selId === it.id) openPanel(it.id);
@@ -4932,7 +4934,7 @@ function bindWindow(){
       else if(d.tgt.mid) await planeMag(d.m, d.tgt.mid, d.tgt.u);
       return;
     }
-    if(d.kind === 'bar' && d.copy && d.moved){ document.body.classList.remove('kopiert');
+    if(d.kind === 'bar' && d.copy && d.moved){
       const tmp = byId(d.id); const ln = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lane[data-mid]');
       if(tmp && d.tz) tmp.soll = d.tz / 2;
       const geht = tmp && ln && ln.dataset.mid === tmp.mid && canEdit(tmp.mid) && (await ablegen(tmp, d.pl, { x: e.clientX, y: e.clientY }, !!d.tz)) !== 'ab';
@@ -5197,6 +5199,8 @@ function zielBei(d, x, y){ const t = tlEl(), key = t ? t.scrollLeft + '|' + t.sc
   const tr = t?.getBoundingClientRect(), imPlan = !!tr && x >= tr.left && x <= tr.right && y >= tr.top && y <= tr.bottom; let lane = null, vorrat = null;
   for(const z of d.ziele.l){ if(x < z.r.left || x > z.r.right || y < z.r.top || y >= z.r.bottom) continue; if(z.v) vorrat = z.el; else if(imPlan) lane = z.el; }
   return { lane, vorrat }; }
+// Decke über der Seite während dem Ziehen: zeigt den Mauszeiger (Hand, ↔, Kopie) und verhindert Hover-Effekte darunter
+function ziehDecke(cursor){ let z = $('ziehDecke'); if(!cursor){ z?.remove(); return; } if(!z){ z = document.createElement('div'); z.id = 'ziehDecke'; document.body.appendChild(z); } z.style.cursor = cursor; }
 const spanneTxt = (s, e) => { const a = Math.floor(s + 1e-9), b = Math.ceil(e - 1e-9) - 1; return a === b ? dLab(a) : `${dLab(a)} – ${dLab(b)}`; };
 // Wunsch-Tage des Kunden (Pflege-Tool, 1 = Mo … 7 = So)
 const wunschTage = () => []; // Wunsch-Tage entfallen (2026-11-27): ersetzt durch fixe Tage im Pflege-Tool
