@@ -1990,8 +1990,9 @@ function route(){
   if(h === 'quer'){ QUER_WUNSCH = true; VIEW = Math.min(innerWidth, innerHeight) < 620 ? 'handy' : 'plan'; } else /* Startseite › «Planer»: direkt die Queransicht (2026-11-29) */
   VIEW = ['plan','handy','personen','ressourcen','feiertage','arbeitszeit'].includes(h) ? h : (istHandyGeraet() ? 'handy' : 'plan');
   if(!isBuero() && (VIEW === 'personen' || VIEW === 'ressourcen' || VIEW === 'feiertage' || VIEW === 'arbeitszeit')) VIEW = 'plan';
+  if(VIEW === 'plan' && istHandyGeraet() && !EINGEBETTET) VIEW = 'handy'; // Handy: immer der schlanke Planer, nie der grosse (auch nach Adresse plan, 2026-12-03)
   document.querySelectorAll('#subnav a').forEach(a => a.classList.toggle('on', a.dataset.view === VIEW)); $('infoB').hidden = VIEW !== 'plan';
-  { const pl = document.querySelector('#subnav a[data-view="plan"]'); if(pl) pl.style.display = VIEW === 'plan' ? 'none' : ''; const bp = $('navBp'); if(bp) bp.style.display = 'none'; } // Reiter Planer/Bauprogramme weg (2026-11-28): Bauprogramme über die Kunden, «Planer» nur als Weg zurück aus anderen Ansichten
+  { const pl = document.querySelector('#subnav a[data-view="plan"]'); if(pl) pl.style.display = VIEW === 'plan' || VIEW === 'handy' ? 'none' : ''; const bp = $('navBp'); if(bp) bp.style.display = 'none'; } // Reiter Planer/Bauprogramme weg (2026-11-28): Bauprogramme über die Kunden, «Planer» nur als Weg zurück aus anderen Ansichten
   closePanel(); closePop();
   render();
 }
@@ -5707,12 +5708,12 @@ function mLeisteBinden(){
 }
 // Handy quer (2026-11-29): Mini-Planer zum Anschauen – alle Personen untereinander, Tage nebeneinander, Tag | Woche | 2 Wochen,
 // wischen = blättern, Tipp auf einen Balken = Details. Hochkant bleibt die Liste Ich | Team.
-const mQuer = () => matchMedia('(orientation: landscape)').matches && Math.min(innerWidth, innerHeight) < 620;
+const mQuer = () => innerWidth > innerHeight; // quer = breiter als hoch (Ansicht ist auf dem Handy immer der schlanke Planer, 2026-12-03)
 try { matchMedia('(orientation: landscape)').addEventListener('change', () => { setTimeout(() => { if(VIEW === 'handy') renderHandy(); else if(VIEW === 'plan' && !location.hash && istHandyGeraet()) route(); }, 150); }); } catch(e){}
 function renderQuer(){
-  M.qz ||= 'woche'; const b0 = TODAY + M.off, wt0 = dDate(b0).getDay(), basis = wt0 === 6 ? b0 + 2 : wt0 === 0 ? b0 + 1 : b0, mo = d => d - ((dDate(d).getDay() + 6) % 7); // Wochenende: nächste Woche
+  if(!M.qzWahl) M.qz = mQuer() ? 'woche' : 'tag'; /* hochkant Tag, quer Woche – bis man selber wählt */ const b0 = TODAY + M.off, wt0 = dDate(b0).getDay(), basis = wt0 === 6 ? b0 + 2 : wt0 === 0 ? b0 + 1 : b0, mo = d => d - ((dDate(d).getDay() + 6) % 7); // Wochenende: nächste Woche
   let tage = []; if(M.qz === 'tag') tage = [basis];
-  else { const n = M.qz === 'w2' ? 10 : 5; for(let d = mo(basis); tage.length < n; d++){ const wt = dDate(d).getDay(); if(wt !== 0 && wt !== 6) tage.push(d); } }
+  else { const n = M.qz === 'monat' ? 20 : 5; for(let d = mo(basis); tage.length < n; d++){ const wt = dDate(d).getDay(); if(wt !== 0 && wt !== 6) tage.push(d); } }
   const n = tage.length, pos = d => tage.indexOf(d), me = handyIch()?.id;
   const ohneGr = new Set(GRUPPEN.filter(g => /allgemein|planungshilfe|büro|buero|^neu$/i.test(g.name)).map(g => g.id));
   const zeigP = p => p.aktiv && !p.archiviert_am && !p.ist_ablage && !istTeamZeile(p.id) && !istAzZeile(p.id) && !ohneGr.has(p.gruppe_id);
@@ -5726,23 +5727,24 @@ function renderQuer(){
   let rows = ''; const meP = PERSONEN.find(p => p.id === me && zeigP(p)); if(meP) rows += zeile(meP, true);
   GRUPPEN.filter(g => !ohneGr.has(g.id)).forEach(g => { const ps = PERSONEN.filter(p => zeigP(p) && p.gruppe_id === g.id && p.id !== me).sort((a, b) => a.sortierung - b.sortierung || a.name.localeCompare(b.name));
     if(ps.length) rows += `<div class="mq-g">${esc(g.name)}</div>` + ps.map(p => zeile(p, false)).join(''); });
-  const kopf = tage.map(d => { const x = dDate(d); return `<div class="mq-t${d === TODAY ? ' heute' : ''}${FEIER.has(d) ? ' fe' : ''}" title="${esc(FEIER.get(d) || '')}">${M.qz === 'tag' ? `${WDL[x.getDay()]}, ${x.getDate()}. ${MONL[x.getMonth()]}` : `${WD[x.getDay()]} ${x.getDate()}.${x.getMonth() + 1}.`}</div>`; }).join('');
+  const kopf = tage.map(d => { const x = dDate(d); return `<div class="mq-t${d === TODAY ? ' heute' : ''}${FEIER.has(d) ? ' fe' : ''}" title="${esc(FEIER.get(d) || '')}">${M.qz === 'tag' ? `${WDL[x.getDay()]}, ${x.getDate()}. ${MONL[x.getMonth()]}` : M.qz === 'monat' ? `${x.getDate()}.` : `${WD[x.getDay()]} ${x.getDate()}.${x.getMonth() + 1}.`}</div>`; }).join('');
   const t0 = dDate(tage[0]), t1 = dDate(tage[n - 1]);
   $('appMain').innerHTML = `<div class="mq" id="mqWisch">
-    <div class="mq-top"><button class="nav" id="mqPrev" aria-label="Zurück">${I('back')}</button><b class="mq-ti">${M.qz === 'tag' ? `${WDL[t0.getDay()]}, ${t0.getDate()}. ${MONL[t0.getMonth()]}` : `KW ${kw(tage[0])}${M.qz === 'w2' ? '–' + kw(tage[n - 1]) : ''} · ${t0.getDate()}.${t0.getMonth() + 1}. – ${t1.getDate()}.${t1.getMonth() + 1}.`}</b><button class="nav" id="mqNext" aria-label="Weiter">${I('next')}</button>
-      <button class="mq-heute" id="mqHeute">Heute</button><span style="flex:1"></span>
-      <div class="seg mq-seg">${[['tag', 'Tag'], ['woche', 'Woche'], ['w2', '2 Wochen']].map(([k, l]) => `<button data-mqz="${k}" aria-pressed="${M.qz === k}">${l}</button>`).join('')}</div></div>
+    <div class="mq-top"><button class="nav" id="mqPrev" aria-label="Zurück">${I('back')}</button><b class="mq-ti">${M.qz === 'tag' ? `${WDL[t0.getDay()]}, ${t0.getDate()}. ${MONL[t0.getMonth()]}` : `KW ${kw(tage[0])}${M.qz === 'monat' ? '–' + kw(tage[n - 1]) : ''} · ${t0.getDate()}.${t0.getMonth() + 1}. – ${t1.getDate()}.${t1.getMonth() + 1}.`}</b><button class="nav" id="mqNext" aria-label="Weiter">${I('next')}</button>
+      <button class="mq-heute" id="mqHeute">Heute</button><span style="flex:1"></span><button class="mq-heute" id="mqMag">Magazin</button>
+      <div class="seg mq-seg">${[['tag', 'Tag'], ['woche', 'Woche'], ['monat', 'Monat']].map(([k, l]) => `<button data-mqz="${k}" aria-pressed="${M.qz === k}">${l}</button>`).join('')}</div></div>
     <div class="mq-body"><div class="mq-kopf"><div class="mq-nm"></div><div class="mq-tage">${kopf}</div></div>${rows || '<div class="m-empty">Keine Personen.</div>'}</div></div>`;
-  const schritt = r => { M.off += r * (M.qz === 'tag' ? 1 : M.qz === 'w2' ? 14 : 7); renderHandy(); };
+  const schritt = r => { M.off += r * (M.qz === 'tag' ? 1 : M.qz === 'monat' ? 28 : 7); renderHandy(); };
   $('mqPrev').onclick = () => schritt(-1); $('mqNext').onclick = () => schritt(1); $('mqHeute').onclick = () => { M.off = 0; renderHandy(); };
-  document.querySelectorAll('[data-mqz]').forEach(b => b.onclick = () => { M.qz = b.dataset.mqz; renderHandy(); });
+  document.querySelectorAll('[data-mqz]').forEach(b => b.onclick = () => { M.qz = b.dataset.mqz; M.qzWahl = true; renderHandy(); });
+  $('mqMag').onclick = () => { M.mode = 'magazin'; renderHandy(); };
   document.querySelectorAll('[data-mqi]').forEach(b => b.onclick = () => mDetail(b.dataset.mqi, +b.dataset.mqd));
   const w = $('mqWisch'); w.style.height = Math.max(240, innerHeight - w.getBoundingClientRect().top - 2) + 'px'; let x0 = null, y0 = 0; // bis unten füllen
   w.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
   w.addEventListener('touchend', e => { if(x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
     if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) schritt(dx < 0 ? 1 : -1); }, { passive: true });
 }
-function renderHandy(){ if(!MINF_LAD) mInfosLaden(); if(mQuer()){ QUER_WUNSCH = false; $('fokusFertig')?.remove(); return renderQuer(); } // Handy quer = Mini-Planer
+function renderHandy(){ if(!MINF_LAD) mInfosLaden(); if(M.mode !== 'magazin'){ QUER_WUNSCH = false; $('fokusFertig')?.remove(); return renderQuer(); } // Handy (hochkant und quer) = immer der schlanke Planer (2026-12-03); «Mein Einsatz» nur noch als Widget auf der Startseite
   if(QUER_WUNSCH){ /* von der Startseite «Planer»: noch hochkant → Hinweis zum Drehen; dreht das Handy, zeigt der Listener oben die Queransicht */
     $('appMain').innerHTML = `<div class="m" style="padding:40px 22px;text-align:center;color:var(--ink)"><div style="transform:rotate(90deg);display:inline-block;margin-bottom:14px;color:var(--muted)">${window.KG && KG.icon ? KG.icon("handy", 46) : ""}</div>
       <div style="font-size:17px;font-weight:700;margin-bottom:8px">Handy quer drehen</div>
@@ -5753,11 +5755,11 @@ function renderHandy(){ if(!MINF_LAD) mInfosLaden(); if(mQuer()){ QUER_WUNSCH = 
   const me = handyIch(); M.mid = me ? me.id : null; // «Ich» = die eigene Zeile (Vorschau: gewählte Person)
   if(M.mode === 'magazin'){
     $('appMain').innerHTML = `<div class="m">
-      <div class="m-top"><span></span><div class="ti"><b>Magazin</b><span>Arbeiten auf Vorrat</span></div><button class="m-madd" id="magAddB" aria-label="Erfassen">${I('plus')}</button></div>
-      ${mLeiste()}
+      <div class="m-top"><button class="nav" id="magZur" aria-label="Zurück zum Planer">${I('back')}</button><div class="ti"><b>Magazin</b><span>Arbeiten auf Vorrat</span></div><button class="m-madd" id="magAddB" aria-label="Erfassen">${I('plus')}</button></div>
+
       <div class="m-q">Wie viel Zeit hast du?</div>
       <div class="m-mag">${magBody()}</div></div>`;
-    mLeisteBinden(); bindMag($('appMain')); return;
+    $('magZur').onclick = () => { M.mode = 'tag'; renderHandy(); }; bindMag($('appMain')); return;
   }
   if(!M.mid && M.who === 'ich') M.who = 'team';
   const day = TODAY + M.off, x = dDate(day);
@@ -6115,7 +6117,9 @@ async function starteLive(){
   // Beim Zurückkommen auf die Seite (Handy entsperrt) frisch laden
   document.addEventListener('visibilitychange', () => { if(!document.hidden) neuLaden(); });
 }
-let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if(VIEW === 'plan'){ const c = centerU(); dayW = calcDayW(); renderRows(); scrollToU(c, 'center'); } }, 200); });
+// Drehen (2026-12-03): zusätzlich zum orientation-Ereignis über die Grösse – manche Handys melden das Drehen nur so
+let rzT, LETZT_QUER = null; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if(VIEW === 'plan'){ const c = centerU(); dayW = calcDayW(); renderRows(); scrollToU(c, 'center'); }
+  else if(VIEW === 'handy'){ const q = innerWidth > innerHeight; if(LETZT_QUER !== null && q !== LETZT_QUER && !document.querySelector('.m input:focus')) renderHandy(); LETZT_QUER = q; } }, 200); });
 
 pruefeAnmeldung();
 })();
