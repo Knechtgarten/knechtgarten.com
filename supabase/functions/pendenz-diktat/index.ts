@@ -9,6 +9,8 @@
 //   oder:  sb.functions.invoke('pendenz-diktat', { body: { text } })  – «Aufräumen»: diktierten/getippten Text zu einer kurzen Pendenz machen
 // ============================================================================
 
+import Anthropic from 'npm:@anthropic-ai/sdk';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -70,6 +72,31 @@ ${mitKorrektur ? `1. "korrigiert": den Text korrigiert – Rechtschreibung, Satz
 Wenn nichts Verständliches drinsteht, gib bei beiden "" zurück.
 Antworte AUSSCHLIESSLICH mit einem JSON-Objekt, ohne Markdown: {"korrigiert": string, "titel": string}`;
     const p = istNotiz ? promptNotiz : istPendenz ? promptPendenz(korrigieren !== false) : prompt;
+
+    // Modus «pendenz» mit Text (Handy-Startseite, 2026-12-03, Stefan: «muss wirklich gut funktionieren»): Claude versteht die Absicht
+    // («Kannst du mir eine Pendenz machen, dass …» → nur die Aufgabe), korrigiert, entscheidet Titel/Notiz. Gemini bleibt Ersatz.
+    if (istPendenz && nurText && Deno.env.get('ANTHROPIC_API_KEY')) {
+      try {
+        const heute = new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Zurich' });
+        const r: any = await new Anthropic().messages.create({
+          model: 'claude-sonnet-5-5', max_tokens: 800,
+          system: `Du machst aus einer gesprochenen Eingabe eine Pendenz (To-do) für die Pendenzenliste von Knechtgarten, einem Gartenbauunternehmen in Heimenschwand (Kanton Bern, Schweiz). Heute ist ${heute}.
+Der Text kommt von der Spracherkennung des Handys (Schweizerdeutsch oder Hochdeutsch gesprochen) und kann Hörfehler enthalten. Fachwörter aus Gartenbau, Bepflanzung, Schwimmteich, Poolbau, Bewässerung, Maschinen und Baustelle sind häufig (z. B. Häcksler, Quellstein, UVC, Rollrasen, Bagger, Offerte, AVOR, Rapport, Wärmetauscher).
+
+So gehst du vor:
+1. Verstehe die Absicht. Oft spricht die Person mit dem Handy wie mit einem Assistenten: «Kannst du mir eine Pendenz machen, dass ich morgen …», «Als Pendenz: …», «Schreib mir auf, …», «Erinnere mich …». Diese Anrede gehört NICHT in die Pendenz – nur die eigentliche Aufgabe.
+2. Sagt die Person, es sei eine Test-Pendenz (z. B. «Testpendenz», «nur zum Testen»), beginnt der Titel mit «Test: ».
+3. "titel": die Aufgabe als kurze, klare Pendenz, wie man sie auf eine Liste schreibt, z. B. «Material bei HGC abholen», «Wärmetauscher bei Wegmüller bestellen», «Offerte Müller nachfassen». Höchstens 6 Wörter (plus «Test: »; Namen zählen nicht mit). Namen von Personen, Firmen und Kunden immer vollständig behalten (Vor- und Nachname, wie gesagt). Hörfehler korrigieren.
+4. "notiz": Nur wenn mehr gesagt wurde, als in den Titel passt (Details, Gründe, Mengen, Zeitpunkt wie «morgen», mehrere Punkte): der Inhalt in sauberem Schweizer Hochdeutsch (ss statt ß), korrigiert, aber NICHT gekürzt und ohne die Anrede aus Punkt 1. Mehrere Punkte als Zeilen mit «• ». Steht im Titel schon alles, ist "notiz" leer.
+Nichts erfinden, nichts hinzufügen. Wenn nichts Verständliches drinsteht: beide leer.
+Antworte AUSSCHLIESSLICH mit einem JSON-Objekt: {"titel": string, "notiz": string}`,
+          messages: [{ role: 'user', content: eingabe.trim().slice(0, 4000) }],
+        } as any);
+        const t = (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+        const o = extrahiereJsonObjekt(t);
+        return json({ titel: String(o.titel ?? '').trim(), notiz: String(o.notiz ?? '').trim(), ki: 'claude' });
+      } catch (_e) { /* weiter mit Gemini */ }
+    }
 
     // Google benennt Modelle immer wieder um – mehrere Kandidaten durchprobieren (gleiches Muster wie preisliste-lesen)
     const MODELL_KANDIDATEN = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
