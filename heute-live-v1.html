@@ -110,6 +110,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .erf .ab{background:var(--primary);color:#fff;}
 .erf button svg.i{width:16px;height:16px;}
 .erf .ab[disabled]{opacity:.35;pointer-events:none;}
+.erf .mic{width:56px;height:56px;background:var(--primary);color:#fff;} .erf .mic svg.i{width:26px;height:26px;} .erf.schreibt .mic{background:#fff;border:3px solid #DCE2E8;border-top-color:var(--primary);box-sizing:border-box;animation:dreh .8s linear infinite;} .erf.schreibt .mic svg{opacity:0;} @keyframes dreh{to{transform:rotate(360deg)}} .erf .ab,#pzKI{display:none !important;} .pzok{font-size:12.5px;color:#4C5C70;margin-top:8px;min-height:0;} .pzok a{color:var(--primary);font-weight:600;} /* Nur Bild + grosses Mikrofon, speichert automatisch (2026-12-03) */
 @keyframes puls{0%,100%{box-shadow:0 0 0 0 rgba(192,57,43,.45);}50%{box-shadow:0 0 0 8px rgba(192,57,43,0);}}
 .aufn{flex:1;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;}
 .pegel{display:flex;align-items:center;gap:3px;height:28px;flex:1;}
@@ -172,7 +173,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stro
     <div class="karte slot" data-w="erfassen"><h2>Pendenz erfassen</h2>
       <div class="erf" id="erf"><textarea id="pzText" placeholder="Was soll nicht vergessen gehen?" aria-label="Neue Pendenz" enterkeyhint="send" autocomplete="off"></textarea>
         <div class="aufn hidden" id="pzAufn"><span class="pegel" id="pzPegel"></span><span><b style="color:#C0392B">●</b> <span id="pzZeit">0:00</span> · nochmals tippen zum Beenden</span></div>
-        <div class="erfknoepfe"><span class="erffotos" id="pzFotos"></span><button type="button" class="kam hidden" id="pzKI" aria-label="Mit KI kürzen" title="Mit KI kürzen" style="font-size:10.5px;font-weight:700">KI</button><button type="button" class="kam" id="pzKam" aria-label="Foto aufnehmen" title="Foto"></button><input type="file" id="pzDatei" accept="image/*" capture="environment" hidden><button type="button" class="mic hidden" id="pzMic" aria-label="Diktieren"></button><button type="button" class="ab" id="pzAb" disabled></button></div></div></div>
+        <div class="erfknoepfe"><span class="erffotos" id="pzFotos"></span><button type="button" class="kam hidden" id="pzKI" aria-label="Mit KI kürzen" title="Mit KI kürzen" style="font-size:10.5px;font-weight:700">KI</button><button type="button" class="kam" id="pzKam" aria-label="Foto aufnehmen" title="Foto"></button><input type="file" id="pzDatei" accept="image/*" capture="environment" hidden><button type="button" class="mic hidden" id="pzMic" aria-label="Diktieren"></button><button type="button" class="ab" id="pzAb" disabled></button></div></div><div class="pzok" id="pzOk"></div></div>
     <div class="karte slot" data-w="notizen"><h2>Pendenzen<a href="#" id="nzAlle">Alle</a></h2>
       <div class="nzk"><button type="button" class="knopf dunkel" id="nzSprechen">Sprechen</button><button type="button" class="knopf hell" id="nzSchreiben">Schreiben</button></div>
       <div class="nzl" id="nzListe"></div></div>
@@ -455,23 +456,44 @@ const verkleinern = datei => new Promise(ok => { const img = new Image(), url = 
     URL.revokeObjectURL(url); c.toBlob(b => ok(b || datei), 'image/jpeg', 0.85); };
   img.onerror = () => { URL.revokeObjectURL(url); ok(datei); }; img.src = url; });
 function zeigeFotos(){ $('pzFotos').innerHTML = FOTOS.map(f => `<span><img src="${f.url}" alt=""></span>`).join(''); $('pzAb').disabled = !$('pzText').value.trim() && !FOTOS.length; }
-async function inSammelbox(){ if(SICHT?.vorschau){ toast('Vorschau – hier wird nichts gespeichert'); return; }
-  let t = $('pzText').value.trim(); if(!t && !FOTOS.length) return $('pzText').focus();
+async function inSammelbox(titelArg, notizArg){ if(SICHT?.vorschau){ toast('Vorschau – hier wird nichts gespeichert'); return; }
+  let t = (titelArg ?? $('pzText').value).trim(); if(!t && !FOTOS.length) return $('pzText').focus();
   if(!t) t = 'Foto vom ' + new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'long' });
   $('pzAb').disabled = true;
   try { const ziel = await KGPZ.ziel(sb, ICH.id), ma = ziel.zeit === 1;
     const pid = crypto.randomUUID ? crypto.randomUUID() : undefined;
-    const { error } = await sb.from('pendenz').insert({ ...(pid ? { id: pid } : {}), ...ziel, titel: t, notiz: null, sortierung: Date.now() / 1000, erstellt_von: ICH.id, herkunft: 'handy' });
+    const { error } = await sb.from('pendenz').insert({ ...(pid ? { id: pid } : {}), ...ziel, titel: t, notiz: notizArg || null, sortierung: Date.now() / 1000, erstellt_von: ICH.id, herkunft: 'handy' });
     if(error) throw error;
     for(const f of FOTOS){ if(!pid) break; const fid = crypto.randomUUID(), pfad = `${pid}/${fid}.jpg`;
       const { error: e1 } = await sb.storage.from('pendenz-dateien').upload(pfad, f.blob, { contentType: 'image/jpeg' });
       if(e1){ toast('Foto konnte nicht hochgeladen werden: ' + e1.message, true); continue; }
       await sb.from('pendenz_datei').insert({ id: fid, pendenz_id: pid, art: 'foto', name: 'Foto.jpg', storage_pfad: pfad }); }
     FOTOS.forEach(f => URL.revokeObjectURL(f.url)); FOTOS = []; zeigeFotos();
-    $('pzText').value = ''; diktatNotiz = ''; $('pzKI').classList.add('hidden'); toast(ma ? 'Bei Heute eingetragen' : 'In der App-Box'); if(ma) ladePend();
+    $('pzText').value = ''; diktatNotiz = ''; $('pzKI').classList.add('hidden'); pzGespeichert(t, ma); toast(ma ? 'Bei Heute eingetragen' : 'In der App-Box'); if(ma) ladePend();
   } catch(e){ toast(navigator.onLine ? 'Konnte nicht gespeichert werden: ' + e.message : 'Kein Netz – bitte die Pendenzen-App (+) benutzen, sie speichert auch ohne Netz.', true); }
   $('pzAb').disabled = !$('pzText').value.trim() && !FOTOS.length;
 }
+// Pendenz erfassen (2026-12-03): gesprochen → KI korrigiert (kürzt nicht) und speichert sofort; getippt → Enter speichert ohne Korrektur.
+// Bis 6 Wörter = Titel; mehr → Titel aus 3–5 Wörtern (KI), der ganze Text als Notiz.
+const wortZahl = s => String(s || '').trim().split(/\s+/).filter(Boolean).length;
+async function pzErfassen(korr){
+  const t = $('pzText').value.trim(); if(!t && !FOTOS.length) return;
+  if(SICHT?.vorschau){ toast('Vorschau – hier wird nichts gespeichert'); return; }
+  let titel = t, notiz = null;
+  if(t && (korr || wortZahl(t) > 6)){
+    $('erf').classList.add('schreibt'); $('pzText').placeholder = korr ? 'KI korrigiert …' : 'KI macht den Titel …';
+    try { const { data, error } = await sb.functions.invoke('pendenz-diktat', { body: { modus: 'pendenz', text: t, korrigieren: !!korr } });
+      if(error || data?.error) throw new Error(data?.error || error?.message);
+      const k = (data.korrigiert || t).trim();
+      if(wortZahl(k) > 6 && data.titel){ titel = data.titel; notiz = `<p>${esc(k)}</p>`; } else titel = k;
+    } catch(e){ if(wortZahl(t) > 6){ titel = t.split(/\s+/).slice(0, 6).join(' ') + ' …'; notiz = `<p>${esc(t)}</p>`; } } // ohne KI: trotzdem speichern
+    $('erf').classList.remove('schreibt'); $('pzText').placeholder = 'Was soll nicht vergessen gehen?';
+  }
+  await inSammelbox(titel, notiz);
+}
+// unter dem Feld kurz zeigen, was gespeichert wurde (Tipp = Pendenzen öffnen, dort ändern)
+function pzGespeichert(titel, heute){ const o = $('pzOk'); if(!o) return;
+  o.innerHTML = `Gespeichert${heute ? ' bei Heute' : ''}: <a href="pendenzen-app.html">${esc(titel)}</a>`; clearTimeout(pzGespeichert.h); pzGespeichert.h = setTimeout(() => { o.innerHTML = ''; }, 8000); }
 function wav(teile, rate){   // 16-Bit-WAV, 16 kHz mono (gleich wie Pendenzen-App)
   const roh = new Float32Array(teile.reduce((s, t) => s + t.length, 0)); let o = 0; teile.forEach(t => { roh.set(t, o); o += t.length; });
   const ziel = 16000, f = rate / ziel, n = Math.floor(roh.length / f), daten = new Int16Array(n);
@@ -506,32 +528,30 @@ async function aufnahmeStopp(){
     const { data, error } = await sb.functions.invoke('pendenz-diktat', { body: { audio_base64: b64, mime_type: 'audio/wav' } });
     if(error || data?.error) throw new Error(data?.error || error?.message);
     if(!data.titel) toast('Nichts verstanden – bitte nochmals versuchen.');
-    else { const t = $('pzText').value.trim(); $('pzText').value = (t ? t + ' ' : '') + data.titel; diktatNotiz = [diktatNotiz, data.wortlich].filter(Boolean).join(' '); }
+    else { const t = $('pzText').value.trim(); $('pzText').value = (t ? t + ' ' : '') + (data.wortlich || data.titel); }
   } catch(e){ toast(navigator.onLine ? 'Diktat hat nicht geklappt – bitte nochmals.' : 'Kein Netz – bitte die Pendenzen-App (+) benutzen, sie nimmt auch ohne Netz auf.', true); }
   $('erf').classList.remove('schreibt'); $('pzText').placeholder = 'Was soll nicht vergessen gehen?';
-  $('pzAb').disabled = !$('pzText').value.trim() && !FOTOS.length;
+  $('pzAb').disabled = !$('pzText').value.trim() && !FOTOS.length; if($('pzText').value.trim()) pzErfassen(true); // Aufnahme fertig → korrigieren und speichern
 }
 function erfassenEinrichten(){
   $('pzAb').innerHTML = SAMMEL_ICON; $('pzAb').setAttribute('aria-label', 'In die App-Box'); $('pzAb').title = 'In die App-Box'; $('pzAb').onclick = inSammelbox;
   $('pzText').oninput = () => { $('pzAb').disabled = !$('pzText').value.trim() && !FOTOS.length; if(!$('pzText').value.trim()) diktatNotiz = ''; };
   $('pzKam').innerHTML = I('foto'); $('pzKam').onclick = () => $('pzDatei').click();
   $('pzDatei').onchange = async e => { for(const d of [...e.target.files]){ const blob = await verkleinern(d); FOTOS.push({ blob, url: URL.createObjectURL(blob) }); } e.target.value = ''; zeigeFotos(); };
-  $('pzText').onkeydown = e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); inSammelbox(); } };
-  // Mikrofon: Spracheingabe des Handys schreibt sofort mit; «KI» kürzt bei Bedarf zu einer sauberen Pendenz.
-  // Ohne Spracheingabe im Browser: wie bisher Aufnahme, die KI schreibt den Titel.
+  $('pzText').onkeydown = e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); pzErfassen(false); } }; // getippt: Enter/Senden speichert (ohne Korrektur)
+  // Mikrofon (2026-12-03): antippen = Spracheingabe des Handys schreibt live mit (hört weiter, auch bei Pausen);
+  // nochmals antippen = KI korrigiert und speichert die Pendenz sofort (pzErfassen). Ohne Spracheingabe: Aufnahme, die KI schreibt.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const kiZeigen = () => $('pzKI').classList.toggle('hidden', $('pzText').value.trim().length < 35);
-  $('pzText').addEventListener('input', kiZeigen);
-  $('pzKI').onclick = async () => { const t = $('pzText').value.trim(); if(!t) return; $('erf').classList.add('schreibt');
-    try { const { data, error } = await sb.functions.invoke('pendenz-diktat', { body: { text: t } }); if(error || data?.error) throw new Error(data?.error || error?.message);
-      if(data.titel) $('pzText').value = data.titel; } catch(e){ toast(navigator.onLine ? 'KI hat nicht geklappt – bitte nochmals.' : 'Ohne Netz geht die KI nicht.', true); }
-    $('erf').classList.remove('schreibt'); kiZeigen(); };
   if(SR){ let rec = null; $('pzMic').classList.remove('hidden'); $('pzMic').innerHTML = I('mikrofon');
-    $('pzMic').onclick = () => { if(rec){ rec.stop(); return; }
-      rec = new SR(); rec.lang = 'de-CH'; rec.interimResults = true; rec.continuous = true; const basis = $('pzText').value.trim(); $('pzMic').classList.add('an');
-      rec.onresult = ev => { const t = [...ev.results].map(r => r[0].transcript).join(' ').trim(); $('pzText').value = (basis ? basis + ' ' : '') + t; $('pzAb').disabled = !$('pzText').value.trim() && !FOTOS.length; kiZeigen(); };
-      rec.onend = rec.onerror = () => { rec = null; $('pzMic').classList.remove('an'); };
-      try { rec.start(); } catch(e){ rec = null; $('pzMic').classList.remove('an'); } }; }
+    $('pzMic').onclick = () => { if(rec){ rec._fertig = true; rec.stop(); return; } if($('erf').classList.contains('schreibt')) return;
+      const starte = () => { const vorher = $('pzText').value.trim(), r = rec = new SR(); r.lang = 'de-CH'; r.interimResults = true; r.continuous = true; $('pzMic').classList.add('an');
+        r.onresult = ev => { const t = [...ev.results].map(x => x[0].transcript).join(' ').trim(); $('pzText').value = (vorher ? vorher + ' ' : '') + t; };
+        r.onerror = ev => { if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){ r._fertig = true; r._still = true; toast('Mikrofon ist für diese Seite nicht erlaubt.', true); } };
+        r.onend = () => { if(rec === r) rec = null;
+          if(!r._fertig && document.visibilityState === 'visible'){ try { starte(); return; } catch(e){} } // Handy beendet bei Pausen selbst → weiterhören
+          $('pzMic').classList.remove('an'); if(!r._still) pzErfassen(true); };
+        try { r.start(); } catch(e){ rec = null; $('pzMic').classList.remove('an'); } };
+      starte(); }; }
   else if(navigator.mediaDevices?.getUserMedia && (window.AudioContext || window.webkitAudioContext)){
     $('pzMic').classList.remove('hidden'); $('pzMic').innerHTML = I('mikrofon'); $('pzMic').onclick = () => aufn ? aufnahmeStopp() : aufnahmeStart(); }
   const plus = document.querySelector('a.plus'); if(plus) plus.innerHTML = I('plus');
