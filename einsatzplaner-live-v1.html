@@ -5123,7 +5123,7 @@ async function pausenGeaendert(it, pz0, nV){
 // ---------------------------------------------------------------------------
 // Platzieren (2026-12-03): Regel C «der kürzere Eintrag hat Vorrang», höchstens ein Drittel überspringen (Regel in kg-platz.js).
 // Gilt für Verschieben, Kopieren, Vorrat einplanen, Einfügen und das Nachziehen langer Aufträge. Arbeitstage ändern sich
-// nie von selbst, nur wenn man am Rand zieht. Passt es nicht: Schatten rot, beim Loslassen «Einkürzen · Abbrechen» (ohne Einkürzen: «Trotzdem hinlegen · Abbrechen»).
+// nie von selbst, nur wenn man am Rand zieht. Passt es nicht: Schatten rot, beim Loslassen «Einkürzen · Abbrechen» (max. auf die Hälfte); sonst ruhig zurück – nie übereinander.
 // ---------------------------------------------------------------------------
 const tageVon = o => istLang(o) ? (+o.soll || LAY[o.id]?.n || o.e - o.s) : o.e - o.s; // Länge für den Vergleich «kürzer»
 // andere Einträge der Zeile (ohne b); offene Linie: nur Absenzen zählen, Ablage: nichts
@@ -5147,13 +5147,16 @@ function pruefeSpanne(b, s, e, mid, mode){ const offen = istOffen({ ...b, mid })
 // Frage beim Loslassen, wenn es nicht passt
 function platzFrage(pt, text, kuerzen){
   return new Promise(res => {
-    const kn = [...(kuerzen ? [['kurz', kuerzen]] : [['trotz', 'Trotzdem hinlegen']]), ['ab', 'Abbrechen']]; // Einkürzen möglich → nur Einkürzen/Abbrechen (Stefan 2026-12-03)
+    const kn = [['kurz', kuerzen], ['ab', 'Abbrechen']]; // nie übereinander: nur Einkürzen oder Abbrechen (Stefan 2026-12-03)
     const pop = popAt({ left: pt.x - 20, bottom: pt.y }, `<span class="small">${text}</span><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${kn.map(([k, l], i) => `<button class="btn ${i === 0 && k !== 'ab' ? 'btn-primary' : 'btn-ghost'}" data-pf="${k}">${l}</button>`).join('')}</div>`);
     pop.classList.add('upop');
     const fertig = w => { removeEventListener('pointerdown', aussen, true); removeEventListener('keydown', esc_, true); $('popwrap').innerHTML = ''; res(w); };
     const aussen = e => { const b = e.target.closest('[data-pf]'); if(b){ e.preventDefault(); e.stopPropagation(); fertig(b.dataset.pf); } else if(!e.target.closest('.upop')) fertig('ab'); };
     const esc_ = e => { if(e.key === 'Escape'){ e.preventDefault(); fertig('ab'); } else if(e.key === 'Enter'){ e.preventDefault(); fertig(kn[0][0]); } };
     addEventListener('pointerdown', aussen, true); addEventListener('keydown', esc_, true); }); }
+// Einkürzen erlaubt? Langer Auftrag (> 1 Tag): höchstens auf die Hälfte der Arbeitstage; am Rand gezogen: bis vor das Hindernis.
+// Sonst geht es dort nicht – nie übereinander (Stefan 2026-12-03).
+const kuerzbar = (r, lang) => lang ? !!r.nKurz && r.n > 2 && r.nKurz * 2 >= r.n : !!r.kurz;
 // Loslassen prüfen (it liegt schon am neuen Ort): Platz reservieren (grüner Rahmen) und Regel. Rückgabe 'ok' | 'ab'.
 // r = Ergebnis von platzFuer (lang) oder pruefeSpanne (kurz / Rand); bei «Einkürzen» wird it hier angepasst.
 async function ablegen(it, r, pt, lang){
@@ -5161,10 +5164,11 @@ async function ablegen(it, r, pt, lang){
   if(it.kind !== 'absenz' && !it.pkk && !it._prov && !istOffen(it) && RESR.length){ const m0 = it.mid; it.mid = '_'; compute(); const rk = resKonflikt(m0, it.s, it.e); it.mid = m0; compute();
     if(rk && !(await resFrage(rk, pt))) return 'ab'; }
   if(!r || r.ok) return 'ok';
+  if(!kuerzbar(r, lang)) return 'ab'; // passt nicht → ruhig zurück an den alten Platz
   const was = r.o ? `«${esc(labOf(r.o))}»` : 'schon etwas';
-  if(lang){ const w = await platzFrage(pt, `Die Lücke ist ${tageTxt(r.fehlt / 2)} zu kurz – dort ist ${was} eingeplant.`, r.nKurz ? `Auf ${tageTxt(r.nKurz / 2)} einkürzen` : null);
+  if(lang){ const w = await platzFrage(pt, `Die Lücke ist ${tageTxt(r.fehlt / 2)} zu kurz – dort ist ${was} eingeplant.`, `Auf ${tageTxt(r.nKurz / 2)} einkürzen`);
     if(w === 'kurz'){ it.e = r48(r.eKurz); it.soll = r.nKurz / 2; } return w === 'ab' ? 'ab' : 'ok'; }
-  const w = await platzFrage(pt, `Dort ist ${was} eingeplant.`, r.kurz ? 'Einkürzen' : null);
+  const w = await platzFrage(pt, `Dort ist ${was} eingeplant.`, 'Einkürzen');
   if(w === 'kurz') Object.assign(it, r.kurz); return w === 'ab' ? 'ab' : 'ok'; }
 // Lange Aufträge, in die etwas hinein- oder aus denen etwas herausgelegt wurde: Ende so, dass die Arbeitstage gleich bleiben.
 // Hinten kein Platz = Ende bleibt, der Balken zeigt rot «x von y T». Rückgabe [{ h, e0 }] fürs Rückgängig.
@@ -5201,7 +5205,7 @@ function zettelVoll(d, it, x, y){ const p = d.pl; if(!p) return; const lang = it
   const dauer = lang ? (d.mode === 'move' && d.tz ? tageTxt(d.tz / 2) : tageTxt(p.n / 2)) : '';
   const diff = d.mode !== 'move' && lang ? (v => v ? ` (${v > 0 ? '+' : '−'}${fmtN(Math.abs(v))})` : '')(Math.round(p.n - d.nR0) / 2) : '';
   const was = d.mode === 'move' ? (d.copy ? 'Kopieren' : 'Verschieben') : d.mode === 'r' ? 'Ende ziehen' : 'Anfang ziehen';
-  const fehlt = p.ok ? '' : p.fehlt ? rot(`${tageTxt(p.fehlt / 2)} zu wenig`) : rot(p.o ? `«${esc(labOf(p.o))}» im Weg` : 'überschneidet');
+  const fehlt = p.ok ? '' : !kuerzbar(p, d.mode === 'move' && !!d.tz) ? rot('passt hier nicht') : p.fehlt ? rot(`${tageTxt(p.fehlt / 2)} zu wenig`) : rot(p.o ? `«${esc(labOf(p.o))}» im Weg` : 'überschneidet');
   if(d.mode === 'move' && d.weg) zettel(x, y, 'Hier nicht möglich · loslassen = zurück');
   else zettel(x, y, `${was} · ${lang ? esc(spanneTxt(it.s, it.e)) + ' · ' + dauer + diff : esc(spanLabel(it))}${it.mid !== d.mid0 ? ' · ' + esc(first(P[it.mid]?.name || '')) : ''}${fehlt}`); }
 function unterwegs(d, it, x, y, du){ const pp = d.peilPt;
