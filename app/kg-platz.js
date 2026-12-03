@@ -22,12 +22,11 @@
   function platz(b, andere, frei){
     const N = Math.max(1, Math.round(b.n)), tageB = b.tage ?? N / 2, cap = Math.floor(N / 3 + EPS);
     let k = Math.floor(b.s * 2 + EPS);
-    // Start: über Nicht-Arbeits-Halbtage und kürzere Einträge hinweg (Absenz immer)
+    // Start: nur über Nicht-Arbeits-Halbtage und Absenzen hinweg. Liegt dort ein kürzerer Eintrag, wird er wie mittendrin
+    // übersprungen (zählt zur Drittel-Grenze) – so springt der Balken nie weit weg von der Maus.
     for(let g = 0; g < 4000; g++, k++){
       if(frei(k)) continue;
-      const os = andere.filter(o => ueber(o, k / 2, (k + 1) / 2));
-      if(os.some(o => o.absenz)) continue;
-      if(os.length && os.every(o => o.tage < tageB - EPS)) continue;
+      if(andere.some(o => o.absenz && ueber(o, k / 2, (k + 1) / 2))) continue;
       break;
     }
     const s = Math.max(b.s, k / 2);
