@@ -173,6 +173,9 @@ html.bp-fenster #zuBtn:hover{background:rgba(255,255,255,.12)!important;color:#f
 .tag.fei{background:#FAEBB0;color:#8A6410;font-size:11.5px;overflow:hidden;}
 .tag{position:relative;} .tplus{position:absolute;right:4px;top:-8px;width:16px;height:16px;border-radius:50%;border:1px solid #DCE1E6;background:#fff;color:#4C5C70;display:none;align-items:center;justify-content:center;padding:0;cursor:pointer;z-index:3;} .tag:hover .tplus{display:flex;} .tplus:hover{background:#323E4E;color:#fff;border-color:#323E4E;}
 .tag.ziel-linie{box-shadow:inset 0 2px 0 #323E4E;}
+.bpundo{display:inline-flex;align-items:center;gap:1px;height:34px;padding:0 2px;border-radius:9px;background:rgba(255,255,255,.08);flex-shrink:0;} .bpundo.hidden{display:none;}
+.bpundo button{all:unset;box-sizing:border-box;cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:#fff;}
+.bpundo button:hover:not(:disabled){background:rgba(255,255,255,.14);} .bpundo button:disabled{color:rgba(255,255,255,.32);cursor:default;}
 .zelle{border-bottom:1px solid #DCE1E6;border-left:1px solid #E3E7EC;}
 .zelle.frei{background:#F5F7F9;} .zelle.fei{background:#FCF5D8;}
 .zelle.ziel-tag{background:#D6E7F4!important;box-shadow:inset 0 2px 0 #323E4E;}
@@ -240,6 +243,7 @@ html.bp-fenster #zuBtn:hover{background:rgba(255,255,255,.12)!important;color:#f
   <a href="einsatzplaner-live-v1.html#plan">Planer</a>
   <a href="bauprogramm-live-v1.html" class="on">Bauprogramm</a>
 </div></nav>
+<span class="bpundo hidden" data-kg-seite="links" id="bpUndo"><button type="button" id="undoBtn" title="Zurück (Ctrl+Z)" aria-label="Zurück" disabled></button><button type="button" id="redoBtn" title="Vorwärts (Ctrl+Y)" aria-label="Vorwärts" disabled></button></span>
 <span class="bptitel" data-kg-seite="links" id="bpTitel">Bauprogramme</span>
 <label class="lbl" data-kg-seite="mitte" style="display:none">Start <input class="t" type="date" id="start"></label>
 <span class="kg-seg" data-kg-seite="mitte" id="springen"><button type="button" data-spr="anfang" title="Zum Anfang (mit einer Woche davor)">Anfang</button><button type="button" data-spr="mitte" title="In die Mitte von Programm und Planer-Balken">Mitte</button><button type="button" data-spr="ende" title="Zum Ende (mit einer Woche danach)">Ende</button></span>
@@ -321,7 +325,26 @@ async function zeigeListe(){
 
 // ---------------------------------------------------------------- Grunddaten: Feiertage, Kunden mit Auftrag
 let FEIERTAGE = {};
-async function ladeGrund(){ const { data } = await sb.from('planer_feiertag').select('datum,name'); (data || []).forEach(x => FEIERTAGE[x.datum] = x.name); }
+async function ladeGrund(){
+  const [{ data }, { data: fer }, { data: fa }] = await Promise.all([sb.from('planer_feiertag').select('datum,name'), sb.from('planer_ferien').select('*').eq('art', 'betrieb'), sb.from('planer_ferien_ausnahme').select('*')]);
+  (data || []).forEach(x => FEIERTAGE[x.datum] = x.name);
+  betriebsferien(fer || [], fa || []);
+}
+// Betriebsferien wie im Planer (planer_ferien art betrieb, pro Jahr anpassbar über planer_ferien_ausnahme): das Programm springt darüber
+let BETRIEB = {};
+function betriebsferien(fer, fa){
+  const kwMontag = (y, w) => { const j4 = new Date(y, 0, 4, 12); return new Date(y, 0, 4 - ((j4.getDay() + 6) % 7) + (w - 1) * 7, 12); };
+  const j0 = new Date().getFullYear();
+  fer.forEach(f => { for(let y = j0 - 1; y <= j0 + 3; y++){
+    const x = fa.find(a => a.ferien_id === f.id && a.jahr === y); if(x?.weg) continue;
+    let s, e;
+    if(x?.von && x?.bis){ s = new Date(x.von + 'T12:00'); e = new Date(x.bis + 'T12:00'); }
+    else if(f.von_md){ const [m1, t1] = f.von_md.split('-').map(Number), [m2, t2] = (f.bis_md || f.von_md).split('-').map(Number); s = new Date(y, m1 - 1, t1, 12); e = new Date(m2 * 100 + t2 < m1 * 100 + t1 ? y + 1 : y, m2 - 1, t2, 12); }
+    else if(f.von_kw){ const n = ((((f.bis_kw || f.von_kw) - f.von_kw) % 52) + 52) % 52 + 1; s = kwMontag(y, f.von_kw); e = plus(s, 7 * (n - 1) + 4); }
+    else continue;
+    for(let d = new Date(s); d <= e; d = plus(d, 1)) BETRIEB[iso(d)] = f.name || 'Betriebsferien';
+  } });
+}
 const kname = k => k.name || k.firma || [k.vorname, k.nachname].filter(Boolean).join(' ') || '(ohne Name)';
 // ---------------------------------------------------------------- Quellen eines Kunden → Baum
 let KUNDE = null, PROG = null, KNOTEN = {}, WURZELN = [];
@@ -444,6 +467,7 @@ function aufbauGruppen(zeilen){
   B = zeilen.filter(r => !r.los).map(neuAus);
   VOR = zeilen.filter(r => r.los).map(neuAus);   // eigene Einträge im Vorrat (Gerüst)
   NEU = 0;
+  HIST = []; HZ = 0; setTimeout(merken, 0);
   if(zeilen.length) return;   // bestehendes Programm: nichts automatisch dazu, Neues steht im Gerüst
 }
 // Blätter und Angebote
@@ -498,7 +522,7 @@ function rechnen(){
 }
 const startDatum = () => new Date(($('start').value || iso(new Date())) + 'T12:00');
 // Arbeitstag: kein Wochenende, kein Feiertag und der Vorarbeiter ist nicht abwesend (Ferien, freier Tag …) – wie im Planer, das Programm springt darüber
-const arbeitstag = d => d.getDay() !== 0 && d.getDay() !== 6 && !FEIERTAGE[iso(d)] && !VA_ABW[iso(d)];
+const arbeitstag = d => d.getDay() !== 0 && d.getDay() !== 6 && !FEIERTAGE[iso(d)] && !BETRIEB[iso(d)] && !VA_ABW[iso(d)];
 let VA_ABW = {};
 function vaAbwesenheiten(){ VA_ABW = {}; const va = PL.find(x => x.va); if(!va) return;
   va.abw.forEach(x => { for(let d = D(x.von); d <= D(x.bis); d = plus(d, 1)) VA_ABW[iso(d)] = x.t || 'abwesend'; }); }
@@ -676,7 +700,7 @@ function zeichnen(){
   const besetzt = new Set(); B.forEach(p => (p.W || []).forEach(x => besetzt.add(iso(x))));
   tage.forEach((d, i) => {
     const plusK = DARF && besetzt.has(iso(d)) ? `<button type="button" class="tplus" data-plus="${i}" title="Eintrag hier einfügen" aria-label="Eintrag hier einfügen">${ic('plus', 10)}</button>` : '';
-    const fei = FEIERTAGE[iso(d)] || (d.getDay() % 6 && VA_ABW[iso(d)] ? (PL.find(x => x.va)?.kurz || '') + ': ' + VA_ABW[iso(d)] : null), frei = !arbeitstag(d), kl = FEIERTAGE[iso(d)] ? ' fei' : frei ? ' frei' : '';
+    const fei = FEIERTAGE[iso(d)] || (d.getDay() % 6 && BETRIEB[iso(d)]) || (d.getDay() % 6 && VA_ABW[iso(d)] ? (PL.find(x => x.va)?.kurz || '') + ': ' + VA_ABW[iso(d)] : null), frei = !arbeitstag(d), kl = FEIERTAGE[iso(d)] ? ' fei' : frei ? ' frei' : '';
     h += `<div class="plz${kl}" style="grid-column:1/${nP + 1};grid-row:${i + 2}"></div>`;
     h += `<div class="tag${kl}" data-i="${i}" style="grid-column:${cT};grid-row:${i + 2}"><b>${WT[d.getDay()]}</b>${fei ? esc(fei) : kurz(d)}${plusK}</div>`;
     for(let c = cA; c <= cA + 3; c++) h += `<div class="zelle${kl}"${c === cA ? ` data-di="${i}"` : ''} style="grid-column:${c};grid-row:${i + 2}"></div>`;
@@ -970,12 +994,44 @@ function detail(){
   $('dOk').onclick = () => { gewaehlt = null; zeichnen(); };
 }
 
+// ---------------------------------------------------------------- Zurück / Vorwärts (Stände dieser Sitzung, jeder gespeicherte Stand ein Schritt)
+let HIST = [], HZ = 0;
+const stand = () => JSON.stringify({ B: B.map(({ W, seg, von, bis, konflikt, ...r }) => r), VOR: VOR.map(({ W, seg, von, bis, konflikt, ...r }) => r), start: $('start').value });
+function merken(){
+  if(!DARF || !KUNDE) return;
+  const s = stand(); if(HIST[HZ] === s) return;
+  HIST = HIST.slice(0, HZ + 1); HIST.push(s); if(HIST.length > 80) HIST.shift(); HZ = HIST.length - 1; undoKnoepfe();
+}
+function undoKnoepfe(){
+  const box = $('bpUndo'); if(!box) return;
+  box.classList.toggle('hidden', !DARF || !KUNDE);
+  $('undoBtn').disabled = HZ <= 0; $('redoBtn').disabled = HZ >= HIST.length - 1;
+}
+function schritt(r){
+  const z = HZ + r; if(z < 0 || z >= HIST.length) return;
+  HZ = z; const s = JSON.parse(HIST[HZ]);
+  B = s.B; VOR = s.VOR; $('start').value = s.start;
+  if(gewaehlt && !B.some(p => p.id === gewaehlt)) gewaehlt = null;
+  undoKnoepfe(); zeichnen(); clearTimeout(speicherTimer); speicherTimer = setTimeout(speichern, 300);
+}
+$('undoBtn').innerHTML = ic('schrittZurueck', 18); $('redoBtn').innerHTML = ic('schrittVor', 18);
+$('undoBtn').addEventListener('click', () => schritt(-1));
+$('redoBtn').addEventListener('click', () => schritt(1));
+addEventListener('keydown', e => {
+  if(!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  if(k === 'z' && !e.shiftKey){ e.preventDefault(); schritt(-1); }
+  else if(k === 'y' || (k === 'z' && e.shiftKey)){ e.preventDefault(); schritt(1); }
+});
+
 // ---------------------------------------------------------------- Speichern (nach jeder Änderung, kurz verzögert)
 let speicherTimer = null;
 function geaendert(){ zeichnen(); clearTimeout(speicherTimer); speicherTimer = setTimeout(speichern, 500); }
 async function speichern(){
   clearTimeout(speicherTimer); speicherTimer = null;
   if(!DARF || !KUNDE) return;
+  merken();
   if(!PROG){
     const { data, error } = await sb.from('bauprogramm').insert({ kunde_id: KUNDE.id, einsatz_id: EINSATZ.id, ab_ids: ABSEL, start: $('start').value || iso(new Date()) }).select('*').single();
     if(error){ toast('Speichern fehlgeschlagen: ' + error.message, true); return; }
@@ -1028,7 +1084,7 @@ function druckTabelle(){
     ws.forEach((w, wi) => {
       rows += '<tbody class="wk">';
       for(let i = 0; i < 6; i++){
-        const d = plus(w, i), t = iso(d), fei = FEIERTAGE[t], e = proTag[t] || [], ab = abw[t] || [], sa = i === 5;
+        const d = plus(w, i), t = iso(d), fei = FEIERTAGE[t] || (i < 5 && BETRIEB[t]), e = proTag[t] || [], ab = abw[t] || [], sa = i === 5;
         const z = k => e.map(x => esc(x[k] || '')).filter(Boolean).join('<br>');
         const ar = fei ? esc(fei) : e.map(x => `${x.ueber ? `<small>${esc(x.ueber)}</small>` : ''}${esc(x.arbeit)}`).join('<br>');
         const voll = sa && (e.length || ab.length);
