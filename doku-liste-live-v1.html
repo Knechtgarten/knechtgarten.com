@@ -36,6 +36,9 @@
 .li-ki{color:#8B9097;font-style:italic;font-size:12.5px;}
 .li-heute td{background:#D6E7F4!important;} .li-bald td{background:#EEF5FA;}
 .li-leer{color:#8B9097;}
+.li-spw{display:flex;flex-wrap:wrap;gap:6px;}
+.li-spw button{all:unset;box-sizing:border-box;cursor:pointer;height:30px;padding:0 12px;border-radius:15px;border:1px solid #D5DBE1;background:#fff;color:#8B9097;font-size:13px;display:inline-flex;align-items:center;}
+.li-spw button[aria-pressed="true"]{background:#323E4E;border-color:#323E4E;color:#fff;}
 #kgdDruck{font-family:Arial,Helvetica,sans-serif;color:#232B35;}
 .dr h1{font-size:16pt;margin:0 0 4mm;color:#323E4E;font-weight:600;} .dr table{width:100%;border-collapse:collapse;font-size:9pt;}
 .dr th{text-align:left;border-bottom:1.5pt solid #323E4E;padding:2mm 2mm;font-size:8pt;text-transform:uppercase;color:#4C5C70;}
@@ -80,11 +83,32 @@ function drucken(titel, kopf, zeilen, klassen){
   window.print();
 }
 
+// Vor Export/Druck: Spalten mit Knöpfen wählen (pro Liste gemerkt). Gibt die gewählten Spalten-Nummern zurück oder null.
+async function spaltenWahl(was, kopf){
+  const key = 'kgd-spalten-' + LISTE, gem = KGD.lsGet(key, null);
+  const an = new Set(kopf.map((_, i) => i).filter(i => !gem || gem.includes(kopf[i])));
+  if(!an.size) kopf.forEach((_, i) => an.add(i));
+  const ok = await KGD.dialog(`<h3>${was}</h3><p>Welche Spalten?</p><div class="li-spw">${kopf.map((k, i) => `<button type="button" data-sp="${i}" aria-pressed="${an.has(i)}">${KGD.esc(k)}</button>`).join('')}</div>`,
+    [['Abbrechen', 'ghost', null], [was, 'prim', true]],
+    dlg => dlg.addEventListener('click', e => { const b = e.target.closest('[data-sp]'); if(!b) return; const i = +b.dataset.sp;
+      an.has(i) ? an.delete(i) : an.add(i); b.setAttribute('aria-pressed', an.has(i)); }));
+  if(!ok || !an.size) return null;
+  KGD.lsSet(key, kopf.filter((_, i) => an.has(i)));
+  return [...an].sort((a, b) => a - b);
+}
+// Knöpfe «Excel (CSV)» und «Drucken / PDF» einer Liste: titel() / zeilen() / klassen() werden erst beim Klick gelesen
+function exportKnoepfe(titel, kopf, zeilen, klassen){
+  const nur = (ix, z) => ix.map(i => z[i]);
+  $('btnCsv').onclick = async () => { const ix = await spaltenWahl('Exportieren', kopf); if(ix) csvLaden(titel(), nur(ix, kopf), zeilen().map(z => nur(ix, z))); };
+  $('btnDruck').onclick = async () => { const ix = await spaltenWahl('Drucken', kopf); if(ix) drucken(titel(), nur(ix, kopf), zeilen().map(z => nur(ix, z)), klassen && klassen()); };
+}
+
 async function aufbau(main){
   const st = document.createElement('style'); st.textContent = '@page{size:A4 landscape;margin:12mm;} @media print{#kgdDruck{display:block!important;}}'; document.head.appendChild(st);
   const ic = KGD.ic;
   $('btnCsv').innerHTML = ic('herunterladen', 14) + 'Excel (CSV)'; $('btnDruck').innerHTML = ic('drucken', 14) + 'Drucken / PDF';
   if(LISTE === 'geburtstage') return geburtstage(main);
+  if(LISTE === 'fahrzeuge') return fahrzeuge(main);
   return fotoliste(main);
 }
 
@@ -169,37 +193,62 @@ async function fotoliste(main){
   const zeilenExport = () => sicht().map(x => [x.prio || '', x.kunde?.name || '', adr(x.kunde), tel(x.kunde), mail(x.kunde), x.was || '', x.bemerkung || '', x.jahr, x.fotografiert_am ? KGD.datumKurz(x.fotografiert_am) : '']);
   const KOPF = ['Prio', 'Kunde', 'Adresse', 'Telefon', 'Mail', 'Was fotografieren', 'Bemerkung', 'Jahr', 'Fotografiert'];
   const titel = () => tab === 'fertig' ? 'Fotoliste – fotografiert' : 'Fotoliste ' + tab;
-  $('btnCsv').onclick = () => csvLaden(titel(), KOPF, zeilenExport());
-  $('btnDruck').onclick = () => drucken(titel(), KOPF.slice(0, 7), zeilenExport().map(z => z.slice(0, 7)), sicht().map(x => x.prio && x.prio < 3 ? 'p' + x.prio : ''));
+  exportKnoepfe(titel, KOPF, zeilenExport, () => sicht().map(x => x.prio && x.prio < 3 ? 'p' + x.prio : ''));
   await laden();
 }
 
 // ---------------------------------------------------------------- Geburtstagsliste
+// Alle aktiven Mitarbeitenden (auch ohne Login), Funktion aus den Merkmalen (Kontakte › Mitarbeitende). AHV sehen alle, die die Liste sehen (nur Büro).
 async function geburtstage(main){
   const { esc, sb } = KGD;
   document.title = 'Geburtstagsliste – Doku-Tools';
   $('jahre').remove();
-  const { data: ich } = await sb.from('benutzer').select('rolle').eq('id', KGD.ich).maybeSingle();
-  const admin = ich?.rolle === 'admin';
-  const { data, error } = await sb.from('benutzer').select('id,anzeigename,name_dokumente,geburtsdatum,ahv_nr,aktiv').eq('aktiv', true);
+  const { data, error } = await sb.from('benutzer').select('id,anzeigename,name_dokumente,geburtsdatum,ahv_nr,benutzer_merkmal(merkmal(name,sortierung))').eq('aktiv', true);
   main.innerHTML = `<div class="li-wrap"><div class="li-kopf"><a href="doku-live-v1.html">Dokumente ›</a><h2>Geburtstagsliste</h2><small id="anz"></small></div><div id="gl"></div></div>`;
   if(error){ $('gl').innerHTML = `<p class="kgd-hinweis">Nicht verfügbar: ${esc(error.message)}</p>`; return; }
   const heute = new Date(); heute.setHours(0, 0, 0, 0);
   const P = (data || []).map(p => {
     const name = p.name_dokumente || p.anzeigename || '';
-    if(!p.geburtsdatum) return { name, ahv: p.ahv_nr };
+    const fkt = (p.benutzer_merkmal || []).map(x => x.merkmal).filter(Boolean).sort((a, b) => (a.sortierung || 0) - (b.sortierung || 0)).map(m => m.name).join(', ');
+    if(!p.geburtsdatum) return { name, fkt, ahv: p.ahv_nr };
     const [y, m, d] = p.geburtsdatum.split('-').map(Number);
     let n = new Date(heute.getFullYear(), m - 1, d); if(n < heute) n = new Date(heute.getFullYear() + 1, m - 1, d);
-    return { name, ahv: p.ahv_nr, y, m, d, tage: Math.round((n - heute) / 864e5), alter: n.getFullYear() - y };
+    return { name, fkt, ahv: p.ahv_nr, y, m, d, tage: Math.round((n - heute) / 864e5) };
   }).sort((a, b) => (a.m || 99) - (b.m || 99) || (a.d || 0) - (b.d || 0) || a.name.localeCompare(b.name, 'de'));
   $('anz').textContent = P.length + ' Personen';
-  const kopf = ['Name', 'Geburtstag', 'Jahrgang', 'Wird', 'In'].concat(admin ? ['AHV-Nummer'] : []);
-  const zeile = p => [p.name, p.m ? `${p.d}. ${MON[p.m - 1]}` : 'fehlt', p.y || '', p.m ? p.alter : '', p.m ? (p.tage === 0 ? 'heute' : p.tage === 1 ? 'morgen' : p.tage + ' Tagen') : ''].concat(admin ? [p.ahv || ''] : []);
-  $('gl').innerHTML = `<div class="kgd-tab li-tab"><table><thead><tr>${kopf.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>
-    ${P.map(p => `<tr class="${p.m && p.tage === 0 ? 'li-heute' : p.m && p.tage <= 14 ? 'li-bald' : ''}">${zeile(p).map((v, i) => `<td${i === 1 && !p.m ? ' class="li-leer"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="kgd-hinweis">Kommt automatisch aus Kontakte › Mitarbeitende. Hellblau = Geburtstag in den nächsten 14 Tagen.</p>`;
-  $('btnCsv').onclick = () => csvLaden('Geburtstagsliste', kopf.slice(0, 3).concat(admin ? ['AHV-Nummer'] : []), P.map(p => [p.name, p.m ? `${p.d}.${p.m}.` : '', p.y || ''].concat(admin ? [p.ahv || ''] : [])));
-  $('btnDruck').onclick = () => drucken('Geburtstagsliste', kopf.slice(0, 3).concat(admin ? ['AHV-Nummer'] : []), P.map(p => [p.name, p.m ? `${p.d}. ${MON[p.m - 1]}` : '', p.y || ''].concat(admin ? [p.ahv || ''] : [])));
+  const KOPF = ['Name', 'Funktion', 'Geburtstag', 'Jahrgang', 'AHV-Nummer'];
+  const zeile = p => [p.name, p.fkt, p.m ? `${p.d}. ${MON[p.m - 1]}` : '', p.y || '', p.ahv || ''];
+  $('gl').innerHTML = `<div class="kgd-tab li-tab"><table><thead><tr>${KOPF.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>
+    ${P.map(p => `<tr class="${p.m && p.tage === 0 ? 'li-heute' : p.m && p.tage <= 14 ? 'li-bald' : ''}">${zeile(p).map((v, i) => i === 2 && !p.m ? '<td class="li-leer">fehlt</td>' : `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="kgd-hinweis">Kommt automatisch aus Kontakte › Mitarbeitende (Funktion = Merkmale). Hellblau = Geburtstag in den nächsten 14 Tagen.</p>`;
+  exportKnoepfe(() => 'Geburtstagsliste', KOPF, () => P.map(zeile));
+}
+
+// ---------------------------------------------------------------- Fahrzeugliste
+// Jedes Fahrzeug (Stück) aus den Maschinen-Kategorien mit «Jedes Stück einzeln» (Kachel «Fahrzeuge»)
+async function fahrzeuge(main){
+  const { esc, sb } = KGD;
+  document.title = 'Fahrzeugliste – Doku-Tools';
+  $('jahre').remove();
+  main.innerHTML = `<div class="li-wrap"><div class="li-kopf"><a href="doku-live-v1.html">Dokumente ›</a><h2>Fahrzeugliste</h2><small id="anz"></small></div><div id="fl"></div></div>`;
+  const { data: ks } = await sb.from('wissen_kategorie').select('id').eq('einzeln', true);
+  const { data: es, error } = await sb.from('wissen_eintrag').select('id,titel,untertitel,geraeteart,wissen_exemplar(id,nummer,zustaendig,steckbrief,archiviert_am)')
+    .in('kategorie_id', (ks || []).map(k => k.id)).is('archiviert_am', null);
+  if(error){ $('fl').innerHTML = `<p class="kgd-hinweis">Nicht verfügbar: ${esc(error.message)}</p>`; return; }
+  const wert = (x, l) => (x.steckbrief || []).find(r => r.label === l)?.wert || '';
+  const F = (es || []).flatMap(e => (e.wissen_exemplar || []).filter(x => !x.archiviert_am).map(x => ({ e, x })));
+  const { data: sv } = F.length ? await sb.from('wissen_service_erledigt').select('exemplar_id,datum,erstellt_am,arbeit,art').eq('erledigt', true).in('exemplar_id', F.map(f => f.x.id)) : { data: [] };
+  const letzter = id => (sv || []).filter(s => s.exemplar_id === id && s.art === 'Service').sort((a, b) => String(b.datum || b.erstellt_am).localeCompare(String(a.datum || a.erstellt_am)))[0];
+  const Z = F.map(({ e, x }) => { const s = letzter(x.id);
+    return { nr: x.nummer || '', z: [x.nummer || '', wert(x, 'Marke / Modell') || e.untertitel || e.titel, e.geraeteart || '', x.zustaendig || '', wert(x, 'Anschaffungsjahr'),
+      s ? `${KGD.datumKurz(s.datum || s.erstellt_am)} · ${s.arbeit || 'Service'}` : '', wert(x, 'Versicherung')] }; })
+    .sort((a, b) => a.nr.localeCompare(b.nr, 'de', { numeric: true }));
+  const KOPF = ['Kennzeichen', 'Fahrzeug', 'Art', 'Fahrer', 'Anschaffungsjahr', 'Letzter Service', 'Versicherung'];
+  $('anz').textContent = Z.length + ' Fahrzeuge';
+  $('fl').innerHTML = `<div class="kgd-tab li-tab"><table><thead><tr>${KOPF.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>
+    ${Z.map(r => `<tr>${r.z.map((v, i) => `<td${i === 0 ? ' style="font-weight:600"' : ''}>${esc(v) || (i === 3 || i === 4 || i === 5 ? '<span class="li-leer">–</span>' : '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="kgd-hinweis">Kommt automatisch aus <a href="maschinen-live-v1.html">Maschinen › Fahrzeuge</a>. Ändern dort beim Fahrzeug.</p>`;
+  exportKnoepfe(() => 'Fahrzeugliste', KOPF, () => Z.map(r => r.z));
 }
 
 KGD.start(aufbau);
