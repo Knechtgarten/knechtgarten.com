@@ -171,6 +171,8 @@ html.bp-fenster #zuBtn:hover{background:rgba(255,255,255,.12)!important;color:#f
 .ggr:hover{opacity:1;box-shadow:0 0 0 2px rgba(50,62,78,.18);} .ggr.as{margin-right:2px;} .ggr.ang{margin-right:10px;}
 .tag.frei{background:#F5F7F9;color:#A3B0BE;font-size:9px;line-height:10px;overflow:hidden;} .tag.frei b{color:#A3B0BE;}
 .tag.fei{background:#FAEBB0;color:#8A6410;font-size:11.5px;overflow:hidden;}
+.tag{position:relative;} .tplus{position:absolute;right:4px;top:-8px;width:16px;height:16px;border-radius:50%;border:1px solid #DCE1E6;background:#fff;color:#4C5C70;display:none;align-items:center;justify-content:center;padding:0;cursor:pointer;z-index:3;} .tag:hover .tplus{display:flex;} .tplus:hover{background:#323E4E;color:#fff;border-color:#323E4E;}
+.tag.ziel-linie{box-shadow:inset 0 2px 0 #323E4E;}
 .zelle{border-bottom:1px solid #DCE1E6;border-left:1px solid #E3E7EC;}
 .zelle.frei{background:#F5F7F9;} .zelle.fei{background:#FCF5D8;}
 .zelle.ziel-tag{background:#D6E7F4!important;box-shadow:inset 0 2px 0 #323E4E;}
@@ -438,7 +440,7 @@ async function ladePlaner(kundeId){
 // Programm = Liste einzelner Felder (B). Neues Programm startet leer, alles liegt im Gerüst (Vorrat).
 // Fehlende Angebote/Arbeitsschritte (neu dazugekommen) werden hinten angehängt, wenn schon ein Programm besteht.
 function aufbauGruppen(zeilen){
-  const neuAus = r => ({ id: r.id, teile: r.teile || [], name: r.name, extra: r.extra || 0, team: r.team || TEAM, fix: r.fix, mat: r.mat, sub: r.sub, notiz: r.notiz });
+  const neuAus = r => ({ id: r.id, teile: r.teile || [], name: r.name, extra: r.extra || 0, team: r.team || TEAM, fix: r.fix, mat: r.mat, sub: r.sub, notiz: r.notiz, in_feld: r.in_feld || null, nach: r.nach ?? null });
   B = zeilen.filter(r => !r.los).map(neuAus);
   VOR = zeilen.filter(r => r.los).map(neuAus);   // eigene Einträge im Vorrat (Gerüst)
   NEU = 0;
@@ -452,7 +454,7 @@ const pal = f => KG.palette[f] || KG.palette.grau;
 
 // ---------------------------------------------------------------- Felder im Programm
 let B = [], VOR = [], ANG = [], NEU = 0, GERUEST = (() => { try{ return localStorage.getItem('bp-geruest') !== '0'; }catch(e){ return true; } })();
-const neuerTeil = (teile, mehr) => ({ id: crypto.randomUUID(), teile, name: null, extra: 0, team: TEAM, fix: null, mat: null, sub: null, notiz: null, ...mehr });
+const neuerTeil = (teile, mehr) => ({ id: crypto.randomUUID(), teile, name: null, extra: 0, team: TEAM, fix: null, mat: null, sub: null, notiz: null, in_feld: null, nach: null, ...mehr });
 const imProgramm = leaf => B.some(p => p.teile.includes(leaf));
 const feldVon = leaf => B.find(p => p.teile.includes(leaf));
 // eigener Eintrag aus dem Vorrat zurück ins Programm (hinten anhängen, Ablegen setzt dann die Stelle)
@@ -473,13 +475,25 @@ function rechnen(){
   const nexter = d => { let x = new Date(d); while(!arbeitstag(x)) x = plus(x, 1); return x; };
   B = B.filter(p => p.teile.length || p.name);
   let d = nexter(startDatum());
+  // Eingefügte Einträge (in_feld/nach): laufen innerhalb ihres Felds nach «nach» Arbeitstagen, das Feld läuft danach weiter
+  const ids = new Set(B.map(p => p.id)), einschub = p => p.in_feld && p.in_feld !== p.id && ids.has(p.in_feld);
+  const legen = (p, tiefe) => {
+    p.konflikt = false; p.W = []; p.seg = [];
+    const rein = tiefe < 5 ? B.filter(q => q.in_feld === p.id && einschub(q)) : [];
+    const n = teilTage(p);
+    for(let k = 0; k <= n; k++){
+      rein.filter(q => Math.min(Math.max(0, q.nach || 0), n) === k).forEach(q => { if(k > 0 && k < n && p.seg[p.seg.length - 1] !== null) p.seg.push(null); legen(q, tiefe + 1); });
+      if(k === n) break;
+      if(!p.seg.length || p.seg[p.seg.length - 1] === null){ if(p.seg.length) p.seg.pop(); p.seg.push([p.W.length, p.W.length]); }
+      p.W.push(new Date(d)); p.seg[p.seg.length - 1][1] = p.W.length - 1; d = nexter(plus(d, 1));
+    }
+    p.von = p.W[0]; p.bis = p.W[p.W.length - 1];
+  };
   B.forEach(p => {
-    p.konflikt = false;
+    if(einschub(p)) return;
     // Eintrag bleibt dort, wo er hingezogen wurde (p.fix = gewünschter Beginn); stösst das vorherige Feld an, rutscht er einfach nach
     if(p.fix){ const f = nexter(new Date(p.fix + 'T12:00')); if(f > d) d = f; }
-    p.von = new Date(d); let rest = teilTage(p), e = new Date(d);
-    while(rest > 1){ e = plus(e, 1); if(arbeitstag(e)) rest--; }
-    p.bis = e; d = nexter(plus(e, 1));
+    legen(p, 0);
   });
 }
 const startDatum = () => new Date(($('start').value || iso(new Date())) + 'T12:00');
@@ -494,6 +508,20 @@ function einfuegen(leaves, idx, fix){
   B.forEach(p => p.teile = p.teile.filter(id => !leaves.includes(id)));
   const neu = neuerTeil(leaves, { fix: fix || null });
   B.splice(Math.max(0, Math.min(idx, B.length)), 0, neu); gewaehlt = neu.id; geaendert();
+}
+// Eintrag m vor Tag d einfügen: mitten in einem Feld = Feld dort unterbrechen (läuft danach weiter), am Anfang eines Felds = davor
+function vorTagEinfuegen(d, m){
+  const t = iso(d), q = B.find(p => p !== m && (p.W || []).some(x => iso(x) === t)); if(!q) return false;
+  for(let x = q, n = 0; x && n < 9; x = B.find(y => y.id === x.in_feld), n++) if(x.in_feld === m.id) return false;   // nicht in sich selbst
+  const k = q.W.findIndex(x => iso(x) === t);
+  m.fix = null; m.in_feld = null; m.nach = null;
+  if(k > 0){
+    m.in_feld = q.id; m.nach = k;
+    let j = B.indexOf(q) + 1; B.forEach((x, i) => { if(x.in_feld === q.id && i >= j) j = i + 1; });
+    B.splice(j, 0, m);
+  } else if(q.in_feld && B.some(x => x.id === q.in_feld)){ m.in_feld = q.in_feld; m.nach = q.nach; B.splice(B.indexOf(q), 0, m); }
+  else { m.fix = q.fix || null; q.fix = null; B.splice(B.indexOf(q), 0, m); }
+  return true;
 }
 // Sicherheitsfrage im Stil der Tools (statt Browser-Meldung)
 function frage(titel, text, ja = 'Löschen'){
@@ -644,10 +672,13 @@ function zeichnen(){
   const hilfeKnopf = nH ? `<button type="button" class="hbtn${HILFE ? ' an' : ''}" id="hilfeBtn" title="${HILFE ? 'Mithilfe ausblenden' : `Mithilfe einblenden (${nH})`}" aria-label="${HILFE ? 'Mithilfe ausblenden' : 'Mithilfe einblenden'}">${SVGI(HILFE ? '<path d="M15 5l-7 7 7 7"/>' : '<path d="M9 5l7 7-7 7"/>')}</button>` : '';
   let h = `<div class="kopf pl" style="grid-column:1/${nP + 1};grid-row:1" title="Balken aus dem Planer, nur zum Vergleichen">${hilfeKnopf}</div>`
     + ['Tag', 'Programm', 'Spez. Material', 'Lieferant', 'Notizen'].map((t, i) => `<div class="kopf" style="grid-column:${cT + i};grid-row:1">${t}</div>`).join('');
+  // «+» auf der Linie über jedem Programmtag: Eintrag genau dort einfügen
+  const besetzt = new Set(); B.forEach(p => (p.W || []).forEach(x => besetzt.add(iso(x))));
   tage.forEach((d, i) => {
+    const plusK = DARF && besetzt.has(iso(d)) ? `<button type="button" class="tplus" data-plus="${i}" title="Eintrag hier einfügen" aria-label="Eintrag hier einfügen">${ic('plus', 10)}</button>` : '';
     const fei = FEIERTAGE[iso(d)] || (d.getDay() % 6 && VA_ABW[iso(d)] ? (PL.find(x => x.va)?.kurz || '') + ': ' + VA_ABW[iso(d)] : null), frei = !arbeitstag(d), kl = FEIERTAGE[iso(d)] ? ' fei' : frei ? ' frei' : '';
     h += `<div class="plz${kl}" style="grid-column:1/${nP + 1};grid-row:${i + 2}"></div>`;
-    h += `<div class="tag${kl}" data-i="${i}" style="grid-column:${cT};grid-row:${i + 2}"><b>${WT[d.getDay()]}</b>${fei ? esc(fei) : kurz(d)}</div>`;
+    h += `<div class="tag${kl}" data-i="${i}" style="grid-column:${cT};grid-row:${i + 2}"><b>${WT[d.getDay()]}</b>${fei ? esc(fei) : kurz(d)}${plusK}</div>`;
     for(let c = cA; c <= cA + 3; c++) h += `<div class="zelle${kl}"${c === cA ? ` data-di="${i}"` : ''} style="grid-column:${c};grid-row:${i + 2}"></div>`;
   });
   // Planer-Balken hochkant, an Wochenenden und Feiertagen unterbrochen
@@ -679,10 +710,15 @@ function zeichnen(){
     const ang = p.teile.length ? angebotVon(p.teile[0]) : null, p5 = pal(ang ? famVon(ang) : 'grau'), r1 = zeile(p.von), r2 = zeile(p.bis) + 1, tg = teilTage(p);
     const { W, namen } = tagTexte(p), nTs = p.teile.filter(id => String(id).startsWith('ts:')).length;
     W.forEach((d, i) => { h += `<div class="ztxt${i === 0 ? ' erst' : ''}" style="grid-column:${cA};grid-row:${zeile(d)};background:color-mix(in srgb, ${p5[1]} 9%, #fff)"><span class="adot" style="background:${p5[1]}${i ? ';opacity:.35' : ''}"></span><span class="zt">${esc(namen[i])}</span></div>`; });
-    h += `<div class="blk${p.konflikt ? ' konflikt' : ''}${gewaehlt === p.id ? ' gewaehlt' : ''}"${DARF ? ' draggable="true"' : ''} data-p="${p.id}" style="grid-column:${cA};grid-row:${r1}/${r2}"
-        title="${esc(teilName(p))} · ${tg} T · ${kurz(p.von)}–${kurz(p.bis)}${ang ? ' · ' + esc(angText(ang)) : ''}${nTs > 1 ? '\n' + p.teile.map(id => '– ' + (KNOTEN[id] ? KNOTEN[id].n : '')).join('\n') : ''}">
-      <span class="bk"><span class="dauer">${tg} T</span>${DARF ? `<button type="button" class="ib" data-zurueck="${p.id}" title="${p.teile.length ? 'Zurück ins Gerüst' : 'Eintrag löschen'}" aria-label="${p.teile.length ? 'Zurück ins Gerüst' : 'Eintrag löschen'}">${p.teile.length ? IC.zurueck : ic('trash', 12)}</button>` : ''}</span>
-      ${DARF ? `<span class="griff" data-griff="${p.id}" title="Ziehen = länger/kürzer"></span>` : ''}</div>`;
+    // Unterbrochenes Feld (Eintrag dazwischen eingefügt): ein Rahmen pro Stück, Kopf am ersten, Griff am letzten
+    const segs = p.seg && p.seg.length ? p.seg : [[0, W.length - 1]];
+    segs.forEach(([s0, s1], si) => {
+      const erst = si === 0, letzt = si === segs.length - 1;
+      h += `<div class="blk${p.konflikt ? ' konflikt' : ''}${gewaehlt === p.id ? ' gewaehlt' : ''}${segs.length > 1 ? ' stueck' : ''}"${DARF ? ' draggable="true"' : ''} data-p="${p.id}" style="grid-column:${cA};grid-row:${zeile(W[s0])}/${zeile(W[s1]) + 1}"
+        title="${esc(teilName(p))} · ${tg} T · ${kurz(p.von)}–${kurz(p.bis)}${segs.length > 1 ? ' (unterbrochen)' : ''}${ang ? ' · ' + esc(angText(ang)) : ''}${nTs > 1 ? '\n' + p.teile.map(id => '– ' + (KNOTEN[id] ? KNOTEN[id].n : '')).join('\n') : ''}">
+      ${erst ? `<span class="bk"><span class="dauer">${tg} T</span>${DARF ? `<button type="button" class="ib" data-zurueck="${p.id}" title="${p.teile.length ? 'Zurück ins Gerüst' : 'Eintrag löschen'}" aria-label="${p.teile.length ? 'Zurück ins Gerüst' : 'Eintrag löschen'}">${p.teile.length ? IC.zurueck : ic('trash', 12)}</button>` : ''}</span>` : ''}
+      ${DARF && letzt ? `<span class="griff" data-griff="${p.id}" title="Ziehen = länger/kürzer"></span>` : ''}</div>`;
+    });
     // Material/Subunternehmer/Notiz: Text Zeile für Zeile in den Tageszeilen (zinfo), Eingabefeld darüber (beim Tippen sichtbar)
     W.forEach((d, j) => { ['mat', 'sub', 'notiz'].forEach((f, i) => { h += `<input class="zinfo" type="text" data-zi="${p.id}|${f}|${j}" data-tp="${p.id}" data-feld="${f}" data-j="${j}" style="grid-column:${cA + 1 + i};grid-row:${zeile(d)}" aria-label="${['Spez. Material', 'Lieferant', 'Notiz'][i]} ${kurz(d)}" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"${DARF ? '' : ' readonly'}>`; }); });
   });
@@ -719,7 +755,7 @@ function chips(ende){
 }
 // Text pro Arbeitstag eines Felds: bei mehreren Teilschritten nach ihren Tagen verteilt (wie im Ausdruck)
 function tagTexte(p){
-  const W = []; for(let d = new Date(p.von); d <= p.bis; d = plus(d, 1)) if(arbeitstag(d)) W.push(new Date(d));
+  const W = p.W ? p.W.slice() : []; if(!p.W) for(let d = new Date(p.von); d <= p.bis; d = plus(d, 1)) if(arbeitstag(d)) W.push(new Date(d));
   const ts = p.teile.filter(id => String(id).startsWith('ts:') && KNOTEN[id]), name = teilName(p), namen = new Array(W.length).fill(name);
   if(!p.teile.length){ const zl = String(p.name || '').split(NL); if(zl.length > 1) W.forEach((d, i) => namen[i] = zl[i] || ''); }
   if(ts.length > 1){ let cum = 0; const tot = ts.reduce((s, id) => s + blattTage(KNOTEN[id], p.team), 0) || 1, f = W.length / tot;
@@ -781,7 +817,7 @@ function gruppeSetzen(ids, j, fix){
   const mit = B.filter(x => ids.includes(x.id)); if(!mit.length) return;
   j -= B.slice(0, j).filter(x => ids.includes(x.id)).length;
   B = B.filter(x => !ids.includes(x.id));
-  mit.forEach((m, i) => m.fix = i === 0 ? (fix || null) : null);
+  mit.forEach((m, i) => { m.fix = i === 0 ? (fix || null) : null; if(!ids.includes(m.in_feld)){ m.in_feld = null; m.nach = null; } });
   B.splice(Math.max(0, Math.min(j, B.length)), 0, ...mit);
 }
 function binden(){
@@ -809,7 +845,8 @@ function binden(){
   // Felder ziehen: auf ein anderes Feld = davor/danach, auf einen freien Tag = dort beginnen
   R.querySelectorAll('.blk').forEach(el => el.addEventListener('dragstart', e => { if(e.target.closest('.griff,.ib')){ e.preventDefault(); return; } ziehen = { feld: el.dataset.p }; e.dataTransfer.setData('text/plain', ''); el.classList.add('ziehe'); }));
   const unten = (e, el) => e.clientY > el.getBoundingClientRect().top + el.offsetHeight / 2;
-  const weg = () => R.querySelectorAll('.ziel-o,.ziel-u,.ziel-tag').forEach(x => x.classList.remove('ziel-o', 'ziel-u', 'ziel-tag'));
+  const weg = () => R.querySelectorAll('.ziel-o,.ziel-u,.ziel-tag,.ziel-linie').forEach(x => x.classList.remove('ziel-o', 'ziel-u', 'ziel-tag', 'ziel-linie'));
+  const besetztTag = d => B.some(p => (p.W || []).some(x => iso(x) === iso(d)));
   // Einträge aus dem Gerüst: ganze Offerte = je ein Feld pro Arbeitsschritt, sonst ein Feld
   const ausGeruest = (idx, fix) => { const z0 = ziehen; ziehen = null;
     if(z0.proAs){ const gruppen = []; z0.leaves.forEach(id => { const as = asVon(id); const g = gruppen.find(x => x.as === as); if(g && as) g.l.push(id); else gruppen.push({ as, l: [id] }); });
@@ -825,7 +862,7 @@ function binden(){
     el.addEventListener('drop', e => { if(!ziehen) return; e.preventDefault(); e.stopPropagation(); weg(); let j = B.findIndex(x => x.id === el.dataset.p); if(unten(e, el)) j++;
       if(ziehen.felder){ const ids = ziehen.felder; ziehen = null; if(ids.includes(el.dataset.p)) return; gruppeSetzen(ids, j, null); geaendert(); return; }
       if(ziehen.leaves){ ausGeruest(j); return; }
-      vorHolen(ziehen.feld); const i = B.findIndex(x => x.id === ziehen.feld); ziehen = null; if(i < 0) return; const [m] = B.splice(i, 1); if(i < j) j--; m.fix = null; B.splice(j, 0, m); geaendert(); });
+      vorHolen(ziehen.feld); const i = B.findIndex(x => x.id === ziehen.feld); ziehen = null; if(i < 0) return; const [m] = B.splice(i, 1); m.in_feld = null; m.nach = null; if(i < j) j--; m.fix = null; B.splice(j, 0, m); geaendert(); });
   });
   R.querySelectorAll('.zelle[data-di]').forEach(c => {
     c.addEventListener('dragover', e => { if(!ziehen) return; e.preventDefault(); weg(); c.classList.add('ziel-tag'); });
@@ -841,9 +878,25 @@ function binden(){
         if(k === 0) $('start').value = iso(d);
         gruppeSetzen(ids, jAlt, k === 0 ? null : iso(d)); geaendert(); return; }
       if(ziehen.leaves){ if(erst) $('start').value = iso(d); ausGeruest(j, erst ? null : iso(d)); return; }
-      vorHolen(ziehen.feld); const i = B.findIndex(x => x.id === ziehen.feld); ziehen = null; if(i < 0) return; const [m] = B.splice(i, 1); if(i < j) j--;
+      vorHolen(ziehen.feld); const i = B.findIndex(x => x.id === ziehen.feld); ziehen = null; if(i < 0) return; const [m] = B.splice(i, 1); m.in_feld = null; m.nach = null; if(i < j) j--;
       if(j === 0){ $('start').value = iso(d); m.fix = null; } else m.fix = iso(d);
       B.splice(j, 0, m); geaendert(); });
+  });
+  // «+» auf der Tageslinie: neuer eigener Eintrag (1 Tag) genau dort, Name gleich im Detail eintippen
+  const tagVon = el => plus(T0, +el.dataset.i);
+  R.querySelectorAll('[data-plus]').forEach(b => b.addEventListener('click', e => { e.stopPropagation();
+    const m = neuerTeil([], { name: 'Neuer Eintrag', extra: 1 });
+    if(!vorTagEinfuegen(plus(T0, +b.dataset.plus), m)) return;
+    gewaehlt = m.id; geaendert();
+    const n = $('dN'); if(n){ n.focus(); n.select(); } }));
+  // Feld auf eine Tageslinie ziehen = genau dort einfügen (auch mitten in ein Feld)
+  R.querySelectorAll('.tag').forEach(t => {
+    t.addEventListener('dragover', e => { if(!ziehen || !ziehen.feld || !besetztTag(tagVon(t))) return; e.preventDefault(); weg(); t.classList.add('ziel-linie'); });
+    t.addEventListener('drop', e => { if(!ziehen || !ziehen.feld) return; e.preventDefault(); weg();
+      const id = ziehen.feld; ziehen = null; vorHolen(id); const i = B.findIndex(x => x.id === id); if(i < 0) return;
+      const [m] = B.splice(i, 1), alt = { fix: m.fix, in_feld: m.in_feld, nach: m.nach };
+      if(!vorTagEinfuegen(tagVon(t), m)){ Object.assign(m, alt); B.splice(i, 0, m); }
+      geaendert(); });
   });
   // In eine leere Zeile tippen = eigener Eintrag ab diesem Tag. Enter = nächste Zeile (ein Tag mehr),
   // fertig mit Tab oder Klick daneben, Esc = abbrechen. Ist ein Feld angewählt, hebt der erste Klick nur die Auswahl auf.
@@ -890,14 +943,16 @@ function binden(){
     const bewegen = ev => {
       const t = [...R.querySelectorAll('.tag')].find(x => { const r = x.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY < r.bottom; });
       if(!t) return; const tagIso = iso(plus(T0, +t.dataset.i));
-      let n = 0; for(let d = new Date(p.von); iso(d) <= tagIso; d = plus(d, 1)) if(arbeitstag(d)) n++;
+      // eigene Tage bis zum Ende (eingefügte Einträge dazwischen zählen nicht), danach weitere Arbeitstage
+      let n = (p.W || []).filter(d => iso(d) <= tagIso).length;
+      for(let d = plus(p.bis, 1); iso(d) <= tagIso; d = plus(d, 1)) if(arbeitstag(d)) n++;
       n = Math.max(1, n); const alt = teilTage(p); if(n !== alt){ p.extra = (p.extra || 0) + n - alt; zeichnen(); }
     };
     const los = () => { document.removeEventListener('pointermove', bewegen); document.removeEventListener('pointerup', los); speichern(); };
     document.addEventListener('pointermove', bewegen); document.addEventListener('pointerup', los);
   }));
 }
-document.addEventListener('dragend', () => { ziehen = null; document.querySelectorAll('.ziehe,.ziel-o,.ziel-u,.ziel-tag').forEach(x => x.classList.remove('ziehe', 'ziel-o', 'ziel-u', 'ziel-tag')); const Gr = $('geruest'); if(Gr) Gr.classList.remove('ziel'); });
+document.addEventListener('dragend', () => { ziehen = null; document.querySelectorAll('.ziehe,.ziel-o,.ziel-u,.ziel-tag,.ziel-linie').forEach(x => x.classList.remove('ziehe', 'ziel-o', 'ziel-u', 'ziel-tag', 'ziel-linie')); const Gr = $('geruest'); if(Gr) Gr.classList.remove('ziel'); });
 function detail(){
   const { p } = teilVon(gewaehlt), Dt = $('detail');
   if(!p){ Dt.classList.add('hidden'); return; }
@@ -928,10 +983,11 @@ async function speichern(){
   } else await sb.from('bauprogramm').update({ start: $('start').value, ab_ids: ABSEL, geaendert_am: new Date().toISOString() }).eq('id', PROG.id);
   const zeilen = B.map((p, i) => { const ang = p.teile.length ? angebotVon(p.teile[0]) : null;
     return { id: p.id, programm_id: PROG.id, sortierung: i, name: p.teile.length ? teilName(p) : (p.name || 'Eigener Block'), farbe: ang ? famVon(ang) : 'grau', teile: p.teile,
-      extra: p.extra || 0, team: p.team || TEAM, fix: p.fix || null, mat: p.mat || null, sub: p.sub || null, notiz: p.notiz || null, ursprung_id: null, gruppe: p.id, angebot: ang, los: false }; })
+      extra: p.extra || 0, team: p.team || TEAM, fix: p.fix || null, mat: p.mat || null, sub: p.sub || null, notiz: p.notiz || null, ursprung_id: null, gruppe: p.id, angebot: ang, los: false,
+      in_feld: p.in_feld && B.some(x => x.id === p.in_feld) ? p.in_feld : null, nach: p.in_feld && B.some(x => x.id === p.in_feld) ? p.nach : null }; })
     // eigene Einträge im Vorrat: los = true (liegen im Gerüst, nicht auf der Tagesachse)
     .concat(VOR.map((p, i) => ({ id: p.id, programm_id: PROG.id, sortierung: 10000 + i, name: p.name || 'Eigener Block', farbe: 'grau', teile: [], extra: p.extra || 0, team: p.team || TEAM,
-      fix: null, mat: p.mat || null, sub: p.sub || null, notiz: p.notiz || null, ursprung_id: null, gruppe: p.id, angebot: null, los: true })));
+      fix: null, mat: p.mat || null, sub: p.sub || null, notiz: p.notiz || null, ursprung_id: null, gruppe: p.id, angebot: null, los: true, in_feld: null, nach: null })));
   if(zeilen.length){
     const { error } = await sb.from('bauprogramm_block').upsert(zeilen);
     if(error){ toast('Speichern fehlgeschlagen: ' + error.message, true); return; }
