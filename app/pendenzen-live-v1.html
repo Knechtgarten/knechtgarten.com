@@ -656,7 +656,7 @@ const reihe = () => { if(MA) return ['zeit', 'team']; if(istOfferten() || (S.boa
   return Array.isArray(r) && r.length === std.length && std.every(z => r.includes(z)) ? r : std; };
 const bereichFuerArt = artId => artId === 'team' || artId === 'notizen' || artId === 'sammel' ? 'team' : 'mitte'; // rechts: Team-box, Sammelbox, Dauernde Notizen
 const ABL_W = 220; // eigene graue Spalte für die Ablagefelder, wenn das Board keinen Bereich «Allgemein» hat
-const ablSpalte = () => !reihe().includes('team');
+const ablSpalte = () => !reihe().includes('team') && !istOfferten() && !istProjekte(); // Offerten/Projekte: kein Ablagefeld, Archivieren im Detail bzw. Kachel-Menü (2026-12-04)
 const platz = () => innerWidth - 9 * (reihe().length - 1) - (ablSpalte() ? (istOfferten() ? 280 : ABL_W) : 0);
 // Seitenbereiche haben ihre Breite, die Mitte bekommt den Rest; bei schmalem Fenster klappen zuerst rechts, dann links hochkant zu
 function anzeigeBreiten(){ const seiten = reihe().filter(z => z !== 'mitte'), w = {};
@@ -1047,7 +1047,7 @@ function listHtml(l){
       + (l.art_id === 'of_zugestellt' && !ps.length ? '<div class="zhint">Kommt nach 12 Tagen automatisch ins Nachfassen.</div>' : '')
       + (l.art_id === 'of_abgesagt' ? '<div class="zhint">Kommt nach 30 Tagen automatisch ins Archiv.</div>' : '')
       + (l.art_id === 'of_keine' ? '<div class="zhint">Kommt nach 120 Tagen automatisch ins Archiv.</div>' : '')
-      + (l.art_id === 'of_zugesagt' && !ps.length ? '<div class="zhint">Kommt nach 30 Tagen automatisch ins Archiv.</div>' : '')
+      + (l.art_id === 'of_zugesagt' && !ps.length ? '<div class="zhint">Läuft weiter unter Projekte.</div>' : '')
       + '';
   }
   // Projekt-Kachel: statt Zahnrad «Abschliessen» und «Löschen»; unter dem Titel die Offerten des Projekts und der Link zum Kontakt
@@ -1611,7 +1611,9 @@ async function neuePendenz(l, titel, gruppe_id = null, extra = {}){
   const max = letzteSort(l.id), letzte = S.gruppen.filter(g => g.liste_id === l.id).sort((a, b) => b.sortierung - a.sortierung)[0];
   if(gruppe_id === '') gruppe_id = null; else if(!gruppe_id && letzte) gruppe_id = letzte.id; // '' = bewusst ohne Gruppe
   // in einer Zeitliste erfasst: gehört direkt zu ihr (ohne Pendenzenart) und hat deren Zeit
-  const { data, error } = await sb.from('pendenz').insert({ liste_id: l.id, gruppe_id, titel, zeit: l.zeit || 0, sortierung: max + 1, erstellt_von: ME, ...(OF(l.art_id) ? { offerte_von: WER() } : {}), ...extra }).select().single();
+  // Projekt › «Restarbeiten/Nachbesserung»: selbst eingetragene Punkte sind immer gleich rot (Prio 1, Stefan 2026-12-04)
+  const rot = l.art_id === 'projekt' && /^Restarbeiten/.test(S.gruppen.find(g => g.id === gruppe_id)?.titel || '') ? { prio: 1 } : {};
+  const { data, error } = await sb.from('pendenz').insert({ liste_id: l.id, gruppe_id, titel, zeit: l.zeit || 0, sortierung: max + 1, erstellt_von: ME, ...(OF(l.art_id) ? { offerte_von: WER() } : {}), ...rot, ...extra }).select().single();
   if(error) return fehler(error, 'Erfassen');
   S.pz.push(data);
   if(l.art_id === 'offerte'){ S.addOffen = null; S.sel = data.id; zeichne(); setTimeout(() => { const t = $('dtxt'); if(data.kunde_id && t){ t.focus(); t.select(); } else $('dkq')?.focus(); }, 50); return; } // neue Offerte: Titel (Kunde schon gewählt) bzw. Kunde erfassen
@@ -1949,7 +1951,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-pjma
 // Projekt-Punkt archiviert: sind Schlussrechnung und Zahlung damit ganz erledigt → fragen, ob das Projekt abgeschlossen werden soll
 async function pjFertigFrage(l){
   if(l?.art_id !== 'projekt' || !l.projekt_id) return;
-  const gids = S.gruppen.filter(g => g.liste_id === l.id && ['Schlussrechnung', 'Zahlung'].includes(g.titel)).map(g => g.id);
+  const gids = S.gruppen.filter(g => g.liste_id === l.id && ['Restarbeiten/Nachbesserung', 'Schlussrechnung', 'Zahlung', 'Nachbetreuung'].includes(g.titel)).map(g => g.id);
   if(!gids.length || S.pz.some(x => x.liste_id === l.id && !x.erledigt && gids.includes(x.gruppe_id))) return;
   if(!confirm(`Schlussrechnung und Zahlung sind erledigt.\n\nProjekt «${l.titel}» jetzt abschliessen? Die Kachel kommt ins Archiv.`)) return;
   const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString() }).eq('id', l.projekt_id); if(error) return fehler(error, 'Abschliessen');
