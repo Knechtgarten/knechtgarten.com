@@ -14,6 +14,7 @@
 .li-kopf{display:flex;align-items:baseline;gap:10px;}
 .li-kopf h2{margin:0;font-size:18px;color:#323E4E;} .li-kopf a{color:#8B9097;font-size:13px;text-decoration:none;} .li-kopf a:hover{color:#323E4E;}
 .li-kopf small{color:#8B9097;font-size:13px;}
+.li-titel{cursor:text;border-radius:4px;padding:1px 4px;margin:0 -4px!important;outline:none;} .li-titel:hover{background:#EEF1F4;} .li-titel:focus{background:#fff;box-shadow:0 0 0 1.5px #323E4E;}
 .li-tab td{vertical-align:middle;}
 .li-tab td.w{white-space:normal;min-width:180px;}
 .li-tab tr.p1 td{background:#F4CDD5;} .li-tab tr.p2 td{background:#FAEBB0;}
@@ -107,9 +108,36 @@ async function aufbau(main){
   const st = document.createElement('style'); st.textContent = '@page{size:A4 landscape;margin:12mm;} @media print{#kgdDruck{display:block!important;}}'; document.head.appendChild(st);
   const ic = KGD.ic;
   $('btnCsv').innerHTML = ic('herunterladen', 14) + 'Excel (CSV)'; $('btnDruck').innerHTML = ic('drucken', 14) + 'Drucken / PDF';
-  if(LISTE === 'geburtstage') return geburtstage(main);
-  if(LISTE === 'fahrzeuge') return fahrzeuge(main);
-  return fotoliste(main);
+  ({ data: VORL } = await KGD.sb.from('doku_vorlage').select('id,name').eq('schluessel', LISTE).maybeSingle());
+  if(LISTE === 'geburtstage') await geburtstage(main);
+  else if(LISTE === 'fahrzeuge') await fahrzeuge(main);
+  else await fotoliste(main);
+  titelEinrichten();
+}
+// Titel der Liste = Name der Kachel (doku_vorlage.name). Hineinklicken und direkt ändern, Enter/Klick daneben = speichern, Esc = abbrechen.
+let VORL = null;
+const nm = std => (VORL && VORL.name) || std;
+function titelEinrichten(){
+  const h = document.querySelector('.li-kopf h2'); if(!h || !VORL) return;
+  const setzen = () => { h.textContent = nm(h.textContent); document.title = nm('Liste') + ' – Doku-Tools'; };
+  setzen();
+  h.contentEditable = 'plaintext-only'; h.spellcheck = false; h.classList.add('li-titel'); h.title = 'Klicken zum Ändern';
+  h.setAttribute('data-lpignore', 'true'); h.setAttribute('data-1p-ignore', 'true');
+  let vorher = '';
+  h.addEventListener('focus', () => { vorher = h.textContent; });
+  h.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ e.preventDefault(); h.blur(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); h.textContent = vorher; h.blur(); }
+  });
+  h.addEventListener('blur', async () => {
+    const neu = h.textContent.replace(/\s+/g, ' ').trim();
+    if(!neu){ h.textContent = vorher; return; }
+    h.textContent = neu;
+    if(neu === VORL.name) return;
+    const { error } = await KGD.sb.from('doku_vorlage').update({ name: neu }).eq('id', VORL.id);
+    if(error){ KGD.toast('Titel konnte nicht gespeichert werden: ' + error.message, true); h.textContent = VORL.name; return; }
+    VORL.name = neu; document.title = neu + ' – Doku-Tools'; KGD.toast('Titel gespeichert');
+  });
 }
 
 // ---------------------------------------------------------------- Fotoliste
@@ -192,7 +220,7 @@ async function fotoliste(main){
 
   const zeilenExport = () => sicht().map(x => [x.prio || '', x.kunde?.name || '', adr(x.kunde), tel(x.kunde), mail(x.kunde), x.was || '', x.bemerkung || '', x.jahr, x.fotografiert_am ? KGD.datumKurz(x.fotografiert_am) : '']);
   const KOPF = ['Prio', 'Kunde', 'Adresse', 'Telefon', 'Mail', 'Was fotografieren', 'Bemerkung', 'Jahr', 'Fotografiert'];
-  const titel = () => tab === 'fertig' ? 'Fotoliste – fotografiert' : 'Fotoliste ' + tab;
+  const titel = () => tab === 'fertig' ? nm('Fotoliste') + ' – fotografiert' : nm('Fotoliste') + ' ' + tab;
   exportKnoepfe(titel, KOPF, zeilenExport, () => sicht().map(x => x.prio && x.prio < 3 ? 'p' + x.prio : ''));
   await laden();
 }
@@ -221,7 +249,7 @@ async function geburtstage(main){
   $('gl').innerHTML = `<div class="kgd-tab li-tab"><table><thead><tr>${KOPF.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>
     ${P.map(p => `<tr class="${p.m && p.tage === 0 ? 'li-heute' : p.m && p.tage <= 14 ? 'li-bald' : ''}">${zeile(p).map((v, i) => i === 2 && !p.m ? '<td class="li-leer">fehlt</td>' : `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="kgd-hinweis">Kommt automatisch aus Kontakte › Mitarbeitende (Funktion = Merkmale). Hellblau = Geburtstag in den nächsten 14 Tagen.</p>`;
-  exportKnoepfe(() => 'Geburtstagsliste', KOPF, () => P.map(zeile));
+  exportKnoepfe(() => nm('Geburtstagsliste'), KOPF, () => P.map(zeile));
 }
 
 // ---------------------------------------------------------------- Fahrzeugliste
@@ -248,7 +276,7 @@ async function fahrzeuge(main){
   $('fl').innerHTML = `<div class="kgd-tab li-tab"><table><thead><tr>${KOPF.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>
     ${Z.map(r => `<tr>${r.z.map((v, i) => `<td${i === 0 ? ' style="font-weight:600"' : ''}>${esc(v) || (i === 3 || i === 4 || i === 5 ? '<span class="li-leer">–</span>' : '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="kgd-hinweis">Kommt automatisch aus <a href="maschinen-live-v1.html">Maschinen › Fahrzeuge</a>. Ändern dort beim Fahrzeug.</p>`;
-  exportKnoepfe(() => 'Fahrzeugliste', KOPF, () => Z.map(r => r.z));
+  exportKnoepfe(() => nm('Fahrzeugliste'), KOPF, () => Z.map(r => r.z));
 }
 
 KGD.start(aufbau);
