@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=116"></script>
+<script src="/kg-stil.js?v=117"></script>
 <script src="/kg-doku.js?v=9"></script>
 <script src="/kg-kundenordner.js?v=7"></script>
 <title>Pendenzen – Knechtgarten</title>
@@ -1899,11 +1899,36 @@ document.addEventListener('click', async e => {
 document.addEventListener('click', async e => { const b = e.target.closest('[data-pjchk]'); if(!b) return; e.preventDefault(); e.stopPropagation();
   const p = S.pz.find(x => x.id === b.dataset.pjchk); if(!p) return;
   if(!p.erledigt && p.projekt_punkt === 'google_bewertung') return bewertungFenster(p); // Gmail-Entwurf «Bitte um Google-Bewertung»
+  if(!p.erledigt && p.projekt_punkt === 'fotoliste') return fotolisteFenster(p); // Eintrag in Doku-Tools › Fotoliste (Jahr wählen)
   await pjAbhaken(p); }, true);
 async function pjAbhaken(p){
   const an = !p.erledigt, patch = { erledigt: an, erledigt_am: an ? new Date().toISOString() : null, erledigt_von: an ? ME : null };
   if(!(await upd('pendenz', p.id, patch))) return; Object.assign(p, patch); zeichne();
   if(an){ await sb.rpc('projekt_prio_pruefen'); pjFertigFrage(listeById(p.liste_id)); ladeBoard(); } } // Abhaken: nächster Punkt bekommt gleich seinen Termin (Automatik)
+// «In Fotoliste eingetragen»: Jahr wählen → Zeile in fotoliste (Doku-Tools › Marketing), «Was» füllt die KI aus den Offerten, dann abhaken (2026-12-04)
+function fotolisteFenster(p){
+  document.getElementById('fotoDlg')?.remove();
+  const l = listeById(p.liste_id), pr = S.projekte?.[l?.projekt_id], kid = p.kunde_id || pr?.kunde_id, J = new Date().getFullYear();
+  let jahr = new Date().getMonth() >= 8 ? J + 1 : J;
+  const w = document.createElement('div'); w.className = 'dbg oben'; w.id = 'fotoDlg';
+  w.innerHTML = `<div class="set vset" role="dialog" aria-label="Fotoliste"><h2>In die Fotoliste<button class="kg-ibtn" data-fz aria-label="Schliessen">${K('x')}</button></h2>
+    <p class="vhint">Wann fotografieren? Muss etwas noch anwachsen, ein späteres Jahr wählen. Was fotografiert wird, sucht die KI aus den Offerten.</p>
+    <span class="seg vseg" id="foJ">${[J, J + 1, J + 2].map(j => `<button type="button" data-fj="${j}" aria-pressed="${j === jahr}">${j}</button>`).join('')}</span>
+    <div class="vrw"><button class="btn btn-ghost" data-fnur title="Ohne Eintrag abhaken">Nur abhaken</button><span class="sp"></span><button class="btn btn-ghost" data-fz>Abbrechen</button><button class="btn btn-primary" id="foOk">Eintragen</button></div></div>`;
+  document.body.appendChild(w);
+  const zu = () => w.remove();
+  w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.stopPropagation(); zu(); } });
+  w.addEventListener('click', async e => {
+    if(e.target === w || e.target.closest('[data-fz]')) return zu();
+    const j = e.target.closest('[data-fj]'); if(j){ jahr = +j.dataset.fj; w.querySelectorAll('[data-fj]').forEach(x => x.setAttribute('aria-pressed', x === j)); return; }
+    if(e.target.closest('[data-fnur]')){ zu(); return pjAbhaken(p); }
+    if(!e.target.closest('#foOk')) return;
+    const { data, error } = await sb.from('fotoliste').insert({ kunde_id: kid || null, projekt_id: pr?.id || l?.projekt_id || null, jahr, erstellt_von: ME }).select('id').single();
+    if(error) return fehler(error, 'Fotoliste');
+    zu(); sb.functions.invoke('fotoliste-was', { body: { id: data.id } }).then(() => {});
+    toast(`In der Fotoliste ${jahr} eingetragen`); await pjAbhaken(p);
+  });
+}
 // «Google-Bewertung erstellen»: Fenster An / Du-Sie / Anrede → Entwurf im eigenen Gmail (Funktion gmail-entwurf), dann abhaken (2026-12-04)
 async function bewertungFenster(p){
   document.getElementById('bewDlg')?.remove();
