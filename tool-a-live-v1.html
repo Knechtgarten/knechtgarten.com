@@ -4937,6 +4937,27 @@ function verweisSummen(opt){
   return { eintraege, summe, offen, einheit: eintraege[0]?.spalte.einheit || '' };
 }
 const verweisFmt = n => n.toLocaleString('de-CH', { maximumFractionDigits: 2 });
+// Titel für die Offerte (Tool B, Arbeitsschritt): [Option] = gewählte Optionen,
+// [Menge] = Fläche (Verweis) bzw. Anzahl (Mengenoption) dieser Optionen.
+// Leerer Wert → die ganze Zeile mit dem Platzhalter fällt weg.
+function titelMitPlatzhaltern(titel, optionIds){
+  if(!titel || !/\[(option|menge)\]/i.test(titel)) return titel;
+  const ids = (optionIds || []).filter(id => bereichSelectedOptions.has(id));
+  const namen = [...new Set(ids.map(id => OPTION_INFO[id]?.name).filter(Boolean))].join(', ');
+  const proEinheit = {};
+  ids.forEach(id => {
+    let wert = 0, einheit = '';
+    if(OPTION_VERWEIS[id]){ const o = findeOptionPerId(id); if(o){ const s = verweisSummen(o); wert = s.summe; einheit = s.einheit; } }
+    else if(OPTION_INFO[id]?.mengenoption){ wert = Number(bereichOptionAnzahl?.[id]) || 0; einheit = OPTION_INFO[id].mengenoptionEinheit || ''; }
+    if(wert > 0) proEinheit[einheit] = (proEinheit[einheit] || 0) + wert;
+  });
+  const menge = Object.entries(proEinheit).map(([e, w]) => `${verweisFmt(Math.round(w * 100) / 100)}${e ? ' ' + e : ''}`).join(' + ');
+  const werte = { option: namen, menge };
+  return titel.split('\n')
+    .filter(z => !(z.match(/\[(option|menge)\]/gi) || []).some(p => !werte[p.slice(1, -1).toLowerCase()]))
+    .map(z => z.replace(/\[(option|menge)\]/gi, (_, p) => werte[p.toLowerCase()]))
+    .join('\n').trim();
+}
 // Kleiner Knopf neben dem Belag-Button: zeigt die Summe, Klick oeffnet das Pop-up
 // Wort fürs Zuordnungsfenster: aus dem Tabellenverweis (wort, z.B. Mauer), sonst Fläche bei m², sonst Zeile
 function verweisWort(opt){
@@ -6933,8 +6954,9 @@ async function recalcJetzt(){
             const eigeneZeilen = restOhneArtikelEigene.filter(r => OPTION_INFO[r.optionId]?.istEigenePosition);
             const proArbeitsschritt = {};
             paketZeilen.forEach(r => {
-              if(!proArbeitsschritt[r.arbeitsschritt]) proArbeitsschritt[r.arbeitsschritt] = { summe: 0, proArtikel: {}, titel: r.arbeitsschrittTitel || r.arbeitsschritt, auswahlLabels: [] };
+              if(!proArbeitsschritt[r.arbeitsschritt]) proArbeitsschritt[r.arbeitsschritt] = { summe: 0, proArtikel: {}, titel: r.arbeitsschrittTitel || r.arbeitsschritt, auswahlLabels: [], optionIds: [] };
               proArbeitsschritt[r.arbeitsschritt].summe += r.betrag;
+              if(r.optionId != null && !proArbeitsschritt[r.arbeitsschritt].optionIds.includes(r.optionId)) proArbeitsschritt[r.arbeitsschritt].optionIds.push(r.optionId);
               if(r.auswahlLabel && !proArbeitsschritt[r.arbeitsschritt].auswahlLabels.includes(r.auswahlLabel)) proArbeitsschritt[r.arbeitsschritt].auswahlLabels.push(r.auswahlLabel);
               const pa = proArbeitsschritt[r.arbeitsschritt].proArtikel;
               if(!pa[r.bezeichnung]) pa[r.bezeichnung] = { menge: 0, einheit: r.einheit, preis: r.preis, betrag: 0 };
@@ -6957,7 +6979,8 @@ async function recalcJetzt(){
               // nur Poolabdeckung. Kein Einfluss auf den Zeilen-Schluessel
               // (material:${as}) - gespeicherte Korrekturen bleiben erhalten.
               const auswahlSuffix = v.auswahlLabels.length ? ` – ${v.auswahlLabels.join(', ')}` : '';
-              const bezeichnung = (currentBerechnungsmodell === 'formel' ? `Material ${v.titel}` : v.titel) + auswahlSuffix;
+              const titel = titelMitPlatzhaltern(v.titel, v.optionIds);
+              const bezeichnung = (currentBerechnungsmodell === 'formel' && !/^Material\b/i.test(titel) ? `Material ${titel}` : titel) + auswahlSuffix;
               const rechnungsweg = Object.entries(v.proArtikel).map(([artikel, a]) => ({
                 label: artikel,
                 menge: `${rundeMenge(a.menge)} ${a.einheit}`,
