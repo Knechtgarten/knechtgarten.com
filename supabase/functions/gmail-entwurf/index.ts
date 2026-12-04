@@ -51,7 +51,10 @@ Deno.serve(async (req) => {
       if (d) { konto = d.sendAsEmail || ''; signatur = d.signature || ''; }
     } catch (_) { /* ohne Signatur weiter */ }
 
-    const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px">${zuHtml(String(text))}${signatur ? `<br><div class="gmail_signature">${signatur}</div>` : ''}</div>`;
+    // Signatur hat schon einen Gruss → «Freundliche Grüsse» am Textende weglassen (sonst doppelt)
+    let rumpf = String(text).replace(/\r/g, '').trim();
+    if (/gr(ü|&uuml;|ue|u)(ss|ß|&szlig;)e/i.test(signatur.replace(/<[^>]+>/g, ' '))) rumpf = rumpf.replace(/\n+\s*((freundliche|herzliche|liebe|beste)\s+)?gr(ü|ue)(ss|ß)e[^\n]*$/i, '').trim();
+    const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px">${zuHtml(rumpf)}${signatur ? `<br><div class="gmail_signature">${signatur}</div>` : ''}</div>`;
     const mime = [
       `To: ${String(an).trim()}`,
       `Subject: =?UTF-8?B?${b64(String(betreff || ''))}?=`,
