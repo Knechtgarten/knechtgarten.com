@@ -503,6 +503,9 @@ body.ohnelisten [data-set]{display:none;}
 .toast.err{background:var(--danger);}
 .toast button{all:unset;cursor:pointer;color:var(--accent-lime);font-weight:700;}
 .laden{padding:40px;text-align:center;color:var(--muted);}
+#ansBand{display:flex;align-items:center;justify-content:center;gap:6px;height:26px;background:#D6E7F4;color:#323E4E;font-size:12.5px;} #ansBand.hidden{display:none;} #ansBand button{all:unset;cursor:pointer;font-weight:600;text-decoration:underline;} /* Admin schaut als andere Person (2026-12-04) */
+.gh.pjsp{background:#323E4E !important;color:#fff;cursor:default;} /* Person-Zwischentitel bei «alle» */
+.pjtab{padding:12px 20px 40px;overflow:auto;height:100%;box-sizing:border-box;} .pjtab table{border-collapse:collapse;font-size:12.5px;background:#fff;min-width:100%;} .pjtab th{position:sticky;top:0;background:#F5F7F9;text-align:left;font-weight:600;color:#4C5C70;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;} .pjtab th[data-pjtsort]{cursor:pointer;} .pjtab th[data-pjtsort]:hover{color:#323E4E;text-decoration:underline;} .pjtab td{padding:6px 10px;border-bottom:1px solid #EEF1F4;white-space:nowrap;} .pjtab td.z{text-align:center;color:#4C5C70;} .pjtab td.z svg{width:13px;height:13px;color:#5F8A6B;vertical-align:-2px;} .pjtab td.akt{background:#D6E7F4;color:#323E4E;font-weight:700;} .pjtab td.pl{color:#4C5C70;} /* Projekte «Übersicht» (2026-12-04) */
 @media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
 </style>
 </head>
@@ -528,6 +531,7 @@ body.ohnelisten [data-set]{display:none;}
 
 <div class="hidden" id="appMain">
   <div class="kg-seite" id="pzSeite"></div>
+  <div class="hidden" id="ansBand"></div>
   <div id="main"><div class="laden">Lade Pendenzen …</div></div>
 </div>
 <div id="over"></div>
@@ -598,7 +602,8 @@ const AVF = ['#5F8A6B','#4F7C8A','#B07A4A','#6B5F8A','#9A6B7E','#3F6E8C','#7A8F4
 const R = 20, LW = 320;
 
 let ME_MAIL = '', GSTERN = null; const GMAIL_KONTO = 'mail@knechtgarten.ch';
-let ME = null, ROLLE = null, MA = false; // MA = Mitarbeiter-Ansicht (Gruppe: pendenzen_ansicht = 'mitarbeiter'): nur Heute + Notizen + Archivieren
+let ME = null, ROLLE = null, MA = false, MA_ICH = false, SICHT = null; // SICHT = Admin schaut als diese Person (2026-12-04)
+const WER = () => SICHT || ME; // MA = Mitarbeiter-Ansicht (Gruppe: pendenzen_ansicht = 'mitarbeiter'): nur Heute + Notizen + Archivieren
 const S = { vorrat: new Set(), boards:[], mitglieder:[], archiv:null, pick:null, arten:{}, board:null, listen:[], gruppen:[], pz:[], dateien:[], benutzer:{}, ein:{ oeffnen:'fenster', breiten:{}, farben:{}, notizzettel:'' },
   erinn:[], ofMeine:false, sel:null, del:false, delDatei:null, delListe:false, pop:null, zpick:null, neuListe:false, set:false, zettel:false, toast:null, urls:{}, splitOn:null, pwLast:{ zeit:360, team:380 } };
 
@@ -673,18 +678,39 @@ let PJ_SICHT = (() => { try { return localStorage.getItem('pz_pjsicht') || 'kund
 function pjSchrittListen(){
   const pl = new Set(S.listen.filter(l => l.art_id === 'projekt').map(l => l.id)), m = new Map();
   S.gruppen.filter(g => pl.has(g.liste_id)).forEach(g => { const t = g.titel; if(!m.has(t)) m.set(t, { ord: g.sortierung, gids: new Set() }); const e = m.get(t); e.gids.add(g.id); e.ord = Math.min(e.ord, g.sortierung); });
+  const pers = !S.ofMeine; // «alle»: zuerst nach Projektleiter, darunter nach Kunde (2026-12-04)
   return [...m].map(([t, e], i) => { const ps = S.pz.filter(p => e.gids.has(p.gruppe_id) && !p.erledigt && sichtbar(p))
-      .sort((a, b) => (listeById(a.liste_id)?.titel || '').localeCompare(listeById(b.liste_id)?.titel || '', 'de') || a.sortierung - b.sortierung);
-    return { id: 'pjs-' + i, art_id: 'projekt', titel: t, _schritt: true, _ps: ps, _nk: new Set(ps.map(p => p.liste_id)).size, _ord: e.ord, x: R, y: R, zu: false }; });
+      .sort((a, b) => (pers ? name(pjLeiter(a)).localeCompare(name(pjLeiter(b)), 'de') : 0) || (listeById(a.liste_id)?.titel || '').localeCompare(listeById(b.liste_id)?.titel || '', 'de') || a.sortierung - b.sortierung);
+    return { id: 'pjs-' + i, art_id: 'projekt', titel: t, _schritt: true, _ps: ps, _nk: new Set(ps.map(p => p.liste_id)).size + (pers ? new Set(ps.map(pjLeiter)).size : 0), _ord: e.ord, x: R, y: R, zu: false }; });
 }
+// Projekte «Übersicht» (2026-12-04): eine Zeile pro Projekt, eine Spalte pro Schritt – ✓ fertig, «2/6» angefangen, leer = keine Punkte;
+// der aktuelle Schritt (erster mit offenen Punkten) ist hellblau. Klick auf «Projektleiter» / «Kunde» sortiert.
+let PJ_TSORT = 'pl';
+function pjTabelleHtml(){
+  const pls = S.listen.filter(l => l.art_id === 'projekt' && !l.versteckt && sichtbarL(l)), ids = new Set(pls.map(l => l.id)), m = new Map();
+  S.gruppen.filter(g => ids.has(g.liste_id)).forEach(g => { if(!m.has(g.titel)) m.set(g.titel, g.sortierung); else m.set(g.titel, Math.min(m.get(g.titel), g.sortierung)); });
+  const spalten = [...m].sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const pl = l => S.projekte[l.projekt_id]?.projektleiter_id;
+  const zeilen = pls.slice().sort((a, b) => (PJ_TSORT === 'pl' ? name(pl(a)).localeCompare(name(pl(b)), 'de') : 0) || a.titel.localeCompare(b.titel, 'de'));
+  const zelle = (l, t, akt) => { const gids = S.gruppen.filter(g => g.liste_id === l.id && g.titel === t).map(g => g.id), ps = S.pz.filter(p => gids.includes(p.gruppe_id)), n = ps.filter(p => p.erledigt).length;
+    return `<td class="z${akt ? ' akt' : ''}" title="${esc(t)}: ${n} von ${ps.length} erledigt">${!ps.length ? '' : n === ps.length ? K('check', 13) : n + '/' + ps.length}</td>`; };
+  const aktuell = l => spalten.find(t => { const gids = S.gruppen.filter(g => g.liste_id === l.id && g.titel === t).map(g => g.id); return S.pz.some(p => gids.includes(p.gruppe_id) && !p.erledigt); });
+  return `<div class="pjtab" data-cv="mitte"><table><thead><tr><th data-pjtsort="kunde">Kunde</th><th data-pjtsort="pl">Projektleiter</th>${spalten.map(t => `<th>${esc(t)}</th>`).join('')}</tr></thead>
+    <tbody>${zeilen.map(l => { const a = aktuell(l); return `<tr><td>${esc(l.titel)}</td><td class="pl">${esc((name(pl(l)) || '').split(' ')[0])}</td>${spalten.map(t => zelle(l, t, t === a)).join('')}</tr>`; }).join('') || `<tr><td colspan="${spalten.length + 2}" class="pl">Keine laufenden Projekte.</td></tr>`}</tbody></table></div>`;
+}
+const sichtbarL = l => (!SUCH.text && !SUCH.kunde) || S.pz.some(p => p.liste_id === l.id && suchPasst(p)) || (SUCH.text && l.titel.toLowerCase().includes(SUCH.text.toLowerCase()));
+document.addEventListener('click', e => { const th = e.target.closest('[data-pjtsort]'); if(!th) return; PJ_TSORT = th.dataset.pjtsort; zeichne(); });
+const pjLeiter = p =>S.projekte[listeById(p.liste_id)?.projekt_id]?.projektleiter_id || null;
 function pjSchrittHtml(l){
   return `<div class="list zl" data-list="${l.id}" style="left:${lX(l)}px;top:${l._fy ?? l.y}px;width:${lBreite(l)}px"><div class="lh" style="background:${artFarbe('projekt')}">${A('plan')}<b>${esc(l.titel)}</b></div>
-    <div class="body"><div class="cards">${(() => { let vor = null; return l._ps.map(p => { const k = listeById(p.liste_id)?.titel || ''; const h = k !== vor ? `<div class="gh pjsk">${esc(k)}</div>` : ''; vor = k; return h + pdHtml(p); }).join(''); })() || '<div class="zhint">Nichts offen.</div>'}</div></div></div>`;
+    <div class="body"><div class="cards">${(() => { let vor = null, vorP; return l._ps.map(p => { let h = '';
+      if(!S.ofMeine && pjLeiter(p) !== vorP){ vorP = pjLeiter(p); vor = null; h = `<div class="gh pjsp">${esc(name(vorP) || 'ohne Projektleiter')}</div>`; }
+      const k = listeById(p.liste_id)?.titel || ''; if(k !== vor) h += `<div class="gh pjsk">${esc(k)}</div>`; vor = k; return h + pdHtml(p); }).join(''); })() || '<div class="zhint">Nichts offen.</div>'}</div></div></div>`;
 }
 // «meine | alle» bei Offerten und Projekten: nur wer das Recht «Alle» hat (Verwaltung › Pendenzen › Offerten-Board › Anzeigen); ohne Einstellung nur Admin
 const darfAlleOf = () => { const w = window.KG && KG.darf ? KG.darf('pend', 'offerten', 'anzeigen') : null; return w === null ? ROLLE === 'admin' : w === 'A' || w === 'G'; };
 const ofWahlHtml = () => darfAlleOf() ? `<span class="pjsicht" role="group" aria-label="Wessen"><button type="button" data-ofwahl="meine" aria-pressed="${!!S.ofMeine}">meine</button><button type="button" data-ofwahl="alle" aria-pressed="${!S.ofMeine}">alle</button></span>` : '';
-const pjSichtHtml = () => `<span class="pjsicht" role="group" aria-label="Ansicht"><button type="button" data-pjsicht="kunde" aria-pressed="${PJ_SICHT !== 'schritt'}">nach Kunde</button><button type="button" data-pjsicht="schritt" aria-pressed="${PJ_SICHT === 'schritt'}">nach Schritt</button></span><button type="button" class="pjarch" data-pjarchiv title="Abgeschlossene Projekte anzeigen">${K('archiv', 13)}Abgeschlossene</button>`;
+const pjSichtHtml = () => `<span class="pjsicht" role="group" aria-label="Ansicht"><button type="button" data-pjsicht="kunde" aria-pressed="${PJ_SICHT !== 'schritt'}">nach Kunde</button><button type="button" data-pjsicht="schritt" aria-pressed="${PJ_SICHT === 'schritt'}">nach Schritt</button><button type="button" data-pjsicht="tabelle" aria-pressed="${PJ_SICHT === 'tabelle'}">Übersicht</button></span><button type="button" class="pjarch" data-pjarchiv title="Abgeschlossene Projekte anzeigen">${K('archiv', 13)}Abgeschlossene</button>`;
 // Projekte: Kacheln alphabetisch nach Kunde (bzw. nach Schritt in Vorlagen-Reihenfolge) in so vielen gleich breiten Spalten wie Platz, jede in die gerade kürzeste Spalte
 // Kacheln, die jemand selbst verschoben hat, bleiben dort (eigene Anordnung pro Person, wie Mein Board); alle anderen – und
 // neue Projekte – kommen in die Spalte, die gerade am wenigsten weit nach unten reicht. Ganz ohne eigene Anordnung: alphabetisch.
@@ -736,6 +762,16 @@ function speichereEin(){ clearTimeout(einTimer); einTimer = setTimeout(async () 
 // Login
 // ---------------------------------------------------------------------------
 function zeige(id){ ['loginwrap','pendingWrap','appMain'].forEach(x => $(x).classList.toggle('hidden', x !== id)); }
+async function maVon(uid){ try { const { data: bg } = await sb.from('benutzer').select('recht_gruppe_id').eq('id', uid).maybeSingle();
+    if(bg && bg.recht_gruppe_id){ const { data: g } = await sb.from('recht_gruppe').select('pendenzen_ansicht').eq('id', bg.recht_gruppe_id).maybeSingle(); return !!g && g.pendenzen_ansicht === 'mitarbeiter'; } } catch(e){} return false; }
+// Admin: «Ansicht: Ich ▾» – alle Reiter so zeigen, wie diese Person sie sieht (2026-12-04); Bearbeiten wie die Person selbst
+async function ansichtSetzen(uid){
+  SICHT = uid && uid !== ME ? uid : null; S.sel = null; S.pop = null; S.bmenu = false;
+  MA = SICHT ? await maVon(SICHT) : MA_ICH;
+  const band = $('ansBand'); band.classList.toggle('hidden', !SICHT);
+  if(SICHT) band.innerHTML = `Ansicht von <b>${esc(name(SICHT))}</b> · <button type="button" data-ansicht-zu>zurück zu mir</button>`;
+  await ladeAlles();
+}
 async function pruefeAnmeldung(){
   const { data: { session } } = await sb.auth.getSession();
   if(!session){ zeige('loginwrap'); $('userbar').classList.add('hidden'); return; }
@@ -746,8 +782,7 @@ async function pruefeAnmeldung(){
   sb.rpc('gmail_stern_status').then(({ data }) => { GSTERN = data || null; if(S.listen?.length) zeichne(); }); // Gmail-Stern (nur mail@) + Google-Kalender (alle)
   if(window.KG && KG.ladeRechte) await KG.ladeRechte(); // Gruppen & Rechte: welche Boards sichtbar sind
   // Mitarbeiter: nur Wann? (Heute/Woche/Monat), Sammelbox, Dauernde Notizen und Archivieren – kein Mittelteil, keine anderen Boards
-  try { const { data: bg } = await sb.from('benutzer').select('recht_gruppe_id').eq('id', ME).maybeSingle();
-    if(bg && bg.recht_gruppe_id){ const { data: g } = await sb.from('recht_gruppe').select('pendenzen_ansicht').eq('id', bg.recht_gruppe_id).maybeSingle(); MA = !!g && g.pendenzen_ansicht === 'mitarbeiter'; } } catch(e){}
+  MA = MA_ICH = await maVon(ME);
   $('userbar').classList.remove('hidden');
   $('userbarText').textContent = `${b.anzeigename || b.email} (${ROLLE_LABEL[b.rolle] || b.rolle})`;
   zeige('appMain');
@@ -767,7 +802,7 @@ $('pendingLogoutBtn').addEventListener('click', async () => { await sb.auth.sign
 // Daten laden; eigenes Board beim ersten Mal mit Startlisten anlegen
 // ---------------------------------------------------------------------------
 // Board einer Person (eigenes oder das eines Kollegen, z. B. um in seine Team-box zu schreiben)
-async function eigenesBoard(uid = ME){
+async function eigenesBoard(uid = WER()){
   let { data: b, error } = await sb.from('pendenz_board').select('*').eq('typ', 'person').eq('besitzer_id', uid).maybeSingle();
   if(error) throw error;
   if(b) return b;
@@ -804,13 +839,15 @@ async function ladeAlles(){
     if(ra.error) throw ra.error;
     S.arten = Object.fromEntries(ra.data.map(a => [a.id, a]));
     S.benutzer = Object.fromEntries((rb.data || []).map(b => [b.id, b]));
+    if(ROLLE === 'admin' && !S.personen){ const { data: pb } = await sb.from('pendenz_board').select('besitzer_id').eq('typ', 'person'); // Auswahl «Ansicht»: alle mit eigenem Board
+      S.personen = [...new Set((pb || []).map(x => x.besitzer_id))].filter(id => id !== ME && S.benutzer[id]).sort((a, c) => name(a).localeCompare(name(c), 'de')); }
     // Pendenzen-Farbe pro Person (für gemeinsame Boards: wer hat die Pendenz eingetragen)
     const { data: pp } = await sb.from('pendenz_person_farbe').select('benutzer_id,farbe');
     S.pfarbe = Object.fromEntries((pp || []).map(x => [x.benutzer_id, x.farbe]));
     if(re.data) S.ein = { oeffnen: re.data.oeffnen, breiten: re.data.breiten || {}, farben: re.data.farben || {}, notizzettel: re.data.notizzettel || '' };
     // eigenes Board + gemeinsame Boards, in denen ich Mitglied bin
     const eigen = await eigenesBoard();
-    const { data: ms } = await sb.from('pendenz_board_mitglied').select('board_id').eq('benutzer_id', ME);
+    const { data: ms } = await sb.from('pendenz_board_mitglied').select('board_id').eq('benutzer_id', WER());
     const ids = (ms || []).map(m => m.board_id);
     const { data: gb } = ids.length ? await sb.from('pendenz_board').select('*').in('id', ids).neq('typ', 'person').order('name') : { data: [] };
     S.boards = [eigen, ...(gb || [])];
@@ -838,9 +875,9 @@ async function ladeBoard(){
     S.pjOfferten = Object.fromEntries((of || []).map(o => [o.id, o]));
     const kids = [...new Set((pr || []).map(p => p.kunde_id).filter(Boolean))], { data: kd } = kids.length ? await sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids) : { data: [] };
     S.pjKunden = Object.fromEntries((kd || []).map(k => [k.id, k]));
-    for(let i = ls.length - 1; i >= 0; i--){ const p = S.projekte[ls[i].projekt_id]; if(!p || p.archiviert_am || (S.ofMeine && p.projektleiter_id !== ME)) ls.splice(i, 1); } }
+    for(let i = ls.length - 1; i >= 0; i--){ const p = S.projekte[ls[i].projekt_id]; if(!p || p.archiviert_am || (S.ofMeine && p.projektleiter_id !== WER())) ls.splice(i, 1); } }
   // eigenes Board: Kachel «Unsortiert» automatisch (Rad-Erfassung, Zurückziehen ohne eigenen Platz); leer = ausgeblendet
-  if(S.board.typ === 'person' && S.board.besitzer_id === ME && S.arten.unsortiert && !ls.some(l => l.art_id === 'unsortiert')){
+  if(S.board.typ === 'person' && S.board.besitzer_id === WER() && S.arten.unsortiert && !ls.some(l => l.art_id === 'unsortiert')){
     const { data: u } = await sb.from('pendenz_liste').insert({ board_id: S.board.id, art_id: 'unsortiert', titel: 'Unsortiert', bereich: 'mitte', x: R, y: R }).select().single(); if(u) ls.push(u); }
   S.listen = ls; const ids = ls.map(l => l.id);
   if(eigeneLage()){ const L = (S.ein.breiten._lage || {})[S.board.id] || {}; ls.forEach(l => { if(L[l.id]) Object.assign(l, L[l.id]); }); }
@@ -876,20 +913,20 @@ async function ladeBoard(){
       { const da = new Set(S.pz.map(x => x.id)); S.pz.push(...(zp || []).filter(p => !weg.includes(p) && !da.has(p.id))); } /* nie doppelt, auch wenn zweimal kurz nacheinander geladen wird */
       const zids = (zp || []).map(p => p.id), { data: vr } = zids.length ? await sb.from('planer_vorrat').select('pendenz_id').in('pendenz_id', zids) : { data: [] };
       S.vorrat = new Set((vr || []).map(v => v.pendenz_id)); }
-    if(S.ofMeine) S.pz = S.pz.filter(p => ofVon(p) === ME); }
+    if(S.ofMeine) S.pz = S.pz.filter(p => ofVon(p) === WER()); }
   // Mein Board › Offerten: Anzahl «Nachfassen» (Telefon im Kopf) und unten die eigenen Offerten aus «Überarbeiten» (dieselben Karten, 2026-12-01)
   S.ofNach = 0; S.ofUeb = null;
   if(S.board.typ === 'person' && !MA && S.listen.some(l => l.art_id === 'offerte')){ const ob = ofBoard();
     if(ob){ const { data: ol2 } = await sb.from('pendenz_liste').select('*').eq('board_id', ob.id).in('art_id', ['of_nachgefasst', 'of_ueberarbeiten']);
       const ln = (ol2 || []).find(l => l.art_id === 'of_nachgefasst'), lu = (ol2 || []).find(l => l.art_id === 'of_ueberarbeiten');
       const { data: op2 } = ol2?.length ? await sb.from('pendenz').select('*').in('liste_id', ol2.map(l => l.id)).eq('erledigt', false) : { data: [] };
-      const mein = (op2 || []).filter(p => ofVon(p) === ME); S.ofNach = ln ? mein.filter(p => p.liste_id === ln.id).length : 0;
+      const mein = (op2 || []).filter(p => ofVon(p) === WER()); S.ofNach = ln ? mein.filter(p => p.liste_id === ln.id).length : 0;
       if(lu){ S.ofUeb = lu.id; if(!S.listen.some(x => x.id === lu.id)) S.listen.push({ ...lu, bereich: '_aus', versteckt: true });
         const da = new Set(S.pz.map(x => x.id)); S.pz.push(...mein.filter(p => p.liste_id === lu.id && !da.has(p.id))); } } }
   // Mein Board › Wann?: Projekt-Punkte nur, wenn man sie selbst auf einen Tag gelegt hat (das System setzt keine Tage, 2026-12-03);
   // überfällige nur in der Anzeige auf heute (mit «seit …»), die Kachel im Projekte-Board bleibt die Quelle (2026-12-03)
   // Kachel «Projekte» (projekte_dringend): pro Kunde nur die dringenden Punkte (hoch/mittel) meiner Projekte
-  if(S.board.typ === 'person' && !MA){ const { data: mp } = await sb.from('projekt').select('id,liste_id,kunde_id,projektleiter_id,offerte_ids,archiviert_am').eq('projektleiter_id', ME).is('archiviert_am', null).not('liste_id', 'is', null);
+  if(S.board.typ === 'person' && !MA){ const { data: mp } = await sb.from('projekt').select('id,liste_id,kunde_id,projektleiter_id,offerte_ids,archiviert_am').eq('projektleiter_id', WER()).is('archiviert_am', null).not('liste_id', 'is', null);
     const lids = (mp || []).map(x => x.liste_id);
     S.projekte = Object.fromEntries((mp || []).map(p => [p.id, p]));
     if(lids.length){ const kids = [...new Set((mp || []).map(p => p.kunde_id).filter(Boolean))];
@@ -900,7 +937,7 @@ async function ladeBoard(){
       const h = heuteStr(), da = new Set(S.pz.map(x => x.id));
       (pp || []).filter(p => !da.has(p.id)).forEach(p => { if(p.datum && p.datum < h){ p.datum_seit = p.datum_seit || p.datum; p.datum = h; } S.pz.push(p); });
       // Kachel «Projekte» beim ersten Mal anlegen (eigenes Board, nur wenn ich Projekte leite)
-      if(S.board.besitzer_id === ME && S.arten.projekte_dringend && !S.listen.some(x => x.art_id === 'projekte_dringend')){
+      if(S.board.besitzer_id === WER() && S.arten.projekte_dringend && !S.listen.some(x => x.art_id === 'projekte_dringend')){
         const { data: nl } = await sb.from('pendenz_liste').insert({ board_id: S.board.id, art_id: 'projekte_dringend', titel: 'Projekte', bereich: 'mitte', x: R, y: R }).select().single(); if(nl) S.listen.push(nl); } } }
   { const ids = [...new Set(S.pz.map(p => p.kunde_id).filter(id => id && !KUNDE_CACHE[id]))]; // Kundenname auf den Offerten-Karten
     if(ids.length){ const { data: ku } = await sb.from('kunde').select('id,name,strasse,plz,ort').in('id', ids); (ku || []).forEach(k => KUNDE_CACHE[k.id] = k); } }
@@ -917,7 +954,7 @@ async function ladeErinnerungen(){
   const ob = ofBoard(); if(!ob) return [];
   const { data: ol } = await sb.from('pendenz_liste').select('id,art_id,titel,farbe').eq('board_id', ob.id); if(!ol?.length) return [];
   const { data: op } = await sb.from('pendenz').select('id,titel,liste_id,liste_seit,erstellt_am,wieder_am,offerte_von,erstellt_von').in('liste_id', ol.map(l => l.id)).eq('erledigt', false);
-  return (op || []).filter(p => ofVon(p) === ME).map(p => ({ p, l: ol.find(l => l.id === p.liste_id) })).filter(x => faellig(x.p, x.l))
+  return (op || []).filter(p => ofVon(p) === WER()).map(p => ({ p, l: ol.find(l => l.id === p.liste_id) })).filter(x => faellig(x.p, x.l))
     .sort((a, b) => a.p.liste_seit.localeCompare(b.p.liste_seit));
 }
 let rzTimer = null;
@@ -951,7 +988,7 @@ function pdHtml(p, opt = {}){
   if(zuges) ind.push(p.eingeplant_am ? `<span class="vst ein" title="Im Einsatzplaner eingeplant – kommt ins Archiv, wenn die Arbeit vorbei ist${S.ende?.get(p.planer_einsatz_id) ? ' (' + new Date(S.ende.get(p.planer_einsatz_id)).toLocaleDateString('de-CH') + ')' : ''}">eingeplant</span>`
     : S.vorrat.has(p.id) ? '<span class="vst" title="Liegt im Arbeitsvorrat des Einsatzplaners">im Vorrat</span>'
     : `<button class="vst neu" data-vorrat="${p.id}" title="Noch nicht im Einsatzplaner – jetzt in den Arbeitsvorrat legen">In den Vorrat</button>`);
-  if(!gemeinsam && p.erstellt_von && p.erstellt_von !== ME) ind.push(kuerzel(p.erstellt_von));
+  if(!gemeinsam && p.erstellt_von && p.erstellt_von !== WER()) ind.push(kuerzel(p.erstellt_von));
   // Team-box: vorne die Herkunft – rotes Mail-Icon (per Mail), Pfeil (von einem Kollegen im Tool zugeschoben)
   const herkunft = l.art_id === 'team' && p.herkunft ? `<span class="herk ${p.herkunft}" title="${p.herkunft === 'mail' ? 'Per Mail gekommen' : 'Von einem Kollegen zugeschoben'}">${p.herkunft === 'mail' ? A('brief') : K('senden', 14)}</span>` : '';
   return `<div class="card${l.art_id === 'projekt' && p.erledigt ? ' pjerl' : ''}${S.sel === p.id ? ' sel' : ''}${p.prio === 1 || p.prio === 2 ? ' prio' + p.prio : ''}${zuges && p.eingeplant_am ? ' vhell' : ''}${gemeinsam ? ' ohnepr' : ''}${opt.gruppe ? ' ingr' + (opt.gruppe.zu ? ' gzu' : '') : ''}" draggable="true" data-card="${p.id}">
@@ -982,7 +1019,10 @@ function listHtml(l){
     kopf = `<div class="lh${zu || hellAuf(listFarbe(l)) ? ' hell' : ''}" data-drag="${l.id}" style="background:${listFarbe(l)}"><button class="tog" data-tog="${l.id}" aria-label="Auf-/zuklappen">${K('chev')}</button>${A(a.icon)}<b>${esc(l.titel)}${l.zu && sortiert(l).length ? ` <span class="plz">${sortiert(l).length}</span>` : ""}</b>${erfassbar && !gPlus ? `<button class="kg-ibtn lplus" data-plus="${l.id}" aria-label="Neue ${wort} in ${esc(l.titel)}" title="Neue ${wort}">${K('plus')}</button>` : ''}${l.art_id === 'offerte' && S.board?.typ === 'person' && ofBoard() ? `<button class="kg-ibtn ofnach${S.ofNach ? ' an' : ''}" data-ofnach="1" title="${S.ofNach ? S.ofNach + ' Offerten zum Nachfassen – ' : ''}Meine Offerten öffnen" aria-label="Meine Offerten öffnen">${A('telefon')}${S.ofNach ? `<i>${S.ofNach}</i>` : ''}</button>` : ''}<button class="kg-ibtn" data-set="${l.id}" aria-label="Liste einstellen">${K('gear')}</button></div>`;
     // Gruppentitel = Trenner: Titel und Pendenzen in einer Reihenfolge, alles unter einem Titel gehört zu dieser Gruppe
     let akt = null;
-    const folge = [...ps.map(p => ({ p, s: p.sortierung })), ...gs.map(g => ({ g, s: g.sortierung }))].sort((a, b) => a.s - b.s || (a.g ? -1 : 1));
+    // Offerten «alle»: pro Spalte nach Person gruppiert, Zwischentitel mit Namen (2026-12-04)
+    const ofAlle = istOfferten() && !S.ofMeine && OF(l.art_id) && !gs.length; let vorP;
+    const folge = ofAlle ? ps.slice().sort((a, b) => name(ofVon(a)).localeCompare(name(ofVon(b)), 'de') || a.sortierung - b.sortierung).map(p => ({ p, s: p.sortierung }))
+      : [...ps.map(p => ({ p, s: p.sortierung })), ...gs.map(g => ({ g, s: g.sortierung }))].sort((a, b) => a.s - b.s || (a.g ? -1 : 1));
     const offen = S.addOffen === l.id && erfassbar, mitG = offen && gs.length && l.art_id !== 'offerte', wahl = mitG ? S.addG : '';
     const eingabe = `<div class="zadd"><input type="text" id="add-${l.id}" placeholder="Neue ${wort} …" aria-label="Neue ${wort} in ${esc(l.titel)}"><button class="kg-ibtn${recZiel === 'add-' + l.id ? ' on' : ''}" data-mic="add-${l.id}" aria-label="Sprechen" title="Sprechen">${K('mikrofon')}</button><button class="kg-ibtn zok" data-zok="${l.id}" aria-label="Speichern" title="Speichern">${K('check')}</button></div>`;
     const gIn = offen && wahl ? wahl : null; // Feld am Ende dieser Gruppe
@@ -992,7 +1032,8 @@ function listHtml(l){
       + `<div class="cards" data-drop="${l.id}">${folge.map(x => { let vor = '';
         if(x.g){ if(gIn && akt && akt.id === gIn) vor = eingabe; akt = x.g;
         return vor + `<div class="gh${x.g.zu ? ' zu' : ''}" draggable="true" data-ghead="${x.g.id}" data-gtog="${x.g.id}" title="Ziehen = Gruppe verschieben, Klick = auf-/zuklappen"><span class="tog">${K('chev')}</span>${esc(x.g.titel)}${l.art_id === 'projekt' && x.g.titel === 'Material' ? `<button type="button" class="pjmatb" data-pjmat="${l.id}" title="Material-Zeilen der Offerten anhaken und als Punkte übernehmen">Aus Offerte</button>` : ''}${l.art_id === 'projekt' ? pjGFort(x.g) : ''}${gPlus ? `<button class="kg-ibtn gplus" data-gplus="${x.g.id}" data-gliste="${l.id}" aria-label="Neue ${wort} in ${esc(x.g.titel)}" title="Neue ${wort} in ${esc(x.g.titel)}">${K('plus')}</button>` : ''}</div>`; }
-      return pdHtml(x.p, { gruppe: akt }); }).join('')}${gIn && akt && akt.id === gIn ? eingabe : ''}</div>`
+      if(ofAlle && ofVon(x.p) !== vorP){ vorP = ofVon(x.p); vor = `<div class="gh pjsk">${esc(name(vorP) || 'ohne Person')}</div>`; }
+      return vor + pdHtml(x.p, { gruppe: akt }); }).join('')}${gIn && akt && akt.id === gIn ? eingabe : ''}</div>`
       + (l.art_id === 'team' && !ps.length ? '<div class="zhint">Hier landet, was dir Kollegen zuschieben.</div>' : '')
       // Gmail-Sterne: einmal verbinden, damit Archivieren den Stern in Gmail entfernt (nur Konto mail@, nur im eigenen Board)
       + (l.art_id === 'mail' && S.board?.typ === 'person' && S.board?.besitzer_id === ME && GSTERN && !GSTERN.verbunden ? `<div class="zhint"><button type="button" class="gverb" data-gstern>${K('stern', 12)} Gmail-Sterne zweiseitig verbinden</button></div>` : '')
@@ -1161,8 +1202,8 @@ function plBinden(){
 }
 // Eigenes Board: hat ein gemeinsames Board eine Liste «Offene Aufträge» für mich, erscheint sie automatisch auch bei mir
 async function plEigeneOffen(){
-  if(S.board?.typ !== 'person' || S.board.besitzer_id !== ME || S.listen.some(l => l.art_id === 'pl_offen')) return;
-  const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', ME).eq('aktiv', true); const ids = (pp || []).map(p => p.id); if(!ids.length) return;
+  if(S.board?.typ !== 'person' || S.board.besitzer_id !== WER() || S.listen.some(l => l.art_id === 'pl_offen')) return;
+  const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', WER()).eq('aktiv', true); const ids = (pp || []).map(p => p.id); if(!ids.length) return;
   const { data: gl } = await sb.from('pendenz_liste').select('titel,quelle_wert').eq('art_id', 'pl_offen').in('quelle_wert', ids).limit(1); if(!gl || !gl.length) return;
   const { data, error } = await sb.from('pendenz_liste').insert({ board_id: S.board.id, art_id: 'pl_offen', titel: 'Meine offenen Aufträge', bereich: 'mitte', x: R, y: Math.max(0, ...S.listen.filter(l => bereichOf(l) === 'mitte').map(l => l.y + estH(l))) + R, quelle_wert: gl[0].quelle_wert }).select().single();
   if(!error && data) S.listen.push(data);
@@ -1196,7 +1237,8 @@ function zeichne(){
   const rechts = (reihe().includes('zeit') ? `<button class="kg-neben" data-druck aria-haspopup="menu">${K('drucken')}Drucken</button>` : '')
     + (eigeneLage() && ROLLE === 'admin' ? `<button class="kg-neben" data-lagefest title="Deine Anordnung wird zur Standard-Anordnung für alle, die nichts selber verschoben haben">Als Standard für alle</button>` : '')
     + (eigeneLage() && Object.keys((S.ein.breiten._lage || {})[S.board.id] || {}).length ? `<button class="kg-neben" data-lagestd title="Eigene Anordnung verwerfen, wieder die Standard-Anordnung zeigen">Anordnung zurücksetzen</button>` : '')
-    + (istOfferten() || istProjekte() || MA || !listenRecht() ? '' : `<button class="kg-haupt" data-neuliste>${K('plus')}Liste</button>`);
+    + (istOfferten() || istProjekte() || MA || !listenRecht() ? '' : `<button class="kg-haupt" data-neuliste>${K('plus')}Liste</button>`)
+    + (ROLLE === 'admin' && S.personen?.length ? `<select data-ansicht aria-label="Ansicht von" title="Pendenzen so ansehen, wie diese Person sie sieht"><option value="">Ansicht: Ich</option>${S.personen.map(id => `<option value="${id}"${id === SICHT ? ' selected' : ''}>Ansicht: ${esc(name(id))}</option>`).join('')}</select>` : '');
   document.body.classList.toggle('ohnelisten', !listenRecht());
   // Leiste nur neu aufbauen, wenn sie sich geändert hat – sonst verliert das Suchfeld beim Tippen den Fokus
   const seiteHtml = `<div class="kg-l">${seg}${seg2}</div><div class="kg-m" id="pzSucheSlot"></div>${rechts ? `<div class="kg-r">${rechts}</div>` : ''}`;
@@ -1218,7 +1260,8 @@ function zeichne(){
     const geordnet = [...ls].sort((a, c) => a.y - c.y || a.x - c.x);
     const strip = l => { const z = l.zeit && ZEIT[l.zeit], a = !l.zeit && art(l.art_id); return `<button class="vstrip${(z ? z.hell : hellAuf(listFarbe(l))) ? ' hell' : ''}" data-open="${zn}" style="background:${z ? z.c : listFarbe(l)}" title="${esc(l.titel)}">${A(z ? z.icon : a.icon)}${esc(l.titel)}</button>`; };
     let inhalt;
-    if(modus === 'schmal') inhalt = `<div class="vstack" data-cv="${zn}" data-modus="schmal">${geordnet.map(strip).join('')}</div>`;
+    if(istProjekte() && PJ_SICHT === 'tabelle' && zn === 'mitte') inhalt = pjTabelleHtml();
+    else if(modus === 'schmal') inhalt = `<div class="vstack" data-cv="${zn}" data-modus="schmal">${geordnet.map(strip).join('')}</div>`;
     else if(modus === 'spalten'){ // so viele Spalten wie Platz haben, jede Liste in die gerade kürzeste Spalte
       const n = Math.max(1, Math.floor((w - 2 * R + R) / (LW + R))), cols = Array.from({ length: n }, () => ({ h: 0, ls: [] }));
       geordnet.forEach(l => { const c = cols.reduce((a, b) => b.h < a.h ? b : a); c.ls.push(l); c.h += estH(l) + 12; });
@@ -1284,7 +1327,7 @@ function detHtml(){
   const fs = S.dateien.filter(d => d.pendenz_id === p.id), mails = fs.filter(d => d.art === 'mail'), rest = fs.filter(d => d.art !== 'mail');
   const dd = S.delDatei && fs.find(d => d.id === S.delDatei), vonWer = istOfferten() ? ofVon(p) : p.erstellt_von;
   return `<aside class="det ${S.ein.oeffnen}" role="dialog" aria-label="Pendenz">
-    <div class="hd"><span class="ty" style="background:${kopfFarbe}" title="${esc(l.titel)}">${A(a.icon)}</span><textarea id="dtxt" rows="1" aria-label="Titel">${esc(p.titel)}</textarea>${vonWer && (S.board.typ !== 'person' || vonWer !== ME) ? `<span class="vonk">${kuerzel(vonWer)}von ${esc(name(vonWer).split(' ')[0])}</span>` : ''}<button class="kg-ibtn" data-close aria-label="Schliessen">${K('x')}</button></div>
+    <div class="hd"><span class="ty" style="background:${kopfFarbe}" title="${esc(l.titel)}">${A(a.icon)}</span><textarea id="dtxt" rows="1" aria-label="Titel">${esc(p.titel)}</textarea>${vonWer && (S.board.typ !== 'person' || vonWer !== WER()) ? `<span class="vonk">${kuerzel(vonWer)}von ${esc(name(vonWer).split(' ')[0])}</span>` : ''}<button class="kg-ibtn" data-close aria-label="Schliessen">${K('x')}</button></div>
     <!-- Zeit-Auswahl Heute/Woche/Monat/Irgendwann entfernt (Stefan 2026-12-03): terminiert wird im Rad «Wann?» -->
     ${l.art_id === 'offerte' || OF(l.art_id) ? `<div class="ofrow okrow"><span class="small muted">Kunde</span><div id="dkunde" class="vset"></div></div>` : ''}
     ${OF(l.art_id) ? `<div class="ofrow"><span class="small muted">Chance</span><div class="seg" role="group" aria-label="Chance">${[1,2,3,0].map(c => `<button data-dchance="${c}" aria-pressed="${(p.chance || 0) === c}">${c ? `<span class="chance c${c}"><i></i><i></i><i></i></span>` : ''}${CHANCE[c]}</button>`).join('')}</div>
@@ -1356,7 +1399,7 @@ function zeichneOver(){
   if(S.archiv){ const a = S.archiv;
     h += `<div class="dbg" data-bg="archiv"><div class="set" role="dialog" aria-label="Archiv"><h2>Archiv<button class="kg-ibtn" data-archivx aria-label="Schliessen">${K('x')}</button></h2>
       ${a.rows == null ? '<div class="muted small">Lade …</div>' : a.rows.length ? a.rows.map(p => { const l = listeById(p.liste_id), ar = l && l.art_id ? art(l.art_id) : null;
-        return `<div class="arow kg-zeile"><span class="ty" style="background:${ar ? listFarbe(l) : '#8B9097'}">${ar ? A(ar.icon) : ''}</span><span class="n2">${esc(p.titel)}<small>${esc(l ? l.titel : '')} · ${esc(datumCH(p.erledigt_am))}${p.erledigt_von && p.erledigt_von !== ME ? ' · ' + esc(name(p.erledigt_von)) : ''}</small></span>
+        return `<div class="arow kg-zeile"><span class="ty" style="background:${ar ? listFarbe(l) : '#8B9097'}">${ar ? A(ar.icon) : ''}</span><span class="n2">${esc(p.titel)}<small>${esc(l ? l.titel : '')} · ${esc(datumCH(p.erledigt_am))}${p.erledigt_von && p.erledigt_von !== WER() ? ' · ' + esc(name(p.erledigt_von)) : ''}</small></span>
           <button class="kg-ibtn kg-hover" data-zurueck="${p.id}" aria-label="Zurückholen" title="Zurückholen">${K('undo')}</button>${darfEndgueltig(p) ? `<button class="kg-ibtn danger kg-hover" data-adel="${p.id}" aria-label="Endgültig löschen" title="Endgültig löschen">${K('trash')}</button>` : ''}</div>
           ${a.del === p.id ? `<div class="confirm">Endgültig löschen? Das geht nicht mehr rückgängig.<span class="sp"></span><button class="btn btn-ghost" data-adelno>Abbrechen</button><button class="btn btn-danger" data-adelyes="${p.id}">Löschen</button></div>` : ''}`; }).join('')
         : '<div class="muted small">Noch nichts archiviert.</div>'}
@@ -1563,7 +1606,7 @@ async function neuePendenz(l, titel, gruppe_id = null, extra = {}){
   const max = letzteSort(l.id), letzte = S.gruppen.filter(g => g.liste_id === l.id).sort((a, b) => b.sortierung - a.sortierung)[0];
   if(gruppe_id === '') gruppe_id = null; else if(!gruppe_id && letzte) gruppe_id = letzte.id; // '' = bewusst ohne Gruppe
   // in einer Zeitliste erfasst: gehört direkt zu ihr (ohne Pendenzenart) und hat deren Zeit
-  const { data, error } = await sb.from('pendenz').insert({ liste_id: l.id, gruppe_id, titel, zeit: l.zeit || 0, sortierung: max + 1, erstellt_von: ME, ...(OF(l.art_id) ? { offerte_von: ME } : {}), ...extra }).select().single();
+  const { data, error } = await sb.from('pendenz').insert({ liste_id: l.id, gruppe_id, titel, zeit: l.zeit || 0, sortierung: max + 1, erstellt_von: ME, ...(OF(l.art_id) ? { offerte_von: WER() } : {}), ...extra }).select().single();
   if(error) return fehler(error, 'Erfassen');
   S.pz.push(data);
   if(l.art_id === 'offerte'){ S.addOffen = null; S.sel = data.id; zeichne(); setTimeout(() => { const t = $('dtxt'); if(data.kunde_id && t){ t.focus(); t.select(); } else $('dkq')?.focus(); }, 50); return; } // neue Offerte: Titel (Kunde schon gewählt) bzw. Kunde erfassen
@@ -1601,7 +1644,7 @@ async function offerteZugestellt(p){
   const { data: zl, error } = await sb.from('pendenz_liste').select('id').eq('board_id', ob.id).eq('art_id', 'of_zugestellt').maybeSingle();
   if(error) return fehler(error, 'Offerten-Board'); if(!zl) return toast('Liste «Zugestellt» im Offerten-Board nicht gefunden.', null, true);
   const alt = { liste_id: p.liste_id, gruppe_id: p.gruppe_id, zeit: p.zeit, zeit_sortierung: p.zeit_sortierung, offerte_von: p.offerte_von || null, herkunft: p.herkunft || null };
-  if(!(await upd('pendenz', p.id, { liste_id: zl.id, gruppe_id: null, zeit: 0, zeit_sortierung: null, offerte_von: ME, herkunft: null }))) return;
+  if(!(await upd('pendenz', p.id, { liste_id: zl.id, gruppe_id: null, zeit: 0, zeit_sortierung: null, offerte_von: WER(), herkunft: null }))) return;
   S.pz = S.pz.filter(x => x !== p); if(S.sel === p.id) S.sel = null; zeichne();
   toast('Offerte zugestellt – liegt jetzt in «Meine Offerten»', async () => { if(await upd('pendenz', p.id, alt)){ Object.assign(p, alt); S.pz.push(p); zeichne(); } });
 }
@@ -1752,14 +1795,14 @@ function vorratPopup(p){
     // Dauer «noch unklar» = Reservation (im Planer als geschätzt markiert), «laut Offerte / AB» = feste Länge
     const zeile = { kunde_id: kid, titel: w.querySelector('#vpT').value.trim() || null, tage, bereich, geschaetzt: w.querySelector('#vpG').checked, notiz: zt ? `Zusätzlich ${zus.value || 0} T: ${zt}` : null };
     if(V){ const { error } = await sb.from('planer_vorrat').update(zeile).eq('id', V.id); if(error) return fehler(error, 'Vorrat'); }
-    else if(!eingeplant){ const { data: pl } = await sb.from('planer_person').select('id').eq('benutzer_id', ME).eq('ist_projektleiter', true).maybeSingle();
+    else if(!eingeplant){ const { data: pl } = await sb.from('planer_person').select('id').eq('benutzer_id', WER()).eq('ist_projektleiter', true).maybeSingle();
       const { error } = await sb.from('planer_vorrat').insert({ ...zeile, projektleiter_id: pl ? pl.id : null, pendenz_id: p.id, erstellt_von: ME }); if(error) return fehler(error, 'Vorrat'); }
     // Projekt-Ablauf (Kontakte › Projekte), einmal pro zugesagter Offerte
     let pj = false;
     if(projekt){ const { data: da } = await sb.from('projekt').select('id').eq('pendenz_id', p.id).limit(1);
       const { data: ohne } = (da || []).length ? { data: [] } : await sb.from('projekt').select('id,titel').eq('kunde_id', kid).is('pendenz_id', null).is('archiviert_am', null).limit(1);
       if((ohne || []).length){ const { error: eu } = await sb.from('projekt').update({ pendenz_id: p.id, zugesagt_am: new Date().toISOString().slice(0, 10), ...(ohne[0].titel ? {} : { titel: w.querySelector('#vpT').value.trim() || null }) }).eq('id', ohne[0].id); if(eu) fehler(eu, 'Projekt'); else pj = true; }
-      else if(!(da || []).length){ const { error: ep } = await sb.from('projekt').insert({ kunde_id: kid, titel: w.querySelector('#vpT').value.trim() || null, pendenz_id: p.id, projektleiter_id: ME, erstellt_von: ME }); if(ep) fehler(ep, 'Projekt'); else pj = true; } }
+      else if(!(da || []).length){ const { error: ep } = await sb.from('projekt').insert({ kunde_id: kid, titel: w.querySelector('#vpT').value.trim() || null, pendenz_id: p.id, projektleiter_id: WER(), erstellt_von: ME }); if(ep) fehler(ep, 'Projekt'); else pj = true; } }
     zu(); if(!eingeplant) S.vorrat.add(p.id); zeichne();
     toast(anpassen ? 'Gespeichert' + (pj ? ' – Projekt erstellt' : '') : pj ? 'Im Arbeitsvorrat des Einsatzplaners – Projekt erstellt' : 'Im Arbeitsvorrat des Einsatzplaners');
   };
@@ -1804,7 +1847,7 @@ document.addEventListener('click', async e => {
     document.getElementById('pjov')?.remove(); toast('Projekt wieder geöffnet'); return ladeBoard(); }
   const { data: pr, error } = await sb.from('projekt').select('id,kunde_id,archiviert_am,zugesagt_am,projektleiter_id,kunde(name,ort)').not('archiviert_am', 'is', null).not('liste_id', 'is', null).order('archiviert_am', { ascending: false }).limit(200);
   if(error) return fehler(error, 'Archiv');
-  const liste = (pr || []).filter(p => !S.ofMeine || p.projektleiter_id === ME);
+  const liste = (pr || []).filter(p => !S.ofMeine || p.projektleiter_id === WER());
   const d = document.createElement('div'); d.className = 'pjov'; d.id = 'pjov';
   d.innerHTML = `<div class="pjovbox" role="dialog" aria-label="Abgeschlossene Projekte"><div class="pjovk"><b>Abgeschlossene Projekte${S.ofMeine ? ' – meine' : ''}</b><button type="button" class="kg-ibtn" data-pjovzu aria-label="Schliessen">${K('x')}</button></div>
     <div class="pjovl">${liste.map(p => `<div class="pjovz kg-zeile"><span class="t">${esc(p.kunde?.name || 'Projekt')}${p.kunde?.ort ? ` <small>${esc(p.kunde.ort)}</small>` : ''}</span><span class="d">zugesagt ${esc(datumCH(p.zugesagt_am))} · abgeschlossen ${esc(datumCH(p.archiviert_am))}</span><button type="button" class="kg-neben" data-pjauf="${p.id}" data-kid="${p.kunde_id}">Wieder öffnen</button></div>`).join('') || '<div class="zhint">Noch keine abgeschlossenen Projekte.</div>'}</div></div>`;
@@ -1819,6 +1862,9 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
 // Umschalter «meine | alle» (Offerten, Projekte)
 document.addEventListener('click', e => { const b = e.target.closest('[data-ofwahl]'); if(!b) return; e.preventDefault(); e.stopPropagation();
   S.ofMeine = b.dataset.ofwahl === 'meine'; try { localStorage.setItem('pz_board', S.board.id + (S.ofMeine ? '|m' : '')); } catch(err){} ladeBoard(); }, true);
+// Admin «Ansicht: …» (2026-12-04)
+document.addEventListener('change', e => { const s = e.target.closest('select[data-ansicht]'); if(s) ansichtSetzen(s.value || null); });
+document.addEventListener('click', e => { if(e.target.closest('[data-ansicht-zu]')){ e.preventDefault(); ansichtSetzen(null); } });
 // Offerten-Symbol im Kachel-Balken: kleine Liste der Offerten des Projekts, Klick öffnet die Offerte
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pjoffl]'), offen = document.getElementById('pjofpop');
@@ -1961,7 +2007,7 @@ async function sendePick(){
   const pk = S.pick, p = S.pz.find(x => x.id === pk.id); if(!p || !pk.sel.size) return;
   const ziele = [...pk.sel], listen = [], namen = [], ofl = new Set(), heuteL = new Set();
   // Offerten-Board: in «Zugestellt», die Offerte gehört dann mir (für «meine» und die Erinnerung)
-  const zusatz = lid => ({ ...(ofl.has(lid) ? { herkunft: null, offerte_von: ME } : { herkunft: 'board' }), ...(heuteL.has(lid) ? { zeit: 1, zeit_sortierung: Date.now() / 1000 } : {}) });
+  const zusatz = lid => ({ ...(ofl.has(lid) ? { herkunft: null, offerte_von: WER() } : { herkunft: 'board' }), ...(heuteL.has(lid) ? { zeit: 1, zeit_sortierung: Date.now() / 1000 } : {}) });
   try {
     for(const z of ziele){ const [typ, id] = z.split(':');
       if(typ === 'b'){ const b = S.boards.find(x => x.id === id); const { data } = await sb.from('pendenz_liste').select('id,art_id').eq('board_id', id); const l = (data || []).find(x => x.art_id === 'team' || x.art_id === 'of_zugestellt') || (data || [])[0]; if(l){ listen.push(l.id); if(l.art_id === 'of_zugestellt') ofl.add(l.id); namen.push(b.typ === 'person' ? 'Mein Board' : b.name); } }
@@ -1993,7 +2039,7 @@ async function verschiebeInListe(p, listeId, label){
 // in den allgemeinen Vorrat eines Bereichs (Gartenbau / Pflege / Pool) – im Planer unter der Gruppe als «Vorrat», 1 Tag geschätzt
 const VBER = { bau: 'Gartenbau', pflege: 'Pflege', pool: 'Pool' };
 async function inVorrat(p, bereich){
-  const { data: pl } = await sb.from('planer_person').select('id').eq('benutzer_id', ME).eq('ist_projektleiter', true).maybeSingle();
+  const { data: pl } = await sb.from('planer_person').select('id').eq('benutzer_id', WER()).eq('ist_projektleiter', true).maybeSingle();
   const { data, error } = await sb.from('planer_vorrat').insert({ kunde_id: p.kunde_id || null, titel: p.titel, notiz: notizText(p.notiz) || null, tage: 1, bereich, geschaetzt: true, projektleiter_id: pl ? pl.id : null, pendenz_id: p.id, erstellt_von: ME }).select('id').single();
   if(error) return fehler(error, 'Vorrat');
   S.pick = null; zeichne();
@@ -2042,7 +2088,7 @@ const notizText = html => { const d = document.createElement('textarea'); d.inne
 document.addEventListener('mouseover', e => { const c = e.target.closest('[data-card]');
   if(!c || ld || dc || sd){ if(!c) tipZu(); return; } if(c === tipKarte) return; tipZu(); tipKarte = c;
   tipT = setTimeout(() => { const p = S.pz.find(x => x.id === c.dataset.card); if(!p || !document.body.contains(c)) return;
-    const wer = istOfferten() ? ofVon(p) : p.erstellt_von, n = notizText(p.notiz), von = wer && (S.board.typ !== 'person' || wer !== ME) ? name(wer) : '';
+    const wer = istOfferten() ? ofVon(p) : p.erstellt_von, n = notizText(p.notiz), von = wer && (S.board.typ !== 'person' || wer !== WER()) ? name(wer) : '';
     tipEl.innerHTML = `<b>${esc(p.titel)}</b>${von ? `<span>eingetragen von ${esc(von)}</span>` : ''}${n ? `<span>${esc(n.length > 400 ? n.slice(0, 400) + ' …' : n)}</span>` : ''}`;
     tipEl.hidden = false; const r = c.getBoundingClientRect(), h = tipEl.offsetHeight;
     tipEl.style.left = Math.max(8, Math.min(innerWidth - tipEl.offsetWidth - 8, r.left)) + 'px';
