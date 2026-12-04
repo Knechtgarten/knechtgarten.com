@@ -1382,8 +1382,9 @@ function zeichneOver(){
       <div class="fld"><label for="gname">Gruppe hinzufügen</label><div class="row"><input type="text" id="gname" placeholder="Gruppenname" style="flex:1;min-width:0"><button class="kg-ibtn" data-gadd aria-label="Gruppe hinzufügen">${K('plus')}</button></div></div>
       ${S.gruppen.filter(g => g.liste_id === l.id).map(g => `<div class="row small"><input type="text" class="sp" style="min-width:0" id="gn-${g.id}" data-gname="${g.id}" value="${esc(g.titel)}" aria-label="Gruppenname"><button class="kg-ibtn danger" data-gdel="${g.id}" aria-label="Gruppe ${esc(g.titel)} löschen">${K('trash')}</button></div>`).join('')}
       ${S.delListe ? `<div class="confirm">Liste mit allen Pendenzen löschen?<span class="sp"></span><button class="btn btn-ghost" data-ldelno>Nein</button><button class="btn btn-danger" data-ldelyes>Löschen</button></div>` : ''}
-      ${l.art_id === 'projekt' ? `<div class="row" style="margin-bottom:8px"><button type="button" class="btn btn-ghost" data-pjab="${l.projekt_id}" style="flex:1">${K('archiv', 14)} Projekt abschliessen</button></div>` : ''}
-      <div class="row">${l.art_id === 'projekt' ? `<button class="kg-ibtn danger" data-pjweg="${l.projekt_id}" aria-label="Projekt löschen" title="Projekt löschen">${K('trash')}</button>` : fixListe(l) ? '' : `<button class="kg-ibtn danger" data-ldel aria-label="Liste löschen">${K('trash')}</button>`}<button class="lfknopf" data-lfarbo style="background:${listFarbe(l)}" aria-label="Farbe der Liste wählen" title="Farbe wählen"></button><span class="sp"></span><button class="btn btn-primary" data-popx>Fertig</button></div></div>`; } }
+      ${l.art_id === 'projekt' ? `<div class="row" style="margin-bottom:6px"><button type="button" class="btn btn-ghost" data-pjalle="${l.id}" style="flex:1"${S.pz.some(p => p.liste_id === l.id && !p.erledigt) ? '' : ' disabled'}>${K('check', 14)} Alle Punkte abhaken</button></div>
+        <div class="row" style="margin-bottom:8px"><button type="button" class="btn btn-ghost" data-pjab="${l.projekt_id}" style="flex:1">${K('archiv', 14)} Projekt abschliessen</button></div>` : ''}
+      <div class="row">${l.art_id === 'projekt' ? `<button class="kg-ibtn danger" data-pjweg="${l.projekt_id}" aria-label="Projekt löschen" title="Projekt löschen">${K('trash')}</button>` : fixListe(l) ? '' : `<button class="kg-ibtn danger" data-ldel aria-label="Liste löschen">${K('trash')}</button>`}<button class="lfknopf" data-lfarbo style="background:${listFarbe(l)}" aria-label="Farbe der Liste wählen" title="Farbe wählen"></button><span class="sp"></span>${l.art_id === 'projekt' ? '' : '<button class="btn btn-primary" data-popx>Fertig</button>'}</div></div>`; } }
   // grosses Fenster nur mit den Farben für eine Liste
   // Raster aller Palettenfarben: Zeilen = Familien, Spalten = Stufe 1 (dunkel) … 5 (hell)
   const raster = (attr, akt) => `<div class="fgrid">${FAM.map(k => PAL[k].map((f, i) => `<button class="fkachel" style="background:${f}" ${attr}="${f}" aria-pressed="${akt === f}" aria-label="${k} Stufe ${i + 1}" title="${k} · Stufe ${i + 1}"></button>`).join('')).join('')}</div>`;
@@ -1834,9 +1835,7 @@ async function zusagen(p){
 document.addEventListener('click', async e => {
   const a = e.target.closest('[data-pjab]'), w = e.target.closest('[data-pjweg]'); if(!a && !w) return; e.preventDefault(); e.stopPropagation();
   const pid = (a || w).dataset[a ? 'pjab' : 'pjweg'], l = S.listen.find(x => x.projekt_id === pid), name = l?.titel || 'Projekt';
-  if(a){ if(!confirm(`Projekt «${name}» abschliessen?\n\nDie Kachel kommt ins Archiv. Eine neue Zusage für diesen Kunden startet ein neues Projekt.`)) return;
-    const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString() }).eq('id', pid); if(error) return fehler(error, 'Abschliessen');
-    S.pop = null; toast(`Projekt «${name}» abgeschlossen`); return ladeBoard(); }
+  if(a){ S.pop = null; zeichneOver(); return pjAbschliessen(l, pid, name); }
   if(!confirm(`Projekt «${name}» wirklich löschen?\n\nAlle Pendenzen dieser Kachel werden gelöscht. Das lässt sich nicht rückgängig machen. Zum normalen Abschluss den Archiv-Knopf nehmen.`)) return;
   if(l){ const r1 = await sb.from('pendenz').delete().eq('liste_id', l.id); if(r1.error) return fehler(r1.error, 'Löschen');
     await sb.from('pendenz_gruppe').delete().eq('liste_id', l.id); await sb.from('pendenz_liste').delete().eq('id', l.id); }
@@ -1853,14 +1852,14 @@ document.addEventListener('click', async e => {
   if(au){ const pid = au.dataset.pjauf, kid = au.dataset.kid;
     const { data: lauf } = await sb.from('projekt').select('id').eq('kunde_id', kid).is('archiviert_am', null).limit(1);
     if(lauf?.length) return toast('Für diesen Kunden läuft schon ein Projekt – zuerst jenes abschliessen.', null, true);
-    const { error } = await sb.from('projekt').update({ archiviert_am: null }).eq('id', pid); if(error) return fehler(error, 'Wieder öffnen');
+    const { error } = await sb.from('projekt').update({ archiviert_am: null, abschluss_grund: null }).eq('id', pid); if(error) return fehler(error, 'Wieder öffnen');
     document.getElementById('pjov')?.remove(); toast('Projekt wieder geöffnet'); return ladeBoard(); }
-  const { data: pr, error } = await sb.from('projekt').select('id,kunde_id,archiviert_am,zugesagt_am,projektleiter_id,kunde(name,ort)').not('archiviert_am', 'is', null).not('liste_id', 'is', null).order('archiviert_am', { ascending: false }).limit(200);
+  const { data: pr, error } = await sb.from('projekt').select('id,kunde_id,archiviert_am,zugesagt_am,projektleiter_id,abschluss_grund,kunde(name,ort)').not('archiviert_am', 'is', null).not('liste_id', 'is', null).order('archiviert_am', { ascending: false }).limit(200);
   if(error) return fehler(error, 'Archiv');
   const liste = (pr || []).filter(p => !S.ofMeine || p.projektleiter_id === WER());
   const d = document.createElement('div'); d.className = 'pjov'; d.id = 'pjov';
   d.innerHTML = `<div class="pjovbox" role="dialog" aria-label="Abgeschlossene Projekte"><div class="pjovk"><b>Abgeschlossene Projekte${S.ofMeine ? ' – meine' : ''}</b><button type="button" class="kg-ibtn" data-pjovzu aria-label="Schliessen">${K('x')}</button></div>
-    <div class="pjovl">${liste.map(p => `<div class="pjovz kg-zeile"><span class="t">${esc(p.kunde?.name || 'Projekt')}${p.kunde?.ort ? ` <small>${esc(p.kunde.ort)}</small>` : ''}</span><span class="d">zugesagt ${esc(datumCH(p.zugesagt_am))} · abgeschlossen ${esc(datumCH(p.archiviert_am))}</span><button type="button" class="kg-neben" data-pjauf="${p.id}" data-kid="${p.kunde_id}">Wieder öffnen</button></div>`).join('') || '<div class="zhint">Noch keine abgeschlossenen Projekte.</div>'}</div></div>`;
+    <div class="pjovl">${liste.map(p => `<div class="pjovz kg-zeile"><span class="t">${esc(p.kunde?.name || 'Projekt')}${p.kunde?.ort ? ` <small>${esc(p.kunde.ort)}</small>` : ''}</span><span class="d">zugesagt ${esc(datumCH(p.zugesagt_am))} · abgeschlossen ${esc(datumCH(p.archiviert_am))}${p.abschluss_grund ? ` · vorzeitig: ${esc(p.abschluss_grund)}` : ''}</span><button type="button" class="kg-neben" data-pjauf="${p.id}" data-kid="${p.kunde_id}">Wieder öffnen</button></div>`).join('') || '<div class="zhint">Noch keine abgeschlossenen Projekte.</div>'}</div></div>`;
   document.body.appendChild(d);
 }, true);
 // Kästchen an Projekt-Punkten: abhaken / wieder öffnen (bleibt sichtbar, durchgestrichen)
@@ -1952,14 +1951,35 @@ async function pjMaterial(lid){
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-pjmat]'); if(!b) return; e.preventDefault(); e.stopPropagation(); pjMaterial(b.dataset.pjmat); }, true);
 // Projekt-Punkt archiviert: sind Schlussrechnung und Zahlung damit ganz erledigt → fragen, ob das Projekt abgeschlossen werden soll
+// (2026-12-04) normal = alle Punkte erledigt (auch Garantie und Nachbetreuung) → Frage wie bisher
 async function pjFertigFrage(l){
   if(l?.art_id !== 'projekt' || !l.projekt_id) return;
-  const gids = S.gruppen.filter(g => g.liste_id === l.id && ['Restarbeiten/Nachbesserung', 'Schlussrechnung', 'Zahlung', 'Garantie und Nachbetreuung'].includes(g.titel)).map(g => g.id);
-  if(!gids.length || S.pz.some(x => x.liste_id === l.id && !x.erledigt && gids.includes(x.gruppe_id))) return;
-  if(!confirm(`Schlussrechnung und Zahlung sind erledigt.\n\nProjekt «${l.titel}» jetzt abschliessen? Die Kachel kommt ins Archiv.`)) return;
-  const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString() }).eq('id', l.projekt_id); if(error) return fehler(error, 'Abschliessen');
+  if(!S.pz.some(x => x.liste_id === l.id) || S.pz.some(x => x.liste_id === l.id && !x.erledigt)) return;
+  if(!confirm(`Alle Punkte sind erledigt.\n\nProjekt «${l.titel}» jetzt abschliessen? Die Kachel kommt ins Archiv.`)) return;
+  const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString(), abschluss_grund: null }).eq('id', l.projekt_id); if(error) return fehler(error, 'Abschliessen');
   toast(`Projekt «${l.titel}» abgeschlossen`); ladeBoard();
 }
+// Knopf «Projekt abschliessen»: alles erledigt = einfache Frage; noch Punkte offen = vorzeitig, mit Pflicht-Grund (bleiben offen, wie sie sind)
+function pjAbschliessen(l, pid, name){
+  const offen = l ? S.pz.filter(p => p.liste_id === l.id && !p.erledigt) : [];
+  const fertig = async grund => { const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString(), abschluss_grund: grund || null }).eq('id', pid);
+    if(error) return fehler(error, 'Abschliessen'); document.getElementById('pjov')?.remove(); toast(`Projekt «${name}» abgeschlossen`); ladeBoard(); };
+  if(!offen.length){ if(confirm(`Projekt «${name}» abschliessen?\n\nDie Kachel kommt ins Archiv. Eine neue Zusage für diesen Kunden startet ein neues Projekt.`)) fertig(null); return; }
+  const schritte = [...new Set(offen.map(p => S.gruppen.find(g => g.id === p.gruppe_id)).filter(Boolean).sort((a, b) => a.sortierung - b.sortierung).map(g => g.titel))];
+  document.getElementById('pjov')?.remove(); const d = document.createElement('div'); d.className = 'pjov'; d.id = 'pjov';
+  d.innerHTML = `<div class="pjovbox" role="dialog" aria-label="Projekt vorzeitig abschliessen"><div class="pjovk"><b>«${esc(name)}» vorzeitig abschliessen?</b><button type="button" class="kg-ibtn" data-pjovzu aria-label="Schliessen">${K('x')}</button></div>
+    <div class="pjovl"><p class="small" style="margin:10px 0">Es ${offen.length === 1 ? 'ist noch 1 Punkt' : `sind noch ${offen.length} Punkte`} offen${schritte.length ? ` – in ${esc(schritte.slice(0, 3).join(', '))}${schritte.length > 3 ? ' …' : ''}` : ''}. Sie bleiben so stehen und sind beim «Wieder öffnen» wieder da.</p>
+      <label class="small" for="pjGrund"><b>Grund</b></label><textarea id="pjGrund" rows="2" style="width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px" placeholder="z. B. Kunde hat zurückgezogen"></textarea></div>
+    <div class="pjovf"><span class="sp" style="flex:1"></span><button type="button" class="btn btn-ghost" data-pjovzu>Abbrechen</button><button type="button" class="btn btn-primary" id="pjGrundOk" disabled>Trotzdem abschliessen</button></div></div>`;
+  document.body.appendChild(d); const t = d.querySelector('#pjGrund'), ok = d.querySelector('#pjGrundOk'); t.focus();
+  t.addEventListener('input', () => ok.disabled = !t.value.trim()); ok.addEventListener('click', () => fertig(t.value.trim()));
+}
+// Knopf «Alle Punkte abhaken» (mit Frage); danach wie immer die Frage, ob das Projekt abgeschlossen werden soll
+document.addEventListener('click', async e => { const b = e.target.closest('[data-pjalle]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+  const l = listeById(b.dataset.pjalle), offen = S.pz.filter(p => p.liste_id === l.id && !p.erledigt); if(!offen.length) return;
+  if(!confirm(`${offen.length === 1 ? '1 offenen Punkt' : offen.length + ' offene Punkte'} bei «${l.titel}» als erledigt markieren?`)) return;
+  const jetzt = new Date().toISOString(), { error } = await sb.from('pendenz').update({ erledigt: true, erledigt_am: jetzt, erledigt_von: ME }).in('id', offen.map(p => p.id)); if(error) return fehler(error, 'Abhaken');
+  offen.forEach(p => Object.assign(p, { erledigt: true, erledigt_am: jetzt, erledigt_von: ME })); S.pop = null; zeichne(); toast(`${offen.length} Punkte abgehakt`); pjFertigFrage(l); }, true);
 // Offertentool: Offerte auf «Zugesagt» gesetzt → Offerten-Board öffnen, Karte des Kunden zusagen (fehlt sie: anlegen), Offerte im Vorrat-Fenster schon angehakt
 async function zusageAusOffertentool(offId){
   const ob = ofBoard(); if(!ob || MA) return toast('Offerten-Board nicht gefunden – bitte von Hand zusagen.', null, true);
