@@ -37,8 +37,9 @@
   // Schrift wächst mit der Etikettenhöhe, bei vielen Zeilen etwas kleiner.
   function html(an, e = einst || STANDARD, anzahl = 1) {
     const B = +e.breite || 102, H = +e.hoehe || 51, abs = e.absender || STANDARD.absender;
-    const gr = Math.max(8, Math.min(16, H * 0.245)) * (an.length > 4 ? 0.85 : 1), vg = Math.max(6, Math.min(10, H * 0.165));   // Absender: bei 51 mm Höhe ca. 8.4 pt
-    const eine = `<div class="et"><div class="von">${abs.map((s, i) => i === 0 ? `<b>${esc(s)}</b>` : `<span>${esc(s)}</span>`).join('')}</div>
+    const liste = Array.isArray(an[0]) ? an : [an]; // mehrere Empfänger (Liste) oder einer
+    const grV = a => Math.max(8, Math.min(16, H * 0.245)) * (a.length > 4 ? 0.85 : 1), vg = Math.max(6, Math.min(10, H * 0.165));   // Absender: bei 51 mm Höhe ca. 8.4 pt
+    const eine = an => `<div class="et" style="--gr:${grV(an).toFixed(1)}pt"><div class="von">${abs.map((s, i) => i === 0 ? `<b>${esc(s)}</b>` : `<span>${esc(s)}</span>`).join('')}</div>
       <div class="an">${an.map((s, i) => `<div class="z${i === 0 ? ' n' : ''}${i === an.length - 1 && /^\d{4,5}\s/.test(s) ? ' ort' : ''}">${esc(s)}</div>`).join('')}</div></div>`;
     return `<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>Etikette</title><style>
       @page { size: ${B}mm ${H}mm; margin: 0; }
@@ -52,14 +53,16 @@
         display: flex; flex-direction: column; justify-content: center; text-align: center; border-left: 0.3mm solid #000; padding-left: 1.5mm; }
       .von b { font-size: ${(vg + 0.5).toFixed(1)}pt; }
       .an { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding-left: 5mm; }
-      .an .z { font-size: ${gr.toFixed(1)}pt; line-height: 1.25; overflow-wrap: anywhere; }
+      .an .z { font-size: var(--gr); line-height: 1.25; overflow-wrap: anywhere; }
       .an .z.n, .an .z.ort { font-weight: bold; }
-    </style></head><body>${Array.from({ length: Math.max(1, Math.min(200, anzahl | 0 || 1)) }, () => eine).join('')}</body></html>`;
+    </style></head><body>${liste.length > 1 ? liste.map(eine).join('') : Array.from({ length: Math.max(1, Math.min(200, anzahl | 0 || 1)) }, () => eine(liste[0])).join('')}</body></html>`;
   }
 
   // Druck über einen unsichtbaren Rahmen, damit die Seite selbst stehen bleibt
-  async function drucken({ an, anzahl = 1 }) {
-    const z = (an || []).map(s => String(s || '').trim()).filter(Boolean);
+  // liste = mehrere Adressen (je ein Array Zeilen), eine Etikette pro Adresse
+  async function drucken({ an, anzahl = 1, liste }) {
+    const sauber = a => (a || []).map(s => String(s || '').trim()).filter(Boolean);
+    const z = liste ? liste.map(sauber).filter(a => a.length) : sauber(an);
     if (!z.length) { alert('Keine Adresse für die Etikette.'); return; }
     const e = await laden();
     document.getElementById('kgeFrame')?.remove();

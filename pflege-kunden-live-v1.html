@@ -5,6 +5,7 @@
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=117"></script>
 <script src="/kg-verlauf.js?v=4"></script>
+<script src="/kg-etikette.js?v=6"></script>
 <title>Tool (live) – Pflege &amp; Service Kunden</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -190,6 +191,7 @@ tbody tr:last-child td{border-bottom:none;}
 .kh-notiz{flex:1;}
 .kh-mn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;} .kh-mn .kh-notiz{margin-top:10px;} @media (max-width:900px){.kh-mn{grid-template-columns:1fr;}}
 /* «Im Garten»: Knöpfe im Kopf rechts (aktiv farbig, fehlt grau mit +), Angaben darunter */
+.gz{white-space:nowrap;} .gzp{display:inline-block;font-size:10.5px;font-weight:600;line-height:16px;padding:0 6px;border-radius:99px;margin-right:3px;}
 .garten .g-t{font-size:11px;color:var(--muted);margin-bottom:6px;}
 .g-raster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
 .g-b{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:5px;min-height:30px;padding:4px 10px;border-radius:6px;border:1px dashed #C9CED4;color:#8B9097;font-size:12px;background:#fff;}
@@ -635,6 +637,7 @@ const $ = id => document.getElementById(id);
 const SUPABASE_URL = 'https://oalapdxinqlnzwxhyuzy.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+if(window.KGE) KGE.verbinden(sb);   // Etiketten für die gefilterte Liste
 const ROLLE_LABEL = { admin: 'Admin', buero_team: 'Büro-Team', mitarbeitende: 'Mitarbeitende', service_team: 'Service-Team' };
 
 const I = id => `<svg class="i"><use href="#i-${id}"/></svg>`;
@@ -738,7 +741,7 @@ const zustAuswahl = (schon = []) => S.zust.filter(b => b.pflege_zustaendig || sc
 const S = {
   kat: [], felder: [], arbeiten: [], tabellen: [], spalten: [], zust: [],
   kunden: [], obj: [], kk: [], at: [], anl: [], anlOffen: null, kz: [], ka: [], fotos: [], fk: [], urls: {}, dok: [], dk: [], eb: {}, auNur: true, auZeigen: 20, auVon: '',
-  f: { q: '', abo: [], ma: [], kat: '', tags: [], kanal: [], reg: [], ohneEb: false, pruefen: false }, tags: [], reg: [], regPlz: {},
+  f: { q: '', abo: [], ma: [], kat: '', anl: '', tags: [], kanal: [], reg: [], ohneEb: false, pruefen: false }, tags: [], reg: [], regPlz: {},
   ktab: null, pfKat: '', pfSort: (() => { try { return localStorage.getItem('pfSort') || 'kat'; } catch { return 'kat'; } })(), kachelAuf: {}, kwAsk: null, modal: null, fotoTag: '', hochladen: 0, lb: null, bpOffen: new Set(), bpLaeuft: false, bpSys: {}
 };
 const katById = id => S.kat.find(k => k.id === id);
@@ -802,7 +805,7 @@ async function ladeAlles(){
     sb.from('pflege_tabelle').select('*'),
     sb.from('pflege_tabelle_spalte').select('*'),
     sb.rpc('pflege_zustaendige'),
-    sb.from('pflege_kunde').select('*, kunde(id,name,strasse,plz,ort,kontaktdaten,easybill_id,kundennummer)'),
+    sb.from('pflege_kunde').select('*, kunde(id,name,firma,vorname,nachname,land,strasse,plz,ort,kontaktdaten,easybill_id,kundennummer)'),
     sb.from('pflege_objekt').select('*'),
     sb.from('pflege_kunde_kategorie').select('*'),
     Promise.resolve({ data: [] }), // früher Zuständige pro Kategorie, jetzt pflege_kunde_arbeit.zustaendig_id
@@ -998,6 +1001,12 @@ function tagFilterHtml(){
 // Kundenliste: eine schmale Spalte pro Pflegekategorie (Reihenfolge wie in den Pflegekategorien);
 // Klick aufs Kuerzel filtert auf diese Kategorie, nochmals Klick hebt den Filter auf
 const katSpaltenKopf = () => S.kat.map(c => `<th class="kz${S.f.kat === c.id ? ' an' : ''}"><button type="button" data-act="f-kat-spalte" data-kat="${c.id}" title="${esc(c.name)}${S.f.kat === c.id ? ' – Filter aufheben' : ' – nur diese anzeigen'}" aria-pressed="${S.f.kat === c.id}">${esc(c.kuerzel || c.name.slice(0, 2))}</button></th>`).join('');
+// «Im Garten»: hat der Kunde (an irgendeinem Ort) diese Anlage? Bewässerung zählt auch mit Daten im Bewässerungs-Panel
+function hatAnlage(kid, typId){
+  if(S.anl.some(a => a.kunde_id === kid && a.typ_id === typId)) return true;
+  const t = S.at.find(x => x.id === typId), bk = t?.art === 'bewaesserung' && bewKat();
+  return !!bk && kkVonKunde(kid).some(x => x.kategorie_id === bk.id && kkHatDaten(x));
+}
 function gefilterteKunden(){
   const f = S.f, q = f.q.trim().toLowerCase();
   return S.kunden.filter(k => {
@@ -1008,6 +1017,7 @@ function gefilterteKunden(){
       // Unterfilter Kanal gilt nur fuer Kunden mit Voranmeldung (mehrere Kanaele = oder)
       && (!f.kanal.length || k.abo_typ !== 'mit_voranmeldung' || f.kanal.some(c => (k.voranmeldung_kanaele || []).includes(c)))
       && (!f.kat || kks.some(x => x.kategorie_id === f.kat))
+      && (!f.anl || hatAnlage(k.kunde_id, f.anl))
       && (!f.ma.length || kks.some(x => zustPass(zustVon(x.id), f.ma)))
       && (!f.reg.length || [...regionenVonKunde(k)].some(r => f.reg.includes(r)))
       && (!f.ohneEb || !k.kunde?.easybill_id)
@@ -1027,16 +1037,17 @@ function renderListe(){
       ${regFilterHtml()}
       ${zustFilterHtml()}
       ${tagFilterHtml()}
+      <select data-act="f-anl" aria-label="Im Garten"><option value="">Im Garten: alle</option>${S.at.map(t => `<option value="${t.id}" ${f.anl === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
       <select data-act="f-kat" aria-label="Pflegekategorie"><option value="">Alle Pflegekategorien</option>${S.kat.map(k => `<option value="${k.id}" ${f.kat === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>
       ${(n => n ? `<button type="button" class="ebf" data-act="f-ohne-eb" aria-pressed="${f.ohneEb}" title="Kunden, die noch nicht mit Easybill verknüpft sind">${I('link-off')}Nicht verknüpft (${n})</button>` : '')(S.kunden.filter(k => !k.kunde?.easybill_id).length)}
       ${(n => n ? `<button type="button" class="ebf" data-act="f-pruefen" aria-pressed="${f.pruefen}" title="Kunden mit bisherigen eigenen Wochen, die noch in fixe Tage umgewandelt oder verworfen werden müssen">${I('cal')}Zu prüfen (${n})</button>` : '')(S.kunden.filter(k => kundeZuPruefen(k.kunde_id)).length)}
     </div>
-    <div class="kg-r"><button type="button" class="kg-neben" data-act="karte" title="Gefilterte Kunden auf der Karte zeigen">${I('map')}Karte</button><button type="button" class="kg-neben" data-act="drucken" title="Aktuelle Liste (mit Filtern) drucken oder als PDF speichern">${I('print')}Drucken</button><button type="button" class="kg-haupt" data-act="eb-oeffnen">${I('plus')}Kunde aus Easybill hinzufügen</button></div>`;
+    <div class="kg-r"><button type="button" class="kg-neben" data-act="etiketten" title="Adressetiketten für alle Kunden der Liste (mit Filtern) drucken">Etiketten</button><button type="button" class="kg-neben" data-act="mails" title="Mailadressen aller Kunden der Liste (mit Filtern) kopieren">${I('mail')}Mailadressen</button><button type="button" class="kg-neben" data-act="karte" title="Gefilterte Kunden auf der Karte zeigen">${I('map')}Karte</button><button type="button" class="kg-neben" data-act="drucken" title="Aktuelle Liste (mit Filtern) drucken oder als PDF speichern">${I('print')}Drucken</button><button type="button" class="kg-haupt" data-act="eb-oeffnen">${I('plus')}Kunde aus Easybill hinzufügen</button></div>`;
   $('pfSeite').classList.remove('hidden');
   $('app').innerHTML = `
     <div class="print-kopf"><b>Knechtgarten · Pflegekunden</b><span id="printInfo"></span></div>
     <div class="tbl-wrap"><table class="kunden">
-      <thead><tr><th>Kunde</th><th>Adresse</th><th>Ort</th><th>Telefon</th><th>Zuständig</th><th>Abo</th>${katSpaltenKopf()}</tr></thead>
+      <thead><tr><th>Kunde</th><th>Adresse</th><th>Ort</th><th>Telefon</th><th>Zuständig</th><th>Abo</th><th>Im Garten</th>${katSpaltenKopf()}</tr></thead>
       <tbody id="kundenBody"></tbody>
     </table></div>
     <div class="count" id="kundenCount"></div>`;
@@ -1050,6 +1061,7 @@ function druckeListe(){
   if(f.ma.length) teile.push('Zuständig: ' + f.ma.map(id => id === '-' ? 'niemand' : zustName(id)).join(', '));
   if(f.reg.length) teile.push('Region: ' + S.reg.filter(r => f.reg.includes(r.id)).map(r => r.name).join(', '));
   if(f.tags.length) teile.push('Tags: ' + S.tags.filter(t => f.tags.includes(t.id)).map(t => t.name).join(' + '));
+  if(f.anl) teile.push('Im Garten: ' + (S.at.find(t => t.id === f.anl)?.name || ''));
   if(f.kat) teile.push('Kategorie: ' + (S.kat.find(k => k.id === f.kat)?.name || ''));
   if(f.q) teile.push('Suche: «' + f.q + '»');
   $('printInfo').textContent = [new Date().toLocaleDateString('de-CH'), $('kundenCount').textContent, ...teile].join(' · ');
@@ -1067,9 +1079,10 @@ function renderListeZeilen(){
       <td class="tel" title="${esc(telVon(k))}">${esc(telKurz(telVon(k)))}</td>
       <td>${zust.map(esc).join(', ') || '<span class="muted">–</span>'}</td>
       <td class="abo-z">${aboIcon(k.abo_typ)}${kanalIcons(k)}</td>
+      <td class="gz">${S.at.filter(t => hatAnlage(k.kunde_id, t.id)).map(t => `<span class="gzp" style="background:${atFarbe(t)};color:${KG.textAuf(atFarbe(t))}" title="${esc(t.name)}">${esc(t.name.split(' ')[0])}</span>`).join('')}</td>
       ${S.kat.map(c => `<td class="kz">${kks.some(x => x.kategorie_id === c.id) ? `<span class="kdot" style="background:${esc(c.farbe)}" title="${esc(c.name)}"></span>` : ''}</td>`).join('')}
     </tr>`;
-  }).join('') || `<tr><td colspan="${6 + S.kat.length}" class="muted">${S.kunden.length ? 'Keine Kunden für diese Filter.' : 'Noch keine Kunden im Pflege-Tool. Oben «Kunde aus Easybill hinzufügen».'}</td></tr>`;
+  }).join('') || `<tr><td colspan="${7 + S.kat.length}" class="muted">${S.kunden.length ? 'Keine Kunden für diese Filter.' : 'Noch keine Kunden im Pflege-Tool. Oben «Kunde aus Easybill hinzufügen».'}</td></tr>`;
   $('kundenCount').textContent = `${liste.length} von ${S.kunden.length} Kunden`;
 }
 
@@ -2299,6 +2312,7 @@ appUndLeiste('change', async e => {
   ORT_CTX = ortVon(el); S.zielOrt = ORT_CTX || ortVonKk(kk) || ortAkt(); // Ort des Abschnitts bzw. der Zeile
 
   if(act === 'f-kat'){ S.f.kat = el.value; renderListeZeilen(); }
+  else if(act === 'f-anl'){ S.f.anl = el.value; renderListeZeilen(); }
   else if(act === 'foto-add'){ const dateien = [...el.files]; el.value = ''; ladeFotosHoch(dateien); }
   else if(act === 'dok-upload'){
     const datei = el.files[0]; el.value = '';
@@ -2432,6 +2446,17 @@ appUndLeiste('click', async e => {
   else if(act === 'f-ohne-eb'){ S.f.ohneEb = !S.f.ohneEb; renderListe(); }
   else if(act === 'f-pruefen'){ S.f.pruefen = !S.f.pruefen; renderListe(); }
   else if(act === 'drucken') druckeListe();
+  else if(act === 'etiketten'){ // eine Etikette pro Kunde der gefilterten Liste (Hauptadresse)
+    const liste = gefilterteKunden().map(x => KGE.zeilen(x.kunde || {})).filter(z => z.length > 1);
+    if(!liste.length) return showToast('Keine Adressen in der Liste.', true);
+    if(liste.length > 30 && !await kgBestaetigen(`${liste.length} Etiketten drucken?`, 'Etiketten drucken?', 'Drucken')) return;
+    KGE.drucken({ liste });
+  }
+  else if(act === 'mails'){ // Mailadressen der gefilterten Liste in die Zwischenablage (für Infoschreiben, BCC)
+    const ls = gefilterteKunden(), m = [...new Set(ls.flatMap(x => (x.kunde?.kontaktdaten?.emails || []).filter(e => /@/.test(e || '')).slice(0, 1)))];
+    if(!m.length) return showToast('Keine Mailadressen in der Liste.', true);
+    try { await navigator.clipboard.writeText(m.join('; ')); showToast(`${m.length} Mailadressen kopiert${ls.length > m.length ? ` (${ls.length - m.length} Kunden ohne Mail)` : ''} – im Mail ins BCC einfügen.`); } catch { showToast('Kopieren ging nicht.', true); }
+  }
   else if(act === 'f-abo'){
     const a = b.dataset.abo, f = S.f;
     f.abo = f.abo.includes(a) ? f.abo.filter(x => x !== a) : [...f.abo, a];
