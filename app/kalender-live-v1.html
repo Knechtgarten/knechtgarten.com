@@ -189,11 +189,15 @@ const tIdx = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(
 const zuU = ts => { const t = new Date(ts), h = t.getHours() + t.getMinutes() / 60; return tIdx(t) + Math.max(0, Math.min(1, (h - 6) / 12)); };
 const vonU = u => { const d = Math.floor(u + 1e-9), x = add(PF0, d); x.setHours(0, Math.round((360 + (u - d) * 720) / 5) * 5, 0, 0); return x.toISOString(); };
 const jahrJa = (a, y) => { const r = +a.rhythmus_jahre || 1, s = +a.start_jahr || 0, e = +a.ende_jahr || 9999; return y >= s && y <= e && (r <= 1 || !s || (y - s) % r === 0); };
+const pfNaechste = (sk, kw) => sk.reduce((b, k) => { const d = x => Math.min(Math.abs(x - kw), 52 - Math.abs(x - kw)); return b == null || d(k) < d(b) ? k : b; }, null);
+const pfWoche = (a, std, w) => { const sk = std?.standard_kws || [], fxs = Array.isArray(a.fixe_tage) ? a.fixe_tage.filter(f => f && f.kw) : [];
+  if(std && sk.length && !a.fixe_woche) return { fx: null, drin: fxs.length ? fxs.some(f => pfNaechste(sk, f.kw) === w) : (!a.standard_aus && sk.includes(w)) };
+  const fx = fxs.find(f => f.kw === w) || null; return { fx, drin: !!fx || (!!std && !a.standard_aus && sk.includes(w)) }; };
 async function ladePflege(){
   const B = PERSONEN.find(p => p.id === PERSON)?.benutzer_id; if(!B) return [];
   const y0 = HEUTE.getFullYear();
   const [ka, arb, kat, fe, be] = await Promise.all([
-    sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,standard_aus,fixe_tage,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,zustaendig_id').eq('zustaendig_id', B),
+    sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,standard_aus,fixe_tage,fixe_woche,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,zustaendig_id').eq('zustaendig_id', B),
     sb.from('pflege_arbeit').select('id,name,standard_kws,dauer_min,platz_reservieren'),
     sb.from('pflege_kategorie').select('id,name'),
     sb.from('planer_feiertag').select('datum'),
@@ -222,7 +226,7 @@ async function ladePflege(){
       if([B, ''].some(b => erl.has(key(kk.id, y, w, b)) || lnk.has(key(kk.id, y, w, b)))) return;
       const arbs = []; let min = 0, fd = null, allein = false, res = null;
       liste.forEach(a => { if(!jahrJa(a, y)) return; const s = a.arbeit_id ? A[a.arbeit_id] : null;
-        const fx = (Array.isArray(a.fixe_tage) ? a.fixe_tage : []).find(f => f && f.kw === w), inStd = s && !a.standard_aus && (s.standard_kws || []).includes(w);
+        const { fx, drin: inStd } = pfWoche(a, s, w); // Standardarbeit geht vor (wie Planer)
         if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arbs.push(s ? s.name : a.titel); if(res == null && s && s.platz_reservieren) res = s.name;
         if(a.allein) allein = true; min += (a.dauer_min ?? s?.dauer_min) ?? 60; });
       if(arbs.length) P.push({ kk: kk.id, kid: kk.kunde_id, y, w, mon, kat: kt.name, arbs, min, allein, res, fdTag: fd != null ? mon + fd - 1 : null });
