@@ -950,7 +950,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
   }
   function leisteHtml(akt){
     return `<button type="button" class="kg-hl-griff" aria-label="Mehr: Apps und Dashlane" aria-expanded="false"><i></i></button>
-      <div class="kg-hl-mehr"><a href="heute-live-v1.html#apps" data-hl="apps">${hic(P.raster)}Apps</a><a href="https://app.dashlane.com" target="_blank" rel="noopener" data-hl="dash">${hic(P.lock)}Dashlane</a></div>
+      <div class="kg-hl-mehr"><a href="heute-live-v1.html#apps" data-hl="apps">${hic(P.raster)}Apps</a><a href="https://app.dashlane.com" target="_blank" rel="noopener" data-hl="dash">${hic(P.lock)}Dashlane</a><a href="kalender-live-v1.html" data-hl="kal" style="display:none">${hic(P.kalender)}Kalender</a></div>
       <div class="kg-hl-haupt"><a href="heute-live-v1.html" data-hl="start"${akt === 'start' ? ' class="akt"' : ''}>${hic(P.home || TI.home)}Start</a>`
       + `<a href="kontakte-handy-live-v1.html" data-hl="kontakte"${akt === 'kontakte' ? ' class="akt"' : ''}>${hic(TI.kunden)}Kontakte</a>`
       + `<a class="kam${akt === 'foto' ? ' akt' : ''}" href="fotos-live-v1.html" data-hl="foto"><span>${hic(P.foto, 26)}</span>Foto</a>`
@@ -977,6 +977,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     n.addEventListener('touchend', e => { if(y0 === null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if(dy < -25) auf(true); else if(dy > 25) auf(false); }, { passive: true });
     n.querySelector('[data-hl="links"]').addEventListener('click', e => { e.preventDefault(); auf(false); linksBlatt(); });
     ladeSichtbarkeit().then(s => { const d = (s.extern || []).find(m => /dashlane/i.test(m.name + ' ' + m.url)); if(d && d.url) n.querySelector('[data-hl="dash"]').href = d.url; });
+    ladeSichtbarkeit().then(s => { const r = s.rechte; if(s.rolle === 'admin' || (r && (r.admin || (r.werte && r.werte.get('plan|einsaetze|bearbeiten') === 'E')))) n.querySelector('[data-hl="kal"]').style.display = ''; }).catch(() => {});   // Handy-Kalender: Admin, Pflege, Pool-Service
   }
   // eigene Leiste einer Seite (Handy-Start) mit demselben Aufbau
   KG.handyLeisteIn = (n, akt) => { leisteCss(); n.classList.add('kg-handyleiste', 'kg-hl-immer'); n.innerHTML = leisteHtml(akt); leisteBinden(n); return n; };
