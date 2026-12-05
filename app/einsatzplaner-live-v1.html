@@ -4141,12 +4141,12 @@ function computeProv(){
     const lane = pers ? 'p:' + pers.id : (teamLaneId() ? 'g:' + teamLaneId() : null); if(!lane) return;
     weeks.forEach(({ y, w, mon }) => {
       if(pfErledigt(kk.id, y, w, b) || linked.has(pfKey(kk.id, y, w, b)) || linked.has(pfKey(kk.id, y, w, ''))) return;
-      const arb = []; let min = 0, fehlt = false, allein = false, anm = false, fixe = false, fd = null, res = null;
+      const arb = []; let min = 0, fehlt = false, allein = false, anm = false, fixe = false, fd = null, res = null, mitStd = false;
       liste.forEach(a => { if(!pfJahrAktiv(a, y)) return; const std = a.arbeit_id ? PF.arb[a.arbeit_id] : null;
         // Zeitpunkt (2026-11-27): Standardwochen (ausser beim Kunden ausgeschaltet) und/oder fixe Tage [{kw, wt}]
         const { fx, drin: inStd } = pfWoche(a, std, w); // Standardarbeit geht vor (2026-12-05)
-        if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arb.push(std ? std.name : a.titel); if(res == null && (a.platz_reservieren ?? (std ? !!std.platz_reservieren : false))) res = std ? std.name : (a.titel || 'Eigene Arbeit'); /* eigene Arbeit ohne Häkchen = Kundentag, kein Slot (2026-12-05) */ /* Pflegeslot auch bei fixem Tag = offener Slot an diesem Tag (2026-12-05) */ /* Platz reservieren (2026-11-28) */ if(a.allein) allein = true; if(fx && a.fixe_woche) fixe = true; /* Terminiert nur bei fixem Tag (2026-11-28) */ /* «Fix» beim Kunden: Vorschlag direkt in der Zeile der zuständigen Person (2026-11-27) */ const dm = a.dauer_min ?? std?.dauer_min; if(dm == null) fehlt = true; min += dm ?? 60; });
-      if(!arb.length) return;
+        if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arb.push(std ? std.name : a.titel); if(inStd && std && (std.standard_kws || []).length && !a.fixe_woche){ mitStd = true; if(res == null && (a.platz_reservieren ?? !!std.platz_reservieren)) res = std.name; } /* Slot nur aus Standardarbeiten; Einzelarbeit derselben Woche fährt mit (2026-12-05) */ /* eigene Arbeit ohne Häkchen = Kundentag, kein Slot (2026-12-05) */ /* Pflegeslot auch bei fixem Tag = offener Slot an diesem Tag (2026-12-05) */ /* Platz reservieren (2026-11-28) */ if(a.allein) allein = true; if(fx && a.fixe_woche) fixe = true; /* Terminiert nur bei fixem Tag (2026-11-28) */ /* «Fix» beim Kunden: Vorschlag direkt in der Zeile der zuständigen Person (2026-11-27) */ const dm = a.dauer_min ?? std?.dauer_min; if(dm == null) fehlt = true; min += dm ?? 60; });
+      if(!arb.length) return; if(mitStd) fixe = false; /* mitfahrender Einzeltag bleibt in der Kette der Person, am fixen Tag */
       PROV.push({ id: pfKey(kk.id, y, w, b), kk: kk.id, b, y, w, mon, kid: kk.kunde_id, kat, arb, res, min, fehlt, allein, anm, fixe, lane, key: fixe && lane.startsWith('p:') ? 'pf:' + lane.slice(2) : lane, wd: [], fd, fdTag: fd != null ? mon + fd - 1 : null });
     });
     });
@@ -4196,7 +4196,7 @@ function computeProv(){
   // 4. Kundentage (Pflege, eigene Arbeiten, «Terminiert») haben keinen Slot, nur ihren Termin.
   RESR = [];
   Object.entries(PROVLAY).forEach(([key, out]) => { if(!key.startsWith('p:')) return; const mid = key.slice(2), grp = {};
-    out.filter(x => !x.fix && !x.p.fixe && x.p.res).forEach(x => { const g = `${x.p.res}|${x.p.y}|${x.p.w}`;
+    out.filter(x => !x.p.fixe && x.p.res) /* inkl. Besuch am fixen Tag einer mitfahrenden Einzelarbeit */.forEach(x => { const g = `${x.p.res}|${x.p.y}|${x.p.w}`;
       const r = grp[g] ??= { mid, arb: x.p.res, kw: x.p.w, s: x.s, e: x.e, n: 0, mon: x.p.mon }; r.s = Math.min(r.s, x.s); r.e = Math.max(r.e, x.e); r.n++; });
     let bis = -Infinity;
     Object.values(grp).sort((a, b) => a.s - b.s).forEach(r => { const mo = r.mon + 1 / 12;
