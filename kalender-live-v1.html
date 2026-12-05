@@ -13,7 +13,7 @@
    Verschieben (lange drücken), Dauer (Griff unten), neu (lange auf leere Stelle oder +), Notiz, Fotos.
    Freigeschaltet für Admin und alle mit Recht «Einsätze bearbeiten = eigene» (Pflege, Pool-Service).
    Planer-Halbtage: 06:00 wird als 07:00, 18:00 als 17:00 angezeigt (Ganzer Tag = 07–17). */
-:root{--bg:#F5F7F9;--card:#fff;--ink:#323E4E;--grau:#8B9097;--line:#E1E5E9;--blau:#D6E7F4;--gruen:#D1DB5F;--h:48px}
+:root{--bg:#F5F7F9;--card:#fff;--ink:#323E4E;--grau:#8B9097;--line:#E1E5E9;--blau:#D6E7F4;--gruen:#D1DB5F;--red:#C05A1C;--h:48px}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
@@ -49,6 +49,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ev.hilfe{background:var(--blau);color:var(--ink)}
 .ev.absenz{background:repeating-linear-gradient(135deg,#E6E9ED 0 2px,#F5F7F9 2px 7px);color:var(--grau);border:1px dashed #C9CFD6}
 .ev.plan{background:var(--card);color:var(--ink);border:1.5px dashed var(--ink)}
+.ev.plan.alt{border-color:var(--red)} /* Pflege-Vorschlag nicht erledigt (Woche vorbei) */
 .ev.weg{opacity:.25}
 .rz{position:absolute;left:0;right:0;bottom:0;height:14px;touch-action:pan-y}
 .rz::after{content:"";position:absolute;left:50%;bottom:3px;width:16px;height:3px;margin-left:-8px;border-radius:2px;background:currentColor;opacity:.55}
@@ -180,15 +181,80 @@ function stuecke(r){
     out.push({ d: t, s: Math.max(VON, s), e: Math.min(BIS, Math.max(s + 15, en)) }); }
   return out;
 }
+// ---------- Pflege-Vorschläge: gleiche Rechnung wie im Einsatzplaner (computeProv), nur für die angezeigte Person (2026-12-05) ----------
+// Ein Jahr voraus, kein Nachrücken, Kunde läuft am nächsten Morgen weiter. Vorschläge sind keine Zeilen: Einplanen legt den Einsatz an.
+let VOR = [];
+const PF0 = add(montag(HEUTE), -70);
+const tIdx = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(PF0.getFullYear(), PF0.getMonth(), PF0.getDate())) / 864e5);
+const zuU = ts => { const t = new Date(ts), h = t.getHours() + t.getMinutes() / 60; return tIdx(t) + Math.max(0, Math.min(1, (h - 6) / 12)); };
+const vonU = u => { const d = Math.floor(u + 1e-9), x = add(PF0, d); x.setHours(0, Math.round((360 + (u - d) * 720) / 5) * 5, 0, 0); return x.toISOString(); };
+const jahrJa = (a, y) => { const r = +a.rhythmus_jahre || 1, s = +a.start_jahr || 0, e = +a.ende_jahr || 9999; return y >= s && y <= e && (r <= 1 || !s || (y - s) % r === 0); };
+async function ladePflege(){
+  const B = PERSONEN.find(p => p.id === PERSON)?.benutzer_id; if(!B) return [];
+  const y0 = HEUTE.getFullYear();
+  const [ka, arb, kat, fe, be] = await Promise.all([
+    sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,standard_aus,fixe_tage,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,zustaendig_id').eq('zustaendig_id', B),
+    sb.from('pflege_arbeit').select('id,name,standard_kws,dauer_min,platz_reservieren'),
+    sb.from('pflege_kategorie').select('id,name'),
+    sb.from('planer_feiertag').select('datum'),
+    sb.from('planer_einsatz').select('beginn,ende').eq('person_id', PERSON).lt('beginn', add(PF0, 470).toISOString()).gt('ende', PF0.toISOString())]);
+  if(ka.error){ fehler(ka.error, 'Pflege laden'); return []; }
+  const L = ka.data || []; if(!L.length) return [];
+  const kkIds = [...new Set(L.map(a => a.kunde_kategorie_id))];
+  const [kk, st, ln] = await Promise.all([
+    sb.from('pflege_kunde_kategorie').select('id,kunde_id,kategorie_id').in('id', kkIds),
+    sb.from('pflege_einsatz_status').select('kunde_kategorie_id,jahr,kw,buendel').in('kunde_kategorie_id', kkIds).in('jahr', [y0 - 1, y0, y0 + 1]),
+    sb.from('planer_einsatz').select('pflege_kunde_kategorie_id,pflege_jahr,pflege_kw,pflege_buendel').in('pflege_kunde_kategorie_id', kkIds)]);
+  const KK = kk.data || [], kids = [...new Set(KK.map(x => x.kunde_id))];
+  const [{ data: ku }] = await Promise.all([sb.from('pflege_kunde').select('kunde_id,abo_typ').in('kunde_id', kids),
+    (async () => { const neu = kids.filter(id => !KUNDEN[id]); if(neu.length) ((await sb.from('kunde').select('id,name,firma,vorname,nachname,strasse,plz,ort,geo_lat,geo_lon').in('id', neu)).data || []).forEach(k => KUNDEN[k.id] = k); })()]);
+  const frei = new Set((fe.data || []).map(x => tIdx(pd(x.datum)))), isOff = d => { const w = add(PF0, d).getDay(); return w === 0 || w === 6 || frei.has(d); };
+  const key = (k, y, w, b) => `${k}_${y}_${w}_${b ?? ''}`;
+  const erl = new Set((st.data || []).map(r => key(r.kunde_kategorie_id, r.jahr, r.kw, r.buendel)));
+  const lnk = new Set((ln.data || []).map(r => key(r.pflege_kunde_kategorie_id, r.pflege_jahr, r.pflege_kw, r.pflege_buendel || '')));
+  const A = {}, K = {}, KU = {}; (arb.data || []).forEach(x => A[x.id] = x); (kat.data || []).forEach(x => K[x.id] = x); (ku || []).forEach(x => KU[x.kunde_id] = x);
+  let b0 = new Date(HEUTE); while(!istWT(b0)) b0 = add(b0, 1); const m0 = montag(b0), weeks = [];
+  for(let i = -8; i < 53; i++){ const mo = add(m0, i * 7); weeks.push({ y: add(mo, 3).getFullYear(), w: kwVon(mo), mon: tIdx(mo) }); }
+  const P = [];
+  KK.forEach(kk => { const u = KU[kk.kunde_id], kt = K[kk.kategorie_id]; if(!u || u.abo_typ === 'kein_abo' || !kt || !KUNDEN[kk.kunde_id]) return;
+    const liste = L.filter(a => a.kunde_kategorie_id === kk.id);
+    weeks.forEach(({ y, w, mon }) => {
+      if([B, ''].some(b => erl.has(key(kk.id, y, w, b)) || lnk.has(key(kk.id, y, w, b)))) return;
+      const arbs = []; let min = 0, fd = null, allein = false, res = null;
+      liste.forEach(a => { if(!jahrJa(a, y)) return; const s = a.arbeit_id ? A[a.arbeit_id] : null;
+        const fx = (Array.isArray(a.fixe_tage) ? a.fixe_tage : []).find(f => f && f.kw === w), inStd = s && !a.standard_aus && (s.standard_kws || []).includes(w);
+        if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arbs.push(s ? s.name : a.titel); if(res == null && s && s.platz_reservieren) res = s.name;
+        if(a.allein) allein = true; min += (a.dauer_min ?? s?.dauer_min) ?? 60; });
+      if(arbs.length) P.push({ kk: kk.id, kid: kk.kunde_id, y, w, mon, kat: kt.name, arbs, min, allein, res, fdTag: fd != null ? mon + fd - 1 : null });
+    }); });
+  // Fixe Tage genau dort, die übrigen als Kette ab Montag ihrer Woche um belegte Zeiten herum
+  const blk = (be.data || []).map(r => [zuU(r.beginn), zuU(r.ende)]), out = [], fixT = {};
+  P.filter(p => p.fdTag != null).forEach(p => { const len = p.min / 720, s = fixT[p.fdTag] ?? p.fdTag + 1 / 12; fixT[p.fdTag] = s + len; out.push({ p, s, e: s + len }); blk.push([s, s + len]); });
+  const bis = (s, len) => { let d = Math.floor(s), t = s, rest = len; for(let g = 0; g < 60; g++){ const av = d + 11 / 12 - t; if(rest <= av + 1e-6) return t + rest; rest -= Math.max(0, av); d++; if(isOff(d)) return null; t = d + 1 / 12; } return null; };
+  const ort = p => KUNDEN[p.kid]?.ort || '', nm = p => kName(KUNDEN[p.kid]);
+  let cur = -1;
+  P.filter(p => p.fdTag == null).sort((a, b) => a.mon - b.mon || (a.res ? 0 : 1) - (b.res ? 0 : 1) || (a.res || '').localeCompare(b.res || '') || ort(a).localeCompare(ort(b)) || nm(a).localeCompare(nm(b))).forEach(p => {
+    const len = p.min / 720; if(cur < p.mon + 1 / 12) cur = p.mon + 1 / 12; let e = cur + len;
+    for(let g = 0; g < 400; g++){ const d = Math.floor(cur);
+      if(isOff(d) || cur > d + 10 / 12 + 1e-6){ cur = d + 1 + 1 / 12; continue; } if(cur < d + 1 / 12) cur = d + 1 / 12;
+      e = bis(cur, len); if(e == null){ cur = d + 1 + 1 / 12; continue; }
+      const c = blk.find(([a, b]) => a < e - 1e-6 && b > cur + 1e-6); if(c){ cur = c[1] - Math.floor(c[1]) < 1e-6 ? c[1] + 1 / 12 : c[1]; continue; }
+      break; }
+    out.push({ p, s: cur, e }); cur = e; });
+  return out.map(({ p, s, e }) => ({ id: 'pv:' + key(p.kk, p.y, p.w, B), vor: { kk: p.kk, y: p.y, w: p.w, b: B, allein: p.allein, std: p.min / 60 },
+    person_id: PERSON, art: 'termin', abgemacht: false, beginn: vonU(s), ende: vonU(e), kunde_id: p.kid, titel: `${p.kat}: ${p.arbs.join(', ')}`, notiz: null, planer_datei: [] }));
+}
 async function lade(neu){
   const von = add(S.w, -21), bis = add(S.w, 56);
   if(!neu && GELADEN && von >= GELADEN[0] && bis <= GELADEN[1]) return;
+  const pf = neu ? ladePflege().catch(e => { console.error(e); return VOR; }) : null;
   const felder = '*, planer_datei(id,art,name,storage_pfad)';
   const [r1, r2] = await Promise.all([
     sb.from('planer_einsatz').select(felder).eq('person_id', PERSON).lt('beginn', bis.toISOString()).gt('ende', von.toISOString()),
     sb.from('planer_einsatz').select(felder).eq('person_id', PERSON).eq('abgemacht', false).gt('ende', add(HEUTE, -60).toISOString())]);
   if(r1.error) return fehler(r1.error, 'Laden');
-  const m = new Map(); [...(r1.data || []), ...(r2.data || [])].forEach(r => m.set(r.id, r)); E = [...m.values()];
+  const m = new Map(); [...(r1.data || []), ...(r2.data || [])].forEach(r => m.set(r.id, r));
+  if(pf) VOR = await pf; E = [...m.values(), ...VOR];
   GELADEN = [von, bis];
   const mit = [...new Set(E.filter(r => r.art === 'hilfe' && r.mit_person_id).map(r => r.mit_person_id))];
   HAUPT = mit.length ? ((await sb.from('planer_einsatz').select('id,person_id,kunde_id,titel,beginn,ende,person:person_id(name)').in('person_id', mit).in('art', ['baustelle', 'termin']).lt('beginn', bis.toISOString()).gt('ende', von.toISOString())).data || []) : [];
@@ -196,6 +262,12 @@ async function lade(neu){
   if(kids.length) ((await sb.from('kunde').select('id,name,firma,vorname,nachname,strasse,plz,ort,geo_lat,geo_lon').in('id', kids)).data || []).forEach(k => KUNDEN[k.id] = k);
 }
 async function speichern(r, patch, text){
+  if(r.vor){ // Pflege-Vorschlag einplanen = Einsatz anlegen, verknüpft wie im Einsatzplaner (Kunde+Kategorie, Jahr, KW, Bündel)
+    const v = r.vor, row = { person_id: PERSON, art: 'termin', beginn: patch.beginn || r.beginn, ende: patch.ende || r.ende, kunde_id: r.kunde_id, titel: r.titel, notiz: patch.notiz ?? null,
+      abgemacht: patch.abgemacht ?? true, erstellt_von: UID, allein: !!v.allein, pflege_kunde_kategorie_id: v.kk, pflege_jahr: v.y, pflege_kw: v.w, pflege_buendel: v.b };
+    const { data, error } = await sb.from('planer_einsatz').insert(row).select('*, planer_datei(id,art,name,storage_pfad)').single();
+    if(error){ fehler(error, 'Einplanen'); return false; }
+    VOR = VOR.filter(x => x !== r); Object.keys(r).forEach(k => delete r[k]); Object.assign(r, data); render(); if(text) toast(text); return true; }
   const alt = { ...r }; Object.assign(r, patch); render();
   const { data, error } = await sb.from('planer_einsatz').update(patch).eq('id', r.id).select('*, planer_datei(id,art,name,storage_pfad)').single();
   if(error){ Object.assign(r, alt); render(); return fehler(error, 'Speichern'); }
@@ -221,7 +293,7 @@ function render(){
     sichtbar.forEach(r => stuecke(r).filter(x => x.d === k).forEach(x => st.push({ ...x, r })));
     lanes(st); anz += st.length;
     h += `<div class="col" data-d="${k}"><div class="mittag" style="top:${(720 - VON) * PX}px;height:${60 * PX}px"></div>` +
-      st.map(x => { const r = x.r, w = 100 / x._n, cls = [zuPlanen(r) ? 'plan' : r.art, r.id === dragId ? 'weg' : ''].join(' ');
+      st.map(x => { const r = x.r, w = 100 / x._n, cls = [zuPlanen(r) ? 'plan' : r.art, r.id === dragId ? 'weg' : '', r.vor && new Date(r.ende) < HEUTE ? 'alt' : ''].join(' ');
         return `<div class="ev ${cls}" data-id="${r.id}" style="top:${(x.s - VON) * PX}px;height:${Math.max(18, (x.e - x.s) * PX - 1)}px;left:calc(${x._l * w}% + 1px);width:calc(${w}% - 2px)"><b>${esc(titel(r, k))}</b>${x.e - x.s >= 90 ? `<small>${hm(x.s)}–${hm(x.e)}</small>` : ''}${aenderbar(r) ? '<span class="rz" data-rz="1"></span>' : ''}</div>`; }).join('') +
       (k === heute ? `<div class="jetzt" style="top:${(Math.max(VON, Math.min(BIS, jetzt.getHours() * 60 + jetzt.getMinutes())) - VON) * PX}px"></div>` : '') + '</div>';
   });
@@ -360,8 +432,9 @@ function detail(r){
   const nav = k && (k.geo_lat ? `${k.geo_lat},${k.geo_lon}` : adr);
   const zeit = mehr ? `${tagTxt(new Date(r.beginn))} – ${tagTxt(new Date(new Date(r.ende).getTime() - 1))}` : `${tagTxt(new Date(r.beginn))} · ${hm(st[0]?.s ?? 420)}–${hm(st[0]?.e ?? 1020)}`;
   const kannEin = zuPlanen(r) && darf(r);
-  sh.innerHTML = `<div class="grip"></div><div class="shk"><button class="ib" data-a="zu" aria-label="Schliessen">${I('x')}</button><span class="sp"></span>${kannEin ? '<button class="pri" data-a="ein">Einplanen</button>' : ''}${aenderbar(r) || kannEin ? `<button class="ib" data-a="edit" aria-label="Bearbeiten">${I('edit')}</button>` : ''}</div>
+  sh.innerHTML = `<div class="grip"></div><div class="shk"><button class="ib" data-a="zu" aria-label="Schliessen">${I('x')}</button><span class="sp"></span>${kannEin ? '<button class="pri" data-a="ein">Einplanen</button>' : ''}${(aenderbar(r) || kannEin) && !r.vor ? `<button class="ib" data-a="edit" aria-label="Bearbeiten">${I('edit')}</button>` : ''}</div>
     <h2>${esc(titel(r, st[0]?.d))}</h2><div class="meta">${zeit}${zuPlanen(r) ? ' · <b>zu planen</b>' : ''}${h?.person?.name ? ' · bei ' + esc(h.person.name) : ''}</div>
+    ${r.vor ? `<div class="meta">${esc(r.titel)} · KW ${r.vor.w} · ${String(Math.round(r.vor.std * 4) / 4).replace('.', ',')} Std.${r.vor.allein ? ' · allein' : ''}${new Date(r.ende) < HEUTE ? ' · <b style="color:var(--red)">nicht erledigt</b>' : ''}</div>` : ''}
     ${adr ? `<div class="zl">${I('karte')}<div>${esc(adr)}${nav ? `<br><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(nav)}" target="_blank" rel="noopener">Navigation</a>` : ''}</div></div>` : ''}
     ${r.art !== 'absenz' ? `<div class="zl">${I('notiz')}<div class="notiz">${r.notiz ? esc(r.notiz) : '<span class="leer">Keine Notiz</span>'}</div></div>
     <div class="zl">${I('foto')}<div id="dF"><span class="leer">…</span></div></div>` : ''}
