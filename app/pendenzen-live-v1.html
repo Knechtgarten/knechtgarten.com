@@ -297,6 +297,7 @@ body.ohnelisten [data-set]{display:none;}
 .prmenu button.on{font-weight:600;}
 .prmenu i{width:16px;height:16px;border-radius:4px;border:1px solid rgba(50,62,78,.2);flex:none;}
 .card.gzu{display:none;}
+.card.leerz{cursor:text;background:transparent;border:1px dashed #DCE2E8;} .card.leerz:focus-within{background:#fff;border-color:#8B9097;} .card.leerz .pjchk.leer{cursor:default;opacity:.45;margin-left:8px;} .card.leerz .gleer{all:unset;flex:1;min-width:0;font-size:13px;color:#323E4E;} .card.leerz .gleer::placeholder{color:#A3B0BE;} /* leere Zeile pro Gruppe */
 .card{background:#fff;border-radius:6px;height:30px;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;cursor:pointer;border:1px solid transparent;overflow:hidden;flex:none;}
 .card .vst{font-size:10.5px;font-weight:600;color:#4C5C70;background:#EEF1F4;border-radius:99px;padding:1px 7px;white-space:nowrap;line-height:16px;}
 .card .vst.ein{background:#D6E7F4;color:#323E4E;} .card button.vst.neu{all:unset;cursor:pointer;font-size:10.5px;font-weight:600;line-height:16px;padding:0 7px;border-radius:99px;border:1px dashed #8B9097;color:#4C5C70;white-space:nowrap;} .card button.vst.neu:hover{border-color:#323E4E;color:#323E4E;}
@@ -996,6 +997,23 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden && S.b
 // ---------------------------------------------------------------------------
 // Absender aus «Name <mail>»: nur der Name, sonst die Adresse (Liste «Mails», 2026-12-01)
 const absName = v => { const s = String(v || '').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)[0].trim(), m = s.match(/^"?([^"<]*?)"?\s*<([^>]+)>/); return (m && m[1].trim()) || (m && m[2]) || s; };
+// Leere Zeile am Ende jeder Gruppe: tippen + Enter = neuer Punkt, danach steht wieder eine leere Zeile da (Stefan 2026-12-05)
+function leerZ(l, g){ return `<div class="card leerz ingr${g.zu ? ' gzu' : ''}"><span class="pjchk leer"></span><input type="text" class="gleer" data-gleer="${g.id}" data-gliste="${l.id}" placeholder="${l.art_id === 'notizen' ? 'Neue Notiz' : 'Neuer Punkt'} …" aria-label="Neuer Punkt in ${esc(g.titel)}"></div>`; }
+let gleerSp = false;
+async function gleerSpeichern(i, fokus){ const v = i.value.trim(), lid = i.dataset.gliste, gid = i.dataset.gleer, l = listeById(lid); if(!v || !l || gleerSp) return;
+  gleerSp = true; i.value = '';
+  try { await neuePendenz(l, v, gid, { sortierung: platzIn(lid, gid) }); } finally { gleerSp = false; }
+  if(fokus) document.querySelector(`.gleer[data-gleer="${gid}"]`)?.focus(); }
+document.addEventListener('keydown', e => { const i = e.target; if(!i.classList?.contains('gleer')) return;
+  if(e.key === 'Escape'){ i.value = ''; i.blur(); return; }
+  if(e.key === 'Enter'){ e.preventDefault(); gleerSpeichern(i, true); } });
+// Neu zeichnen (z. B. Änderung eines Kollegen) während man tippt: Text und Cursor bleiben
+function gleerHalten(fn){ return function(){ const a = document.activeElement, m = a?.classList?.contains('gleer') ? { g: a.dataset.gleer, v: a.value, c: a.selectionStart } : null;
+  const r = fn.apply(this, arguments);
+  if(m){ const n = document.querySelector(`.gleer[data-gleer="${m.g}"]`); if(n && n !== document.activeElement){ n.value = m.v; n.focus(); try { n.setSelectionRange(m.c, m.c); } catch(_){} } }
+  return r; }; }
+// Daneben klicken mit Text drin = auch speichern
+document.addEventListener('focusout', e => { const t = e.target; if(!t.classList?.contains('gleer')) return; setTimeout(() => { if(document.body.contains(t) && document.activeElement !== t) gleerSpeichern(t, false); }, 120); });
 function pdHtml(p, opt = {}){
   const l = listeById(p.liste_id), a = l.art_id ? art(l.art_id) : null, ind = [], fs = S.dateien.filter(d => d.pendenz_id === p.id);
   if(p.herkunft === 'stern') ind.push(`<span class="gstern" title="In Gmail markiert – Stern weg = Pendenz archiviert, Pendenz archivieren = Stern weg">${K('stern', 12)}</span>`);
@@ -1060,10 +1078,10 @@ function listHtml(l){
       : mitG && wahl === undefined ? `<div class="zgw" role="group" aria-label="In welche Gruppe?">${gs.slice().sort((a, b) => a.sortierung - b.sortierung).map(g => `<button type="button" data-zg="${g.id}">${esc(g.titel)}</button>`).join('')}</div>`
       : offen && !gIn ? eingabe : '')
       + `<div class="cards" data-drop="${l.id}">${folge.map(x => { let vor = '';
-        if(x.g){ if(gIn && akt && akt.id === gIn) vor = eingabe; akt = x.g;
+        if(x.g){ if(gIn && akt && akt.id === gIn) vor = eingabe; if(gPlus && akt && !ofAlle) vor += leerZ(l, akt); akt = x.g;
         return vor + `<div class="gh${x.g.zu ? ' zu' : ''}" draggable="true" data-ghead="${x.g.id}" data-gtog="${x.g.id}" title="Ziehen = Gruppe verschieben, Klick = auf-/zuklappen"><span class="tog">${K('chev')}</span>${esc(x.g.titel)}${l.art_id === 'projekt' && x.g.titel === 'Material' ? `<button type="button" class="pjmatb" data-pjmat="${l.id}" title="Material-Zeilen der Offerten anhaken und als Punkte übernehmen">Aus Offerte</button>` : ''}${l.art_id === 'projekt' ? pjGFort(x.g) : ''}${gPlus ? `<button class="kg-ibtn gplus" data-gplus="${x.g.id}" data-gliste="${l.id}" aria-label="Neue ${wort} in ${esc(x.g.titel)}" title="Neue ${wort} in ${esc(x.g.titel)}">${K('plus')}</button>` : ''}</div>`; }
       if(ofAlle && ofVon(x.p) !== vorP){ vorP = ofVon(x.p); vor = `<div class="gh pjsk">${esc(name(vorP) || 'ohne Person')}</div>`; }
-      return vor + pdHtml(x.p, { gruppe: akt }); }).join('')}${gIn && akt && akt.id === gIn ? eingabe : ''}</div>`
+      return vor + pdHtml(x.p, { gruppe: akt }); }).join('')}${gIn && akt && akt.id === gIn ? eingabe : ''}${gPlus && akt && !ofAlle ? leerZ(l, akt) : ''}</div>`
       + (l.art_id === 'team' && !ps.length ? '<div class="zhint">Hier landet, was dir Kollegen zuschieben.</div>' : '')
       // Gmail-Sterne: einmal verbinden, damit Archivieren den Stern in Gmail entfernt (nur Konto mail@, nur im eigenen Board)
       + (l.art_id === 'mail' && S.board?.typ === 'person' && S.board?.besitzer_id === ME && GSTERN && !GSTERN.verbunden ? `<div class="zhint"><button type="button" class="gverb" data-gstern>${K('stern', 12)} Gmail-Sterne zweiseitig verbinden</button></div>` : '')
@@ -1405,6 +1423,7 @@ window.addEventListener('popstate', async ev => {
     zeichne(); if(S.sel) ladeUrls();
   } finally { pzNavZurueck = false; }
 });
+zeichne = gleerHalten(zeichne); // leere Gruppenzeile behält beim Neuzeichnen Text + Fokus
 function zeichneOver(){
   let h = '';
   if(S.sel) h += S.ein.oeffnen === 'fenster' ? `<div class="dbg" data-bg="det">${detHtml()}</div>` : detHtml();
@@ -1900,12 +1919,70 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   const p = S.pz.find(x => x.id === b.dataset.pjchk); if(!p) return;
   if(!p.erledigt && p.projekt_punkt === 'google_bewertung') return bewertungFenster(p); // Gmail-Entwurf «Bitte um Google-Bewertung»
   if(!p.erledigt && p.projekt_punkt === 'fotoliste') return fotolisteFenster(p); // Eintrag in Doku-Tools › Fotoliste (Jahr wählen)
+  if(!p.erledigt && p.projekt_punkt === 'dauerpflege') return dauerpflegeFenster(p); // Pflegekunde + Kategorien anlegen (2026-12-05)
+  if(!p.erledigt && p.projekt_punkt === 'anlage') return anlageFenster(p); // Pflegekarte › Im Garten
   await pjAbhaken(p); }, true);
 async function pjAbhaken(p){
   const an = !p.erledigt, patch = { erledigt: an, erledigt_am: an ? new Date().toISOString() : null, erledigt_von: an ? ME : null };
   if(!(await upd('pendenz', p.id, patch))) return; Object.assign(p, patch); zeichne();
   if(an){ await sb.rpc('projekt_prio_pruefen'); pjFertigFrage(listeById(p.liste_id)); ladeBoard(); } } // Abhaken: nächster Punkt bekommt gleich seinen Termin (Automatik)
 // «In Fotoliste eingetragen»: Jahr wählen → Zeile in fotoliste (Doku-Tools › Marketing), «Was» füllt die KI aus den Offerten, dann abhaken (2026-12-04)
+// «Als Dauerpflegekunde erfassen»: Kategorien + Abo wählen → pflege_kunde + pflege_kunde_kategorie, Link zur Pflegekarte (Stefan 2026-12-05)
+async function dauerpflegeFenster(p){
+  document.getElementById('dpDlg')?.remove();
+  const kid = p.kunde_id || S.projekte?.[listeById(p.liste_id)?.projekt_id]?.kunde_id;
+  if(!kid) return toast('Kein Kunde am Projekt', null, true);
+  const [{ data: kats }, { data: pk }, { data: kk }] = await Promise.all([
+    sb.from('pflege_kategorie').select('id,name').order('name'),
+    sb.from('pflege_kunde').select('kunde_id,abo_typ').eq('kunde_id', kid).maybeSingle(),
+    sb.from('pflege_kunde_kategorie').select('kategorie_id').eq('kunde_id', kid)]);
+  const hat = new Set((kk || []).map(x => x.kategorie_id)), wahl = new Set(hat);
+  const folge = ['Gartenpflege', 'Bewässerung', 'Pool'], ks = (kats || []).slice().sort((a, b) => (folge.indexOf(a.name) + 1 || 9) - (folge.indexOf(b.name) + 1 || 9));
+  if(!wahl.size && ks[0]) wahl.add(ks[0].id);
+  let abo = pk?.abo_typ && pk.abo_typ !== 'kein_abo' ? pk.abo_typ : 'mit_voranmeldung';
+  const ABO = [['mit_voranmeldung', 'Mit Voranmeldung'], ['ohne_voranmeldung', 'Ohne Voranmeldung'], ['kein_abo', 'Kein Abo']];
+  const w = document.createElement('div'); w.className = 'dbg oben'; w.id = 'dpDlg';
+  w.innerHTML = `<div class="set vset" role="dialog" aria-label="Dauerpflegekunde"><h2>Als Dauerpflegekunde erfassen<button class="kg-ibtn" data-dz aria-label="Schliessen">${K('x')}</button></h2>
+    <p class="vhint">Was pflegen wir? Die Arbeiten trägst du danach in der Pflegekarte ein.${pk ? ' Der Kunde ist schon Pflegekunde – neue Bereiche kommen dazu.' : ''}</p>
+    <span class="seg vseg" id="dpK">${ks.map(k => `<button type="button" data-dk="${k.id}" aria-pressed="${wahl.has(k.id)}"${hat.has(k.id) ? ' disabled title="Schon erfasst"' : ''}>${esc(k.name)}</button>`).join('')}</span>
+    <div class="vrw"><span class="seg vseg" id="dpA">${ABO.map(([v, t]) => `<button type="button" data-da="${v}" aria-pressed="${v === abo}">${t}</button>`).join('')}</span></div>
+    <div class="vrw"><button class="btn btn-ghost" data-dnur title="Ohne Eintrag abhaken">Nur abhaken</button><span class="sp"></span><button class="btn btn-ghost" data-dz>Abbrechen</button><button class="btn btn-primary" id="dpOk">Erfassen</button></div></div>`;
+  document.body.appendChild(w);
+  const zu = () => w.remove();
+  w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.stopPropagation(); zu(); } });
+  w.addEventListener('click', async e => {
+    if(e.target === w || e.target.closest('[data-dz]')) return zu();
+    const k = e.target.closest('[data-dk]'); if(k){ if(k.disabled) return; wahl.has(k.dataset.dk) ? wahl.delete(k.dataset.dk) : wahl.add(k.dataset.dk); k.setAttribute('aria-pressed', wahl.has(k.dataset.dk)); return; }
+    const a = e.target.closest('[data-da]'); if(a){ abo = a.dataset.da; w.querySelectorAll('[data-da]').forEach(x => x.setAttribute('aria-pressed', x === a)); return; }
+    if(e.target.closest('[data-dnur]')){ zu(); return pjAbhaken(p); }
+    if(!e.target.closest('#dpOk')) return;
+    const neu = [...wahl].filter(id => !hat.has(id));
+    if(!pk && !neu.length) return toast('Bitte mindestens einen Bereich wählen', null, true);
+    const r1 = pk ? await sb.from('pflege_kunde').update({ abo_typ: abo }).eq('kunde_id', kid) : await sb.from('pflege_kunde').insert({ kunde_id: kid, abo_typ: abo });
+    if(r1.error) return fehler(r1.error, 'Pflegekunde');
+    if(neu.length){ const r2 = await sb.from('pflege_kunde_kategorie').insert(neu.map(id => ({ kunde_id: kid, kategorie_id: id }))); if(r2.error) return fehler(r2.error, 'Pflegekunde'); }
+    zu(); toast('Als Pflegekunde erfasst – Arbeiten in der Pflegekarte eintragen');
+    window.open('pflege-kunden-live-v1.html#k=' + kid, '_blank');
+    await pjAbhaken(p);
+  });
+}
+// «Anlage erfassen»: Pflegekarte › Im Garten öffnen, danach abhaken
+function anlageFenster(p){
+  document.getElementById('anDlg')?.remove();
+  const kid = p.kunde_id || S.projekte?.[listeById(p.liste_id)?.projekt_id]?.kunde_id;
+  const w = document.createElement('div'); w.className = 'dbg oben'; w.id = 'anDlg';
+  w.innerHTML = `<div class="set vset" role="dialog" aria-label="Anlage erfassen"><h2>Anlage erfassen<button class="kg-ibtn" data-az aria-label="Schliessen">${K('x')}</button></h2>
+    <p class="vhint">Pool, Biopool, Teich, Bewässerung … trägst du in der Pflegekarte unter «Im Garten» ein.</p>
+    <div class="vrw"><button class="btn btn-ghost" data-anur>Nur abhaken</button><span class="sp"></span>${kid ? '<button class="btn btn-ghost" data-aoff>Im Garten öffnen</button>' : ''}<button class="btn btn-primary" data-aok>Erledigt</button></div></div>`;
+  document.body.appendChild(w);
+  const zu = () => w.remove();
+  w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.stopPropagation(); zu(); } });
+  w.addEventListener('click', async e => {
+    if(e.target === w || e.target.closest('[data-az]')) return zu();
+    if(e.target.closest('[data-aoff]')) return window.open('pflege-kunden-live-v1.html#k=' + kid + '&garten=1', '_blank');
+    if(e.target.closest('[data-anur],[data-aok]')){ zu(); return pjAbhaken(p); }
+  });
+}
 function fotolisteFenster(p){
   document.getElementById('fotoDlg')?.remove();
   const l = listeById(p.liste_id), pr = S.projekte?.[l?.projekt_id], kid = p.kunde_id || pr?.kunde_id, J = new Date().getFullYear();
