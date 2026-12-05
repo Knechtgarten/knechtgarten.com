@@ -16,3 +16,6 @@ delete from kunde_objekt where id = 'c1a0de00-0000-4000-8000-0000000000b1';
 delete from kunde_beziehung where kunde_zu = 'f9837e58-175c-4ffb-9f6a-839ecc0dfafa' and kunde_von in ('557b3252-16df-4352-b954-7bcf3ba2831f','7e570000-0000-4000-8000-000000000001','7e570000-0000-4000-8000-000000000101');
 commit;
 select 'gelöscht' as status;
+
+-- Handy-Kalender-Tests bei Stefan, 7.–18.12.2026 (angelegt 2026-12-05)
+delete from planer_einsatz where person_id = '3e1b83cb-547d-47b3-b1d8-0605126a978c' and titel like 'TEST %' and notiz like 'Testeintrag%';
