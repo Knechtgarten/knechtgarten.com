@@ -771,7 +771,8 @@ function speichereEin(){ clearTimeout(einTimer); einTimer = setTimeout(async () 
 // Login
 // ---------------------------------------------------------------------------
 function zeige(id){ ['loginwrap','pendingWrap','appMain'].forEach(x => $(x).classList.toggle('hidden', x !== id)); }
-async function maVon(uid){ try { const { data: bg } = await sb.from('benutzer').select('recht_gruppe_id').eq('id', uid).maybeSingle();
+async function maVon(uid){ try { const { data: bg } = await sb.from('benutzer').select('recht_gruppe_id,recht_gruppe(pendenzen_ansicht)').eq('id', uid).maybeSingle();
+    if(bg && bg.recht_gruppe) return bg.recht_gruppe.pendenzen_ansicht === 'mitarbeiter'; // eine Abfrage statt zwei
     if(bg && bg.recht_gruppe_id){ const { data: g } = await sb.from('recht_gruppe').select('pendenzen_ansicht').eq('id', bg.recht_gruppe_id).maybeSingle(); return !!g && g.pendenzen_ansicht === 'mitarbeiter'; } } catch(e){} return false; }
 // Admin: «Ansicht: Ich ▾» – alle Reiter so zeigen, wie diese Person sie sieht (2026-12-04); Bearbeiten wie die Person selbst
 async function ansichtSetzen(uid){
@@ -779,7 +780,7 @@ async function ansichtSetzen(uid){
   MA = SICHT ? await maVon(SICHT) : MA_ICH;
   const band = $('ansBand'); band.classList.toggle('hidden', !SICHT);
   if(SICHT) band.innerHTML = `Ansicht von <b>${esc(name(SICHT))}</b> · <button type="button" data-ansicht-zu>zurück zu mir</button>`;
-  await ladeAlles();
+  await ladeAlles(false); // Arten, Benutzer, Farben bleiben gleich – nur die Boards der Person neu laden
 }
 async function pruefeAnmeldung(){
   const { data: { session } } = await sb.auth.getSession();
@@ -838,12 +839,14 @@ async function besprechenGruppen(listeId, eigenerName){
   const { data, error } = await sb.from('pendenz_gruppe').insert(rows).select(); if(error){ fehler(error, 'Gruppen'); return []; }
   return data || [];
 }
-async function ladeAlles(){
+async function ladeAlles(basis = true){
   try {
-    const [ra, rb, re] = await Promise.all([
+    if(basis){
+    const [ra, rb, re, rpf] = await Promise.all([
       sb.from('pendenz_art').select('*').order('sortierung'),
       sb.from('benutzer').select('id,anzeigename,email'),
-      sb.from('pendenz_benutzer').select('*').eq('benutzer_id', ME).maybeSingle()
+      sb.from('pendenz_benutzer').select('*').eq('benutzer_id', ME).maybeSingle(),
+      sb.from('pendenz_person_farbe').select('benutzer_id,farbe')
     ]);
     if(ra.error) throw ra.error;
     S.arten = Object.fromEntries(ra.data.map(a => [a.id, a]));
@@ -854,12 +857,11 @@ async function ladeAlles(){
       const gruppen = new Set((rg || []).filter(g => /projektleiter|büroteam|poolservice/i.test(g.name || '')).map(g => g.id)), gVon = Object.fromEntries((bg || []).map(b => [b.id, b.recht_gruppe_id]));
       S.personen = [...new Set((pb || []).map(x => x.besitzer_id))].filter(id => id !== ME && S.benutzer[id] && gruppen.has(gVon[id])).sort((a, c) => name(a).localeCompare(name(c), 'de')); }
     // Pendenzen-Farbe pro Person (für gemeinsame Boards: wer hat die Pendenz eingetragen)
-    const { data: pp } = await sb.from('pendenz_person_farbe').select('benutzer_id,farbe');
-    S.pfarbe = Object.fromEntries((pp || []).map(x => [x.benutzer_id, x.farbe]));
+    S.pfarbe = Object.fromEntries((rpf.data || []).map(x => [x.benutzer_id, x.farbe]));
     if(re.data) S.ein = { oeffnen: re.data.oeffnen, breiten: re.data.breiten || {}, farben: re.data.farben || {}, notizzettel: re.data.notizzettel || '' };
-    // eigenes Board + gemeinsame Boards, in denen ich Mitglied bin
-    const eigen = await eigenesBoard();
-    const { data: ms } = await sb.from('pendenz_board_mitglied').select('board_id').eq('benutzer_id', WER());
+    }
+    // eigenes Board + gemeinsame Boards, in denen ich Mitglied bin (gleichzeitig)
+    const [eigen, { data: ms }] = await Promise.all([eigenesBoard(), sb.from('pendenz_board_mitglied').select('board_id').eq('benutzer_id', WER())]);
     const ids = (ms || []).map(m => m.board_id);
     const { data: gb } = ids.length ? await sb.from('pendenz_board').select('*').in('id', ids).neq('typ', 'person').order('name') : { data: [] };
     S.boards = [eigen, ...(gb || [])];
@@ -883,9 +885,10 @@ async function ladeBoard(){
   if(istProjekte()){ const pids = ls.map(l => l.projekt_id).filter(Boolean);
     const { data: pr } = pids.length ? await sb.from('projekt').select('id,kunde_id,projektleiter_id,archiviert_am,offerte_ids,zugesagt_am').in('id', pids) : { data: [] };
     (pr || []).forEach(p => S.projekte[p.id] = p);
-    const oids = [...new Set((pr || []).flatMap(p => p.offerte_ids || []))], { data: of } = oids.length ? await sb.from('offerte').select('id,titel,offertnummer,offertentyp(berechnungsmodell)').in('id', oids) : { data: [] };
+    const oids = [...new Set((pr || []).flatMap(p => p.offerte_ids || []))], kids = [...new Set((pr || []).map(p => p.kunde_id).filter(Boolean))];
+    const [{ data: of }, { data: kd }] = await Promise.all([oids.length ? sb.from('offerte').select('id,titel,offertnummer,offertentyp(berechnungsmodell)').in('id', oids) : { data: [] },
+      kids.length ? sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids) : { data: [] }]);
     S.pjOfferten = Object.fromEntries((of || []).map(o => [o.id, o]));
-    const kids = [...new Set((pr || []).map(p => p.kunde_id).filter(Boolean))], { data: kd } = kids.length ? await sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids) : { data: [] };
     S.pjKunden = Object.fromEntries((kd || []).map(k => [k.id, k]));
     for(let i = ls.length - 1; i >= 0; i--){ const p = S.projekte[ls[i].projekt_id]; if(!p || p.archiviert_am || (S.ofMeine && p.projektleiter_id !== WER())) ls.splice(i, 1); } }
   // eigenes Board: Kachel «Unsortiert» automatisch (Rad-Erfassung, Zurückziehen ohne eigenen Platz); leer = ausgeblendet
@@ -893,91 +896,89 @@ async function ladeBoard(){
     const { data: u } = await sb.from('pendenz_liste').insert({ board_id: S.board.id, art_id: 'unsortiert', titel: 'Unsortiert', bereich: 'mitte', x: R, y: R }).select().single(); if(u) ls.push(u); }
   S.listen = ls; const ids = ls.map(l => l.id);
   if(eigeneLage()){ const L = (S.ein.breiten._lage || {})[S.board.id] || {}; ls.forEach(l => { if(L[l.id]) Object.assign(l, L[l.id]); }); }
-  const [rg, rp] = await Promise.all([
+  // Alles Unabhängige gleichzeitig laden (2026-12-05: vorher rund 20 Abfragen nacheinander, ~8 s beim Wechsel der Ansicht)
+  const istPerson = S.board.typ === 'person' && !MA;
+  const holeOf = async () => { if(S.board.typ !== 'person') return null; const ob = ofBoard(); if(!ob) return null; // Offerten-Board: für Erinnerungen und «Überarbeiten»
+    const { data: ol } = await sb.from('pendenz_liste').select('*').eq('board_id', ob.id); if(!ol?.length) return { ol: [], op: [] };
+    const { data: op } = await sb.from('pendenz').select('*').in('liste_id', ol.map(l => l.id)).eq('erledigt', false);
+    return { ol, op: op || [] }; };
+  const holeProjekte = async () => { if(!istPerson) return null;
+    const { data: mp } = await sb.from('projekt').select('id,liste_id,kunde_id,projektleiter_id,offerte_ids,archiviert_am').eq('projektleiter_id', WER()).is('archiviert_am', null).not('liste_id', 'is', null);
+    const lids = (mp || []).map(x => x.liste_id); if(!lids.length) return { mp: mp || [], pl: [], pp: [], kd: [] };
+    const kids = [...new Set((mp || []).map(p => p.kunde_id).filter(Boolean))];
+    const [{ data: pl }, { data: pp }, { data: kd }] = await Promise.all([sb.from('pendenz_liste').select('*').in('id', lids), sb.from('pendenz').select('*').in('liste_id', lids).eq('erledigt', false).or('datum.not.is.null,prio.in.(1,2)'),
+      kids.length ? sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids) : { data: [] }]);
+    return { mp: mp || [], pl: pl || [], pp: pp || [], kd: kd || [] }; };
+  const holeGarantie = async () => { if(!(istPerson && S.arten.garantie)) return null;
+    const { data: ap } = await sb.from('projekt').select('id,liste_id,kunde_id,projektleiter_id,offerte_ids,archiviert_am').eq('projektleiter_id', WER()).not('liste_id', 'is', null);
+    const alids = (ap || []).map(x => x.liste_id);
+    const { data: gg } = alids.length ? await sb.from('pendenz_gruppe').select('id,liste_id').in('liste_id', alids).eq('titel', 'Garantie und Nachbetreuung') : { data: [] };
+    const [{ data: gp }, { data: pl2 }] = await Promise.all([(gg || []).length ? sb.from('pendenz').select('*').in('gruppe_id', gg.map(g => g.id)).eq('erledigt', false) : { data: [] },
+      (gg || []).length ? sb.from('pendenz_liste').select('*').in('id', [...new Set(gg.map(g => g.liste_id))]) : { data: [] }]);
+    return { ap: ap || [], gg: gg || [], gp: gp || [], pl2: pl2 || [] }; };
+  const [rg, rp, rer, , OF2, PJ, GA, rmm] = await Promise.all([
     sb.from('pendenz_gruppe').select('*').in('liste_id', ids).order('sortierung'),
-    sb.from('pendenz').select('*').in('liste_id', ids).eq('erledigt', false)
+    sb.from('pendenz').select('*').in('liste_id', ids).eq('erledigt', false),
+    istProjekte() && ids.length ? sb.from('pendenz').select('*').in('liste_id', ids).eq('erledigt', true) : { data: [] }, // Projekt-Kacheln: erledigte Punkte bleiben abgehakt sichtbar
+    (async () => { await plEigeneOffen(); await plLaden(); })(),
+    holeOf(), holeProjekte(), holeGarantie(),
+    S.board.typ !== 'person' ? sb.from('pendenz_board_mitglied').select('benutzer_id').eq('board_id', S.board.id) : { data: [] }
   ]);
   if(rg.error) return fehler(rg.error); if(rp.error) return fehler(rp.error);
-  S.gruppen = rg.data; S.pz = rp.data;
-  // Projekt-Kacheln: erledigte Punkte bleiben abgehakt sichtbar (Kästchen, 2026-12-03)
-  if(istProjekte() && ids.length){ const { data: er } = await sb.from('pendenz').select('*').in('liste_id', ids).eq('erledigt', true); S.pz.push(...(er || [])); }
-  await plEigeneOffen(); await plLaden();
+  S.gruppen = rg.data; S.pz = rp.data; S.pz.push(...(rer.data || []));
   if(istOfferten()){ // Abgesagt nach 30, Funkstille nach 120 Tagen ins Archiv; Ansicht «meine» = nur eigene Offerten
     for(const [artId, tage, status] of [['of_abgesagt', 30, 'abgesagt'], ['of_keine', 120, 'funkstille'], ['of_zugesagt', 30, 'zugesagt']]){
       const li = ls.find(l => l.art_id === artId), alt = li ? S.pz.filter(p => p.liste_id === li.id && Date.now() - new Date(p.liste_seit) > tage * 864e5) : [];
       if(!alt.length) continue;
       const { error: ea } = await sb.from('pendenz').update({ erledigt: true, erledigt_am: new Date().toISOString(), offerte_status: status }).in('id', alt.map(p => p.id));
       if(!ea) S.pz = S.pz.filter(p => !alt.includes(p)); }
-{ /* Zugestellt → nach 12 Tagen automatisch in «Nachfassen» (2026-12-01) */ const lz = ls.find(l => l.art_id === 'of_zugestellt'), ln = ls.find(l => l.art_id === 'of_nachgefasst');      const reif = lz && ln ? S.pz.filter(p => p.liste_id === lz.id && !p.erledigt && Date.now() - new Date(p.liste_seit) > 12 * 864e5) : [];      if(reif.length){ const { error: en } = await sb.from('pendenz').update({ liste_id: ln.id, gruppe_id: null }).in('id', reif.map(p => p.id)); if(!en) reif.forEach(p => { p.liste_id = ln.id; p.gruppe_id = null; p.liste_seit = new Date().toISOString(); }); } }
-    // «Zugesagt» zeigt die zugesagten Offerten aus Büro-Board «Planung» (dieselben Karten, Liste selbst hier unsichtbar)
-    const pl = null; /* Zugesagt ist seit 2026-12-01 eine normale Liste, keine Verbindung mehr zu «Planung» und zum Planer */
-    if(pl){ S.listen.push({ ...pl, bereich: '_aus', versteckt: true });
-      const { data: zp } = await sb.from('pendenz').select('*').eq('liste_id', pl.id).eq('erledigt', false).eq('offerte_status', 'zugesagt');
-      // im Planer eingeplant: bleibt sichtbar, bis die Arbeit vorbei ist (Ende des Planer-Balkens), dann automatisch ins Archiv.
-      // Balken gelöscht: 14 Tage nach dem Einplanen.
-      const eids = (zp || []).map(p => p.planer_einsatz_id).filter(Boolean);
-      const { data: ez0 } = eids.length ? await sb.from('planer_einsatz').select('id,ende').in('id', eids) : { data: [] };
-      const ENDE = new Map((ez0 || []).map(x => [x.id, x.ende])), heute = new Date(); heute.setHours(0, 0, 0, 0);
-      const weg = (zp || []).filter(p => { if(!p.eingeplant_am) return false; const e = ENDE.get(p.planer_einsatz_id);
-        return e ? new Date(e) < heute : Date.now() - new Date(p.eingeplant_am) > 14 * 864e5; });
-      S.ende = ENDE;
-      if(weg.length){ const { error: ez } = await sb.from('pendenz').update({ erledigt: true, erledigt_am: new Date().toISOString() }).in('id', weg.map(p => p.id)); if(ez) weg.length = 0; }
-      { const da = new Set(S.pz.map(x => x.id)); S.pz.push(...(zp || []).filter(p => !weg.includes(p) && !da.has(p.id))); } /* nie doppelt, auch wenn zweimal kurz nacheinander geladen wird */
-      const zids = (zp || []).map(p => p.id), { data: vr } = zids.length ? await sb.from('planer_vorrat').select('pendenz_id').in('pendenz_id', zids) : { data: [] };
-      S.vorrat = new Set((vr || []).map(v => v.pendenz_id)); }
+    { /* Zugestellt → nach 12 Tagen automatisch in «Nachfassen» (2026-12-01) */ const lz = ls.find(l => l.art_id === 'of_zugestellt'), ln = ls.find(l => l.art_id === 'of_nachgefasst');
+      const reif = lz && ln ? S.pz.filter(p => p.liste_id === lz.id && !p.erledigt && Date.now() - new Date(p.liste_seit) > 12 * 864e5) : [];
+      if(reif.length){ const { error: en } = await sb.from('pendenz').update({ liste_id: ln.id, gruppe_id: null }).in('id', reif.map(p => p.id)); if(!en) reif.forEach(p => { p.liste_id = ln.id; p.gruppe_id = null; p.liste_seit = new Date().toISOString(); }); } }
     if(S.ofMeine) S.pz = S.pz.filter(p => ofVon(p) === WER()); }
   // Mein Board › Offerten: Anzahl «Nachfassen» (Telefon im Kopf) und unten die eigenen Offerten aus «Überarbeiten» (dieselben Karten, 2026-12-01)
   S.ofNach = 0; S.ofUeb = null;
-  if(S.board.typ === 'person' && !MA && S.listen.some(l => l.art_id === 'offerte')){ const ob = ofBoard();
-    if(ob){ const { data: ol2 } = await sb.from('pendenz_liste').select('*').eq('board_id', ob.id).in('art_id', ['of_nachgefasst', 'of_ueberarbeiten']);
-      const ln = (ol2 || []).find(l => l.art_id === 'of_nachgefasst'), lu = (ol2 || []).find(l => l.art_id === 'of_ueberarbeiten');
-      const { data: op2 } = ol2?.length ? await sb.from('pendenz').select('*').in('liste_id', ol2.map(l => l.id)).eq('erledigt', false) : { data: [] };
-      const mein = (op2 || []).filter(p => ofVon(p) === WER()); S.ofNach = ln ? mein.filter(p => p.liste_id === ln.id).length : 0;
-      if(lu){ S.ofUeb = lu.id; if(!S.listen.some(x => x.id === lu.id)) S.listen.push({ ...lu, bereich: '_aus', versteckt: true });
-        const da = new Set(S.pz.map(x => x.id)); S.pz.push(...mein.filter(p => p.liste_id === lu.id && !da.has(p.id))); } } }
+  if(OF2 && istPerson && S.listen.some(l => l.art_id === 'offerte')){
+    const ln = OF2.ol.find(l => l.art_id === 'of_nachgefasst'), lu = OF2.ol.find(l => l.art_id === 'of_ueberarbeiten');
+    const mein = OF2.op.filter(p => ofVon(p) === WER() && (p.liste_id === ln?.id || p.liste_id === lu?.id)); S.ofNach = ln ? mein.filter(p => p.liste_id === ln.id).length : 0;
+    if(lu){ S.ofUeb = lu.id; if(!S.listen.some(x => x.id === lu.id)) S.listen.push({ ...lu, bereich: '_aus', versteckt: true });
+      const da = new Set(S.pz.map(x => x.id)); S.pz.push(...mein.filter(p => p.liste_id === lu.id && !da.has(p.id))); } }
+  // Erinnerungen (fällige eigene Offerten) aus denselben Daten
+  S.erinn = OF2 ? OF2.op.filter(p => ofVon(p) === WER()).map(p => ({ p, l: OF2.ol.find(l => l.id === p.liste_id) })).filter(x => x.l && faellig(x.p, x.l))
+    .sort((a, b) => a.p.liste_seit.localeCompare(b.p.liste_seit)) : [];
   // Mein Board › Wann?: Projekt-Punkte nur, wenn man sie selbst auf einen Tag gelegt hat (das System setzt keine Tage, 2026-12-03);
   // überfällige nur in der Anzeige auf heute (mit «seit …»), die Kachel im Projekte-Board bleibt die Quelle (2026-12-03)
   // Kachel «Projekte» (projekte_dringend): pro Kunde nur die dringenden Punkte (hoch/mittel) meiner Projekte
-  if(S.board.typ === 'person' && !MA){ const { data: mp } = await sb.from('projekt').select('id,liste_id,kunde_id,projektleiter_id,offerte_ids,archiviert_am').eq('projektleiter_id', WER()).is('archiviert_am', null).not('liste_id', 'is', null);
-    const lids = (mp || []).map(x => x.liste_id);
-    S.projekte = Object.fromEntries((mp || []).map(p => [p.id, p]));
-    if(lids.length){ const kids = [...new Set((mp || []).map(p => p.kunde_id).filter(Boolean))];
-      const [{ data: pl }, { data: pp }, { data: kd }] = await Promise.all([sb.from('pendenz_liste').select('*').in('id', lids), sb.from('pendenz').select('*').in('liste_id', lids).eq('erledigt', false).or('datum.not.is.null,prio.in.(1,2)'),
-        sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids)]);
-      S.pjKunden = Object.fromEntries((kd || []).map(k => [k.id, k]));
-      (pl || []).forEach(x => { if(!S.listen.some(y => y.id === x.id)) S.listen.push({ ...x, bereich: '_aus', versteckt: true }); });
+  if(PJ){ S.projekte = Object.fromEntries(PJ.mp.map(p => [p.id, p]));
+    if(PJ.mp.length){ S.pjKunden = Object.fromEntries(PJ.kd.map(k => [k.id, k]));
+      PJ.pl.forEach(x => { if(!S.listen.some(y => y.id === x.id)) S.listen.push({ ...x, bereich: '_aus', versteckt: true }); });
       const h = heuteStr(), da = new Set(S.pz.map(x => x.id));
-      (pp || []).filter(p => !da.has(p.id)).forEach(p => { if(p.datum && p.datum < h){ p.datum_seit = p.datum_seit || p.datum; p.datum = h; } S.pz.push(p); });
+      PJ.pp.filter(p => !da.has(p.id)).forEach(p => { if(p.datum && p.datum < h){ p.datum_seit = p.datum_seit || p.datum; p.datum = h; } S.pz.push(p); });
       // Kachel «Projekte» beim ersten Mal anlegen (eigenes Board, nur wenn ich Projekte leite)
       if(S.board.besitzer_id === WER() && S.arten.projekte_dringend && !S.listen.some(x => x.art_id === 'projekte_dringend')){
         const { data: nl } = await sb.from('pendenz_liste').insert({ board_id: S.board.id, art_id: 'projekte_dringend', titel: 'Projekte', bereich: 'mitte', x: R, y: R }).select().single(); if(nl) S.listen.push(nl); } } }
   // Kachel «Garantie und Nachbetreuung» (2026-12-04): offene Punkte dieses Schritts aus allen meinen Projekten (auch abgeschlossenen) + eigene Einträge mit Kunde
-  S.garantieG = new Set();
-  if(S.board.typ === 'person' && !MA && S.arten.garantie){
-    const { data: ap } = await sb.from('projekt').select('id,liste_id,kunde_id,projektleiter_id,offerte_ids,archiviert_am').eq('projektleiter_id', WER()).not('liste_id', 'is', null);
-    if(S.board.besitzer_id === WER() && (ap || []).length && !S.listen.some(x => x.art_id === 'garantie')){
+  S.garantieG = new Set(); let gkids = [];
+  if(GA){ const { ap, gg, gp, pl2 } = GA;
+    if(S.board.besitzer_id === WER() && ap.length && !S.listen.some(x => x.art_id === 'garantie')){
       const xr = Math.max(0, ...S.listen.filter(x => bereichOf(x) === 'mitte').map(x => x.x + (x.breite || LW))) + R; // rechts neben die letzte Spalte
       const { data: nl } = await sb.from('pendenz_liste').insert({ board_id: S.board.id, art_id: 'garantie', titel: 'Garantie und Nachbetreuung', bereich: 'mitte', x: xr, y: R }).select().single(); if(nl) S.listen.push(nl); }
     const gl = S.listen.find(x => x.art_id === 'garantie');
-    if(gl){ const alids = (ap || []).map(x => x.liste_id);
-      const { data: gg } = alids.length ? await sb.from('pendenz_gruppe').select('id,liste_id').in('liste_id', alids).eq('titel', 'Garantie und Nachbetreuung') : { data: [] };
-      S.garantieG = new Set((gg || []).map(g => g.id));
-      const [{ data: gp }, { data: pl2 }] = await Promise.all([S.garantieG.size ? sb.from('pendenz').select('*').in('gruppe_id', [...S.garantieG]).eq('erledigt', false) : { data: [] },
-        (gg || []).length ? sb.from('pendenz_liste').select('*').in('id', [...new Set(gg.map(g => g.liste_id))]) : { data: [] }]);
-      (pl2 || []).forEach(x => { if(!S.listen.some(y => y.id === x.id)) S.listen.push({ ...x, bereich: '_aus', versteckt: true }); });
-      (ap || []).forEach(p => { if(!S.projekte[p.id]) S.projekte[p.id] = p; });
-      const da = new Set(S.pz.map(x => x.id)); (gp || []).filter(p => !da.has(p.id)).forEach(p => S.pz.push(p));
+    if(gl){ S.garantieG = new Set(gg.map(g => g.id));
+      pl2.forEach(x => { if(!S.listen.some(y => y.id === x.id)) S.listen.push({ ...x, bereich: '_aus', versteckt: true }); });
+      ap.forEach(p => { if(!S.projekte[p.id]) S.projekte[p.id] = p; });
+      const da = new Set(S.pz.map(x => x.id)); gp.filter(p => !da.has(p.id)).forEach(p => S.pz.push(p));
       // Kundennamen kurz (Knecht S. + M.) für die Zwischentitel – Projekte und eigene Einträge
-      const kids = [...new Set([...(ap || []).map(p => p.kunde_id), ...S.pz.filter(p => p.liste_id === gl.id).map(p => p.kunde_id)].filter(id => id && !S.pjKunden?.[id]))];
-      if(kids.length){ const { data: kd } = await sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids); S.pjKunden = { ...(S.pjKunden || {}), ...Object.fromEntries((kd || []).map(k => [k.id, k])) }; } } }
-  { const ids = [...new Set(S.pz.map(p => p.kunde_id).filter(id => id && !KUNDE_CACHE[id]))]; // Kundenname auf den Offerten-Karten
-    if(ids.length){ const { data: ku } = await sb.from('kunde').select('id,name,strasse,plz,ort').in('id', ids); (ku || []).forEach(k => KUNDE_CACHE[k.id] = k); } }
-  S.erinn = S.board.typ === 'person' ? await ladeErinnerungen() : [];
-  S.mitglieder = [];
-  if(S.board.typ !== 'person'){ const { data: mm } = await sb.from('pendenz_board_mitglied').select('benutzer_id').eq('board_id', S.board.id); S.mitglieder = (mm || []).map(m => m.benutzer_id); }
-  const pids = S.pz.map(p => p.id);
-  S.dateien = [];
-  for(let i = 0; i < pids.length; i += 200){ const { data } = await sb.from('pendenz_datei').select('*').in('pendenz_id', pids.slice(i, i + 200)); S.dateien.push(...(data || [])); }
+      gkids = [...new Set([...ap.map(p => p.kunde_id), ...S.pz.filter(p => p.liste_id === gl.id).map(p => p.kunde_id)].filter(id => id && !S.pjKunden?.[id]))]; } }
+  S.mitglieder = (rmm.data || []).map(m => m.benutzer_id);
+  // zum Schluss gleichzeitig: Kundennamen (Garantie, Karten) und Dateien
+  const kcids = [...new Set(S.pz.map(p => p.kunde_id).filter(id => id && !KUNDE_CACHE[id]))], pids = S.pz.map(p => p.id), teile = [];
+  for(let i = 0; i < pids.length; i += 200) teile.push(sb.from('pendenz_datei').select('*').in('pendenz_id', pids.slice(i, i + 200)));
+  const [rgk, rkc, ...rd] = await Promise.all([gkids.length ? sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', gkids) : { data: [] },
+    kcids.length ? sb.from('kunde').select('id,name,strasse,plz,ort').in('id', kcids) : { data: [] }, ...teile]);
+  if(gkids.length) S.pjKunden = { ...(S.pjKunden || {}), ...Object.fromEntries((rgk.data || []).map(k => [k.id, k])) };
+  (rkc.data || []).forEach(k => KUNDE_CACHE[k.id] = k);
+  S.dateien = rd.flatMap(r => r.data || []);
   zeichne();
 }
 // eigene Offerten, die fällig sind → erscheinen in «Heute» (nur Hinweis; verschoben wird im Offerten-Board)
@@ -2061,7 +2062,9 @@ document.addEventListener('change', e => { const s = e.target.closest('select[da
 document.addEventListener('click', e => { if(e.target.closest('[data-ansicht-zu]')){ e.preventDefault(); ansichtSetzen(null); } });
 // Knopf «Admin» (2026-12-04): aus = ruhige Leiste, nur die eigenen Sachen; aus schaltet auch zurück auf «Ich»
 document.addEventListener('click', e => { if(!e.target.closest('[data-admin]')) return; e.preventDefault(); ADMIN = !ADMIN; try { localStorage.setItem('pz_admin', ADMIN ? '1' : ''); } catch(err){}
-  if(!ADMIN && SICHT) return ansichtSetzen(null); if(!ADMIN) S.ofMeine = true; ladeBoard(); });
+  if(!ADMIN && SICHT) return ansichtSetzen(null); if(!ADMIN) S.ofMeine = true;
+  zeichne(); // Knopf und «Ansicht: …» sofort zeigen, Daten danach (2026-12-05)
+  if(istOfferten() || istProjekte()) ladeBoard(); });
 // Offerten-Symbol im Kachel-Balken: kleine Liste der Offerten des Projekts, Klick öffnet die Offerte
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pjoffl]'), offen = document.getElementById('pjofpop');
