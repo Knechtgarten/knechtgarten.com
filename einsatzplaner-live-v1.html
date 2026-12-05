@@ -155,6 +155,7 @@ html:not(.ep-eingebettet) .row.grp > .nm{box-shadow:var(--rand,16px) 0 0 #E6E9ED
 .row[data-mid] .mk{top:0.5px;width:21px;height:21px;} .row[data-mid] .mk.eng{top:2.5px;}
 .tfov{position:absolute;border-radius:3px;z-index:4;pointer-events:none;font-size:10.5px;font-weight:500;line-height:17px;padding:0 5px;white-space:nowrap;overflow:hidden;box-sizing:border-box;} /* Tag voll gefärbt (Maus über der Kopfzeile) */
 .lane.ed{cursor:crosshair;}
+@media (pointer:coarse){ .lane .bar{touch-action:pan-x pan-y;} } /* Touch: Wischen scrollt, Verschieben erst nach langem Drücken (2026-12-05) */
 .tdl{position:absolute;top:0;bottom:0;width:2px;background:rgba(50,62,78,.35);pointer-events:none;z-index:1;}
 .fel{position:absolute;top:0;bottom:0;background:rgba(214,190,120,.16);pointer-events:none;}
 .mittag{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,#E3E7EA 0 4px,#F5F7F9 4px 8px);z-index:3;pointer-events:none;} /* Tagesansicht 12–13 Uhr */
@@ -1540,6 +1541,22 @@ addEventListener('click', async e => { const b = e.target.closest('[data-vneu]')
   renderRows();
   toast('Vorrat neu geordnet', async () => { for(const o of altV){ o.v.zeile = o.zeile; o.v.start = o.start; await sb.from('planer_vorrat').update({ zeile: o.zeile, start: o.start }).eq('id', o.v.id); }
     for(const o of altP) await vnotSpeichern(o.p, { z: o.z, a: o.a }); renderRows(); }); }, true);
+// Touch (2026-12-05): im Plan wischen = scrollen, nichts verschiebt sich aus Versehen. Verschieben/Ziehen erst nach langem Drücken (0,45 s),
+// kurzes Antippen = wie Klick. Maus und Stift bleiben wie bisher.
+(() => { let lp = null, aktiv = false; const ECHT = Symbol('kgLang');
+  const nach = (typ, src, ziel) => { const ev = new PointerEvent(typ, { bubbles: true, cancelable: true, composed: true, clientX: src.clientX, clientY: src.clientY, screenX: src.screenX, screenY: src.screenY, pointerId: src.pointerId, pointerType: 'touch', isPrimary: true, button: 0, buttons: typ === 'pointerup' ? 0 : 1 }); ev[ECHT] = true; ziel.dispatchEvent(ev); };
+  addEventListener('pointerdown', e => {
+    if(e.pointerType !== 'touch' || e[ECHT] || !e.target.closest || !e.target.closest('.lane')) return;
+    e.stopPropagation(); clearTimeout(lp?.t);
+    lp = { e, ziel: e.target, x: e.clientX, y: e.clientY, t: setTimeout(() => { if(!lp) return; aktiv = true; try { navigator.vibrate && navigator.vibrate(15); } catch(x){} nach('pointerdown', lp.e, lp.ziel); }, 450) };
+  }, true);
+  addEventListener('pointermove', e => { if(e.pointerType !== 'touch' || e[ECHT] || aktiv || !lp) return;
+    if(Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10){ clearTimeout(lp.t); lp = null; } else e.stopPropagation(); }, true);
+  addEventListener('pointerup', e => { if(e.pointerType !== 'touch' || e[ECHT] || aktiv || !lp) { aktiv = false; return; }
+    clearTimeout(lp.t); const z = lp; lp = null; nach('pointerdown', z.e, z.ziel); }, true); // kurz angetippt: Klick wie bisher (das echte pointerup folgt)
+  addEventListener('pointercancel', e => { if(e.pointerType !== 'touch') return; if(lp) clearTimeout(lp.t); lp = null; aktiv = false; }, true);
+  addEventListener('touchmove', e => { if(aktiv) e.preventDefault(); }, { passive: false }); // beim Ziehen nicht scrollen
+})();
 // Ziehen: Balken runter in den Planer, leere Fläche = neue Arbeit mit gezogener Länge
 addEventListener('pointerdown', e => {
   if(e.button !== 0) return; const el = e.target.closest('.vorrat[data-ber]'); if(!el) return;
@@ -4106,8 +4123,8 @@ function computeProv(){
   PROV = []; PROVLAY = {}; RESR = []; if(!PF || !showProv) return;
   let base = TODAY; while(dDate(base).getDay() === 0 || dDate(base).getDay() === 6) base++; const y0 = dDate(base + 3 - ((dDate(base).getDay() + 6) % 7)).getFullYear(), k0 = kw(base);
   const linked = new Set(EINS.filter(e => e.pkk).map(e => pfKey(e.pkk, e.pj, e.pkw, e.pb || '')));
-  // KW = Startwoche. Offene aus bis zu 8 Wochen zurück reihen sich ab heute zuerst ein (rot «seit KW …»).
-  const weeks = []; for(let i = -8; i < 12; i++){ const mon = kwMonday(y0, k0) + i * 7; if(mon < 0) continue; if(mon >= NDAYS) break; const x = dDate(mon + 3); weeks.push({ y: x.getFullYear(), w: kw(mon), mon }); }
+  // KW = Startwoche. Ein Jahr voraus (vorher nur 12 Wochen, 2026-12-05). Offene aus bis zu 8 Wochen zurück bleiben in ihrer Woche (rot «nicht erledigt»), kein Nachrücken mehr.
+  const weeks = []; for(let i = -8; i < 53; i++){ const mon = kwMonday(y0, k0) + i * 7; if(mon < 0) continue; if(mon >= NDAYS) break; const x = dDate(mon + 3); weeks.push({ y: x.getFullYear(), w: kw(mon), mon }); }
   const byKk = {}; PF.ka.forEach(a => (byKk[a.kunde_kategorie_id] ??= []).push(a));
   PF.kk.forEach(kk => {
     const ku = PF.ku[kk.kunde_id]; if(!ku || ku.abo_typ === 'kein_abo') return; const kat = PF.kat[kk.kategorie_id]; const k = KUNDEN[kk.kunde_id]; if(!kat || !k) return;
@@ -4123,7 +4140,7 @@ function computeProv(){
         // Zeitpunkt (2026-11-27): Standardwochen (ausser beim Kunden ausgeschaltet) und/oder fixe Tage [{kw, wt}]
         const fx = (Array.isArray(a.fixe_tage) ? a.fixe_tage : []).find(f => f && f.kw === w);
         const inStd = std && !a.standard_aus && (std.standard_kws || []).includes(w);
-        if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arb.push(std ? std.name : a.titel); if(res == null && (a.platz_reservieren ?? (std ? !!std.platz_reservieren : true))) res = std ? std.name : (a.titel || 'Eigene Arbeit'); /* Pflegeslot auch bei fixem Tag = offener Slot an diesem Tag (2026-12-05) */ /* Platz reservieren (2026-11-28) */ if(a.allein) allein = true; if(fx && a.fixe_woche) fixe = true; /* Terminiert nur bei fixem Tag (2026-11-28) */ /* «Fix» beim Kunden: Vorschlag direkt in der Zeile der zuständigen Person (2026-11-27) */ const dm = a.dauer_min ?? std?.dauer_min; if(dm == null) fehlt = true; min += dm ?? 60; });
+        if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arb.push(std ? std.name : a.titel); if(res == null && (a.platz_reservieren ?? (std ? !!std.platz_reservieren : false))) res = std ? std.name : (a.titel || 'Eigene Arbeit'); /* eigene Arbeit ohne Häkchen = Kundentag, kein Slot (2026-12-05) */ /* Pflegeslot auch bei fixem Tag = offener Slot an diesem Tag (2026-12-05) */ /* Platz reservieren (2026-11-28) */ if(a.allein) allein = true; if(fx && a.fixe_woche) fixe = true; /* Terminiert nur bei fixem Tag (2026-11-28) */ /* «Fix» beim Kunden: Vorschlag direkt in der Zeile der zuständigen Person (2026-11-27) */ const dm = a.dauer_min ?? std?.dauer_min; if(dm == null) fehlt = true; min += dm ?? 60; });
       if(!arb.length) return;
       PROV.push({ id: pfKey(kk.id, y, w, b), kk: kk.id, b, y, w, mon, kid: kk.kunde_id, kat, arb, res, min, fehlt, allein, anm, fixe, lane, key: fixe && lane.startsWith('p:') ? 'pf:' + lane.slice(2) : lane, wd: [], fd, fdTag: fd != null ? mon + fd - 1 : null });
     });
@@ -4136,28 +4153,32 @@ function computeProv(){
     const bl = /^pf?:/.test(key) ? ALL.filter(i => i.mid === key.replace(/^pf?:/, '')).map(i => [i.s, i.e]) : [];
     let cur = -1; const out = [];
     // Fixer Tag: Vorschlag genau an diesem Tag (mehrere am gleichen Tag hintereinander), die übrigen reihen sich drumherum ein.
-    // Liegt der fixe Tag schon zurück, reiht er sich wie die anderen ab heute ein (rot «seit KW …»).
+    // Liegt der fixe Tag schon zurück, bleibt er dort (rot «nicht erledigt») – «Slot ist Slot» (2026-12-05).
     // Terminiert (Zeile der Person): Konflikt mit bestehendem Eintrag, Ferien/Frei, Betriebsferien, Feiertag oder zu vollem Tag
     // → zweite Spur mit rotem Rahmen, nichts springt von selbst (2026-11-28)
     const pfMid = key.startsWith('pf:') ? key.slice(3) : null, belegt = pfMid ? ALL.filter(i => i.mid === pfMid) : [];
-    const fixT = {}; list.filter(p => p.fdTag != null && p.fdTag >= TODAY).forEach(p => { const len = p.min / 60 / 12, s = fixT[p.fdTag] ?? p.fdTag + 1 / 12;
+    const fixT = {}; list.filter(p => p.fdTag != null).forEach(p => { const len = p.min / 60 / 12, s = fixT[p.fdTag] ?? p.fdTag + 1 / 12;
       let konf = null; if(pfMid){ const k = [];
         belegt.forEach(i => { if(i.s < s + len - 1e-6 && i.e > s + 1e-6) k.push(i.kind === 'absenz' ? `${P[pfMid]?.name ? first(P[pfMid].name) + ': ' : ''}${i.title || 'Absenz'}` : `schon geplant: ${labOf(i)}`); });
         if((FER_GRAU || []).some(([a, b]) => p.fdTag >= a && p.fdTag < b)) k.push('Betriebsferien'); else if(isOff(p.fdTag)) k.push(FEIER.get(p.fdTag) || 'Feiertag');
         if(s + len > p.fdTag + 11 / 12 + 1e-6) k.push('Tag zu voll'); if(k.length) konf = [...new Set(k)]; }
-      fixT[p.fdTag] = s + len; out.push({ p, s, e: s + len, alt: false, fix: true, konf }); bl.push([s, s + len]); });
-    list = list.filter(p => !(p.fdTag != null && p.fdTag >= TODAY));
+      fixT[p.fdTag] = s + len; out.push({ p, s, e: s + len, alt: Math.floor(s) < TODAY, fix: true, konf }); bl.push([s, s + len]); });
+    list = list.filter(p => p.fdTag == null);
+    // Dicht packen (2026-12-05): Arbeitstag 07–17; passt ein Kunde nicht mehr ganz in den Tag, läuft er am nächsten Morgen weiter
+    // (nicht übers Wochenende/Feiertag). Kein Nachrücken: Start frühestens am Montag der eigenen Woche, auch wenn die schon vorbei ist.
+    const ende = (s, len) => { let d = Math.floor(s), t = s, rest = len; for(let g = 0; g < 60; g++){ const av = d + 11 / 12 - t; if(rest <= av + 1e-6) return t + rest; rest -= Math.max(0, av); d++; if(isOff(d)) return null; t = d + 1 / 12; } return null; };
     list.forEach(p => {
-      const len = p.min / 60 / 12; const start = Math.max(p.mon, TODAY) + 1 / 12; if(cur < start) cur = start;
-      for(let g = 0; g < 300; g++){
+      const len = p.min / 60 / 12; const start = p.mon + 1 / 12; if(cur < start) cur = start; let e = cur + len;
+      for(let g = 0; g < 400; g++){
         const d = Math.floor(cur);
         if(isOff(d) || (p.wd.length && !p.wd.includes(dDate(d).getDay() || 7))){ cur = d + 1 + 1 / 12; continue; }
-        if(cur + len > d + 11 / 12 + 1e-6 && cur > d + 1 / 12 + 1e-6){ cur = d + 1 + 1 / 12; continue; } /* länger als ein Tag (z. B. 18 Std.): am Morgen beginnen und weiterlaufen – sonst fand er nie Platz und verschwand (2026-12-01) */
-if(len > 10 / 12){ let frei = true; for(let t = d + 1; t < cur + len - 1e-6; t++) if(isOff(t)) frei = false; if(!frei){ cur = d + 1 + 1 / 12; continue; } } /* mehrtägig: nicht übers Wochenende/Feiertag */
-        const c = bl.find(([a, b]) => a < cur + len - 1e-6 && b > cur + 1e-6); if(c){ cur = c[1] - Math.floor(c[1]) < 1e-6 ? c[1] + 1 / 12 : c[1]; continue; }
+        if(cur > d + 10 / 12 + 1e-6){ cur = d + 1 + 1 / 12; continue; } /* weniger als 1 Std. übrig: nächster Tag */
+        if(cur < d + 1 / 12) cur = d + 1 / 12;
+        e = ende(cur, len); if(e == null){ cur = d + 1 + 1 / 12; continue; }
+        const c = bl.find(([a, b]) => a < e - 1e-6 && b > cur + 1e-6); if(c){ cur = c[1] - Math.floor(c[1]) < 1e-6 ? c[1] + 1 / 12 : c[1]; continue; }
         break;
       }
-      out.push({ p, s: cur, e: cur + len, alt: Math.floor(cur) >= p.mon + 7 }); cur += len;
+      out.push({ p, s: cur, e, alt: Math.floor(e - 1e-6) < TODAY }); cur = e;
     });
     PROVLAY[key] = out.sort((a, b) => a.s - b.s);
   });
@@ -4165,11 +4186,13 @@ if(len > 10 / 12){ let frei = true; for(let t = d + 1; t < cur + len - 1e-6; t++
   // (die Kette überspringt Wochenende, Absenzen und fixe Termine schon, darum wird der Rahmen dort einfach länger)
   RESR = [];
   Object.entries(PROVLAY).forEach(([key, out]) => { if(!key.startsWith('p:')) return; const mid = key.slice(2), by = {};
-    // Kette: aufeinanderfolgende Kunden der gleichen Arbeit = ein Rahmen, auch über fixe Termine/Absenzen dazwischen (2026-12-05)
+    // Kette: aufeinanderfolgende Kunden der gleichen Arbeit = ein Block. Liegt dazwischen ein ganzer Arbeitstag ohne diese Arbeit
+    // (Absenz, Mithilfe, anderer Termin), beginnt ein neuer Block – der Rahmen läuft nicht mehr leer darüber (2026-12-05)
+    const luecke = (e, s) => { for(let t = Math.floor(e - 1e-6) + 1; t < Math.floor(s + 1e-6); t++) if(!isOff(t)) return true; return false; };
     let r = null; out.filter(x => !x.fix && !x.p.fixe).forEach(x => { const arb = x.p.res;
-      if(!arb){ r = null; return; } if(r && r.arb === arb){ r.e = Math.max(r.e, x.e); r.n++; } else { r = { mid, arb, s: x.s, e: x.e, n: 1 }; RESR.push(r); } });
-    // Fixer Tag = offener Slot an diesem Tag; liegt er an einem Rahmen der gleichen Arbeit, wird dieser länger
-    out.filter(x => x.fix && x.p.res && !x.p.fixe).forEach(x => { const arb = x.p.res, n = RESR.find(q => q.mid === mid && q.arb === arb && x.s <= q.e + 1 && x.e >= q.s - 1);
+      if(!arb){ r = null; return; } if(r && r.arb === arb && !luecke(r.e, x.s)){ r.e = Math.max(r.e, x.e); r.n++; } else { r = { mid, arb, s: x.s, e: x.e, n: 1 }; RESR.push(r); } });
+    // Fixer Tag = offener Slot an diesem Tag; grenzt er ohne Lücke an einen Block der gleichen Arbeit, wird dieser länger
+    out.filter(x => x.fix && x.p.res && !x.p.fixe).forEach(x => { const arb = x.p.res, n = RESR.find(q => q.mid === mid && q.arb === arb && x.s <= q.e + 1 && x.e >= q.s - 1 && !luecke(q.e, x.s) && !luecke(x.e, q.s));
       if(n){ n.s = Math.min(n.s, x.s); n.e = Math.max(n.e, x.e); n.n++; } else RESR.push({ mid, arb, s: x.s, e: x.e, n: 1 }); }); });
 }
 // Pflege-Vorschlag: Farbe des Projektleiters (Pflegekunde › Kategorie, sonst Vorgabe der Kategorie); «selbst» schwarz, keiner grau (2026-11-27)
@@ -4177,8 +4200,8 @@ const provFarbe = p => P[VNOT[p.id]?.pl]?.farbe || SYSTEM; // Pflege-Vorschlag =
 const provPl = () => null;
 function provBars(key){ return (PROVLAY[key] || []).map(x => { const p = x.p, k = KUNDEN[p.kid]; const l = X(x.s) + 1, w = Math.max(4, XW(x.s, x.e) - 2), fc = provFarbe(p);
   const tip = `${kName(k)} · ${p.kat.name}\n${k?.ort || ''} · KW ${p.w} · ${fmtN(p.min / 60)} Std.\n${p.arb.join(', ')}\nZu planen${x.fix ? `
-Fixer Tag: ${WD[p.fd % 7]}` : ""}${p.anm ? '\nKunde vorher anmelden' : ''}${p.fixe ? '\nFixe Woche' : ''}${p.fehlt ? '\nZeit fehlt im Pflege-Tool – 1 Std. angenommen' : ''}${x.alt ? '\nOffen seit KW ' + p.w : ''}${VNOT[p.id]?.n ? '\nNotiz: ' + VNOT[p.id].n : ''}`;
-  return `<div class="bar prov${x.alt ? ' over' : ''}${p.fehlt ? ' nozeit' : ''}${x.konf ? ' konf' : ''}" data-prov="${p.id}" style="left:${l}px;width:${w}px;border:${x.alt || x.konf ? '1.5px solid var(--red)' : '1px solid ' + fc};background:${strichBg(fc)}" title="${esc((x.konf ? 'Konflikt: ' + x.konf.join(', ') + '\nWegziehen oder Rechtsklick › Termin löschen\n\n' : '') + tip)}">${x.konf ? '<span class="konfx">!</span>' : ''}${w > 16 ? `<span class="t" style="left:${x.konf ? 13 : 3}px;width:auto;max-width:${w - (x.konf ? 16 : 6)}px;background:#fff;padding:0 2px">${x.alt && w > 60 ? `seit KW ${p.w} · ` : ''}${esc(kShort(k))}</span>` : ''}${p.anm && w > 30 ? `<span class="panm" aria-label="Kunde vorher anmelden">${I('phone')}</span>` : ''}${x.fix && w > 24 ? `<span class="panm pfix" aria-label="Fixer Tag">${I('lock')}</span>` : ''}</div>`; }).join(''); }
+Fixer Tag: ${WD[p.fd % 7]}` : ""}${p.anm ? '\nKunde vorher anmelden' : ''}${p.fixe ? '\nFixe Woche' : ''}${p.fehlt ? '\nZeit fehlt im Pflege-Tool – 1 Std. angenommen' : ''}${x.alt ? '\nNicht erledigt (KW ' + p.w + ')' : ''}${VNOT[p.id]?.n ? '\nNotiz: ' + VNOT[p.id].n : ''}`;
+  return `<div class="bar prov${x.alt ? ' over' : ''}${p.fehlt ? ' nozeit' : ''}${x.konf ? ' konf' : ''}" data-prov="${p.id}" style="left:${l}px;width:${w}px;border:${x.alt || x.konf ? '1.5px solid var(--red)' : '1px solid ' + fc};background:${strichBg(fc)}" title="${esc((x.konf ? 'Konflikt: ' + x.konf.join(', ') + '\nWegziehen oder Rechtsklick › Termin löschen\n\n' : '') + tip)}">${x.konf ? '<span class="konfx">!</span>' : ''}${w > 16 ? `<span class="t" style="left:${x.konf ? 13 : 3}px;width:auto;max-width:${w - (x.konf ? 16 : 6)}px;background:#fff;padding:0 2px">${x.alt && w > 60 ? `offen · ` : ''}${esc(kShort(k))}</span>` : ''}${p.anm && w > 30 ? `<span class="panm" aria-label="Kunde vorher anmelden">${I('phone')}</span>` : ''}${x.fix && w > 24 ? `<span class="panm pfix" aria-label="Fixer Tag">${I('lock')}</span>` : ''}</div>`; }).join(''); }
 // Rechtsklick auf einen Pflege-Vorschlag mit Konflikt: nur «Termin löschen» (gilt für dieses Jahr, nächstes Jahr kommt er wieder);
 // lösen sonst durch Wegziehen (2026-11-28)
 addEventListener('contextmenu', e => {
