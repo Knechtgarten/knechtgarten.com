@@ -89,6 +89,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary)
 .zt input{width:52px;text-align:right;}
 .zt span{font-size:11.5px;color:var(--muted);}
 .def.tg{grid-template-columns:minmax(0,1fr) 150px 28px;}
+.def.gt{grid-template-columns:28px minmax(0,220px) 190px minmax(0,1fr) 50px 60px;} .def.gt.aus{opacity:.5;} .at-hoch svg{transform:rotate(180deg);} .at-hoch:disabled{visibility:hidden;} .at-farben{display:flex;flex-wrap:wrap;gap:4px;} .at-f{all:unset;cursor:pointer;width:18px;height:18px;border-radius:50%;box-sizing:border-box;} .at-f[aria-pressed="true"]{outline:2px solid #323E4E;outline-offset:2px;} .at-akt{display:flex;gap:4px;justify-content:flex-end;} /* Im Garten */
 .def.rg{grid-template-columns:34px minmax(0,260px) minmax(0,1fr) 28px;align-items:start;}
 .def.rg input[type=color]{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer;}
 .def.rg textarea{width:100%;font:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;resize:vertical;}
@@ -424,11 +425,14 @@ async function ladeAlles(){
     sb.rpc('pflege_zustaendige'),
     sb.from('pflege_tag').select('*').order('name'),
     sb.from('pflege_region').select('*').order('reihenfolge'),
-    sb.from('pflege_region_plz').select('*')
+    sb.from('pflege_region_plz').select('*'),
+    sb.from('anlage_typ').select('*').order('sortierung'),
+    sb.from('kunde_anlage').select('typ_id')
   ]);
   const fehler = abfragen.find(r => r.error);
   if(fehler){ showToast(friendlyError(fehler.error), true); return; }
   [S.kategorien, S.felder, S.arbeiten, S.tabellen, S.spalten, S.einheiten, S.zustaendige, S.tags, S.reg, S.regPlz] = abfragen.map(r => r.data || []);
+  S.at = abfragen[10].data || []; S.atN = {}; (abfragen[11].data || []).forEach(x => { S.atN[x.typ_id] = (S.atN[x.typ_id] || 0) + 1; }); // «Im Garten»
   if(!S.katId || !kat()) S.katId = S.kategorien[0]?.id || null;
   render();
 }
@@ -467,7 +471,8 @@ function renderNav(){
     <button class="nv" data-ansicht="zustaendige" aria-current="${S.ansicht === 'zustaendige'}">Zuständige<span class="muted small">${S.zustaendige.filter(b => b.pflege_zustaendig).length}</span></button>
     <button class="nv" data-ansicht="einheiten" aria-current="${S.ansicht === 'einheiten'}">Einheiten<span class="muted small">${pflegeEinheiten().length}</span></button>
     <button class="nv" data-ansicht="tags" aria-current="${S.ansicht === 'tags'}">Tags<span class="muted small">${S.tags.length}</span></button>
-    <button class="nv" data-ansicht="regionen" aria-current="${S.ansicht === 'regionen'}">Regionen<span class="muted small">${S.reg.length}</span></button>`;
+    <button class="nv" data-ansicht="regionen" aria-current="${S.ansicht === 'regionen'}">Regionen<span class="muted small">${S.reg.length}</span></button>
+    <button class="nv" data-ansicht="garten" aria-current="${S.ansicht === 'garten'}">Im Garten<span class="muted small">${(S.at || []).filter(t => t.aktiv).length}</span></button>`;
 }
 // Tag-Auswahl (Verknuepfung zur zentralen Tag-Liste)
 function tagSelect(act, wert, extra = ''){
@@ -515,6 +520,54 @@ function regionenHtml(){
     <div><button class="addrow" data-act="reg-neu">${I('plus')}Region hinzufügen</button></div>
   </section>`;
 }
+// «Im Garten»: Knöpfe in der Pflegekarte (anlage_typ) – Name, Art, Palettenfarbe, Reihenfolge (2026-12-05)
+const AT_ART = [['wasser', 'Wasser-Felder (wie Pool)'], ['bewaesserung', 'Bewässerungs-Panel'], ['notiz', 'Nur Notiz']];
+const atFarbe = (fam, st = 2) => (KG.palette[fam] || KG.palette.blau)[st];
+function gartenHtml(){
+  const fams = Object.keys(KG.palette).filter(x => x !== 'grau');
+  return `<section class="card panel">
+    <div class="panel-h"><h3>Im Garten</h3><span class="muted small">Knöpfe in der Pflegekarte: was beim Kunden steht. Filter in Kontakte › Pflege.</span></div>
+    <div class="hint">«Wasser-Felder» zeigt Baujahr, Volumen, Filter, Aufbereitung, UV-C usw. «Nur Notiz» passt für Hecke, Bäume, Rasenroboter. Ausgeblendete Knöpfe erscheinen nicht mehr, ihre Angaben bleiben.</div>
+    <div>
+      <div class="def gt hdr"><span></span><span>Name</span><span>Art</span><span>Farbe</span><span>Kunden</span><span></span></div>
+      ${(S.at || []).map((t, i) => `<div class="def gt${t.aktiv ? '' : ' aus'}" data-id="${esc(t.id)}">
+        <button class="kg-ibtn at-hoch" data-act="at-hoch" title="Nach oben" aria-label="Nach oben"${i ? '' : ' disabled'}>${KG.icon('chev', 14)}</button>
+        <input type="text" data-act="at-name" value="${esc(t.name)}" aria-label="Name">
+        <select data-act="at-art" aria-label="Art">${AT_ART.map(([v, n]) => `<option value="${v}"${t.art === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
+        <span class="at-farben">${fams.map(fm => `<button type="button" class="at-f" data-act="at-farbe" data-f="${fm}" aria-pressed="${t.farbe === fm}" title="${fm}" style="background:${atFarbe(fm)}"></button>`).join('')}</span>
+        <span class="muted small">${S.atN[t.id] || 0}</span>
+        <span class="at-akt"><button class="kg-ibtn" data-act="at-aktiv" title="${t.aktiv ? 'Ausblenden' : 'Wieder einblenden'}" aria-label="${t.aktiv ? 'Ausblenden' : 'Einblenden'}">${KG.icon(t.aktiv ? 'eye' : 'plus', 14)}</button>
+        <button class="kg-ibtn danger" data-act="at-loeschen" title="Löschen" aria-label="Löschen">${KG.icon('trash', 14)}</button></span></div>`).join('')}
+    </div>
+    <div><button class="addrow" data-act="at-neu">${I('plus')}Knopf hinzufügen</button></div>
+  </section>`;
+}
+async function atSpeichern(t, werte){ const { error } = await sb.from('anlage_typ').update(werte).eq('id', t.id);
+  if(error){ showToast(friendlyError(error), true); return false; } Object.assign(t, werte); showToast('Gespeichert.'); return true; }
+$('inhalt').addEventListener('change', async e => { const el = e.target, act = el.dataset.act; if(!act?.startsWith('at-')) return;
+  const t = (S.at || []).find(x => x.id === zeilenId(el)); if(!t) return;
+  if(act === 'at-name'){ const name = el.value.trim(); if(!name){ el.value = t.name; return; } await atSpeichern(t, { name }); renderNav(); }
+  else if(act === 'at-art') await atSpeichern(t, { art: el.value }); });
+$('inhalt').addEventListener('click', async e => { const b = e.target.closest('[data-act^="at-"]'); if(!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
+  const act = b.dataset.act;
+  if(act === 'at-neu'){ const name = await kgEingabe('Neuer Knopf', 'z. B. Brunnen'); if(!name) return;
+    let id = name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'anlage';
+    while(S.at.some(x => x.id === id)) id += '_2';
+    const { data, error } = await sb.from('anlage_typ').insert({ id, name, art: 'notiz', farbe: 'blau', sortierung: Math.max(0, ...S.at.map(x => x.sortierung)) + 10 }).select().single();
+    if(error) return showToast(friendlyError(error), true); S.at.push(data); render(); return; }
+  const t = (S.at || []).find(x => x.id === zeilenId(b)); if(!t) return;
+  if(act === 'at-farbe'){ if(await atSpeichern(t, { farbe: b.dataset.f })) renderInhalt(); }
+  else if(act === 'at-aktiv'){ if(await atSpeichern(t, { aktiv: !t.aktiv })) render(); }
+  else if(act === 'at-hoch'){ const i = S.at.indexOf(t); if(i < 1) return; const v = S.at[i - 1], s1 = t.sortierung, s2 = v.sortierung === s1 ? s1 - 1 : v.sortierung;
+    const r = await Promise.all([sb.from('anlage_typ').update({ sortierung: s2 }).eq('id', t.id), sb.from('anlage_typ').update({ sortierung: s1 }).eq('id', v.id)]);
+    if(r.some(x => x.error)) return showToast(friendlyError(r.find(x => x.error).error), true);
+    t.sortierung = s2; v.sortierung = s1; S.at.sort((a, c) => a.sortierung - c.sortierung); renderInhalt(); }
+  else if(act === 'at-loeschen'){ const n = S.atN[t.id] || 0;
+    if(!await kgBestaetigen(`Knopf «${t.name}» löschen?${n ? ` ${n} ${n === 1 ? 'Kunde hat' : 'Kunden haben'} ihn – deren Angaben dazu gehen verloren. Lieber nur ausblenden?` : ''}`, 'Knopf löschen?', 'Löschen')) return;
+    if(n){ const { error } = await sb.from('kunde_anlage').delete().eq('typ_id', t.id); if(error) return showToast(friendlyError(error), true); }
+    const { error } = await sb.from('anlage_typ').delete().eq('id', t.id); if(error) return showToast(friendlyError(error), true);
+    S.at = S.at.filter(x => x.id !== t.id); delete S.atN[t.id]; render(); }
+});
 // Neuen Tag direkt aus einer Auswahl anlegen; gibt die id zurueck (oder null)
 async function neuerTag(){
   const name = await kgEingabe('Neuer Tag', 'z. B. Wärmepumpe');
@@ -586,6 +639,7 @@ function renderInhalt(){
   if(S.ansicht === 'einheiten'){ el.innerHTML = einheitenHtml(); return; }
   if(S.ansicht === 'tags'){ el.innerHTML = tagsHtml(); return; }
   if(S.ansicht === 'regionen'){ el.innerHTML = regionenHtml(); return; }
+  if(S.ansicht === 'garten'){ el.innerHTML = gartenHtml(); return; }
   const k = kat();
   if(!k){ el.innerHTML = `<section class="card panel"><div class="hint">Noch keine Pflegekategorie erfasst.</div></section>`; return; }
 
