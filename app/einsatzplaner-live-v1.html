@@ -4154,7 +4154,9 @@ function computeProv(){
   // Perlenkette pro Zeile
   const lanes = {}; PROV.forEach(p => (lanes[p.key] ??= []).push(p)); // fixe Woche: eigene Kette in der Zeile der Person (pf:)
   Object.entries(lanes).forEach(([key, list]) => {
-    list.sort((a, b) => a.mon - b.mon || (a.res ? 0 : 1) - (b.res ? 0 : 1) || (a.res || '').localeCompare(b.res || '') /* gleiche Arbeit am Stück = ein Pflegeslot-Block (2026-12-05) */ || (KUNDEN[a.kid]?.ort || '').localeCompare(KUNDEN[b.kid]?.ort || '') || kShort(KUNDEN[a.kid]).localeCompare(kShort(KUNDEN[b.kid])));
+    const anc = {}; list.forEach(p => { if(p.fdTag != null && p.res){ const g = p.res + '|' + p.y + '|' + p.w; anc[g] = Math.min(anc[g] ?? Infinity, p.fdTag); } }); /* Arbeit mit mitfahrendem fixem Tag: in der Woche nach den übrigen, Richtung fixer Tag (2026-12-05) */
+    const ak = p => anc[p.res + '|' + p.y + '|' + p.w] ?? -1;
+    list.sort((a, b) => a.mon - b.mon || (a.res ? 0 : 1) - (b.res ? 0 : 1) || ak(a) - ak(b) || (a.res || '').localeCompare(b.res || '') /* gleiche Arbeit am Stück = ein Pflegeslot-Block (2026-12-05) */ || (KUNDEN[a.kid]?.ort || '').localeCompare(KUNDEN[b.kid]?.ort || '') || kShort(KUNDEN[a.kid]).localeCompare(kShort(KUNDEN[b.kid])));
     const bl = /^pf?:/.test(key) ? ALL.filter(i => i.mid === key.replace(/^pf?:/, '')).map(i => [i.s, i.e]) : [];
     let cur = -1; const out = [];
     // Fixer Tag: Vorschlag genau an diesem Tag (mehrere am gleichen Tag hintereinander), die übrigen reihen sich drumherum ein.
@@ -4196,11 +4198,19 @@ function computeProv(){
   // 4. Kundentage (Pflege, eigene Arbeiten, «Terminiert») haben keinen Slot, nur ihren Termin.
   RESR = [];
   Object.entries(PROVLAY).forEach(([key, out]) => { if(!key.startsWith('p:')) return; const mid = key.slice(2), grp = {};
-    out.filter(x => !x.p.fixe && x.p.res) /* inkl. Besuch am fixen Tag einer mitfahrenden Einzelarbeit */.forEach(x => { const g = `${x.p.res}|${x.p.y}|${x.p.w}`;
-      const r = grp[g] ??= { mid, arb: x.p.res, kw: x.p.w, s: x.s, e: x.e, n: 0, mon: x.p.mon }; r.s = Math.min(r.s, x.s); r.e = Math.max(r.e, x.e); r.n++; });
-    let bis = -Infinity;
-    Object.values(grp).sort((a, b) => a.s - b.s).forEach(r => { const mo = r.mon + 1 / 12;
-      if(r.s < r.mon + 7 && mo < r.s) r.s = Math.min(r.s, Math.max(mo, bis)); bis = Math.max(bis, r.e); RESR.push(r); });
+    // 5. Mitfahren (2026-12-05): Einzelarbeit mit fixem Tag in derselben Woche wie eine Standardarbeit = ein Besuch am fixen Tag.
+    //    Er zählt im Slot der Standardarbeit; der Slot reicht bis zu diesem Tag, solange er dabei keinen anderen Slot trifft.
+    const fixV = [];
+    out.filter(x => !x.p.fixe && x.p.res).forEach(x => { const g = `${x.p.res}|${x.p.y}|${x.p.w}`;
+      const r = grp[g] ??= { mid, arb: x.p.res, kw: x.p.w, s: Infinity, e: -Infinity, n: 0, mon: x.p.mon }; r.n++;
+      if(x.fix) fixV.push([r, x]); else { r.s = Math.min(r.s, x.s); r.e = Math.max(r.e, x.e); } });
+    fixV.forEach(([r, x]) => { if(r.s === Infinity){ r.s = x.s; r.e = x.e; } });
+    const lst = Object.values(grp).sort((a, b) => a.s - b.s); let bis = -Infinity;
+    lst.forEach(r => { const mo = r.mon + 1 / 12;
+      if(r.s < r.mon + 7 && mo < r.s) r.s = Math.min(r.s, Math.max(mo, bis)); bis = Math.max(bis, r.e); });
+    fixV.forEach(([r, x]) => { const s = Math.min(r.s, x.s), e = Math.max(r.e, x.e);
+      if(!lst.some(o => o !== r && o.s < e - 1e-6 && o.e > s + 1e-6)){ r.s = s; r.e = e; } });
+    lst.forEach(r => RESR.push(r));
   });
 }
 // Pflege-Vorschlag: Farbe des Projektleiters (Pflegekunde › Kategorie, sonst Vorgabe der Kategorie); «selbst» schwarz, keiner grau (2026-11-27)
