@@ -9,7 +9,7 @@
 <script src="/kg-kundenordner.js?v=7"></script>
 <script src="/kg-karte.js?v=4"></script>
 <script src="/kg-kunde.js?v=6"></script>
-<script src="/kg-etikette.js?v=5"></script>
+<script src="/kg-etikette.js?v=6"></script>
 <title>Kontakte – Kunden und Lieferanten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -336,7 +336,7 @@ tr.offertenrow > td{border:0;padding:0!important;} tr.offertenrow .offertenwrap{
 tr.offertenrow .det section.kk{border:1px solid var(--line);}
 tr.offertenrow .det section:not(.kk) h4{color:var(--muted);}
 .det .z{display:flex;gap:8px;justify-content:space-between;border-top:1px solid var(--soft);padding:3px 0;} .det .z:first-of-type{border-top:0;}
-.det .z span{color:var(--muted);}
+.det .z span{color:var(--muted);} .det .z .pfg{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-end;color:inherit;} .det .z .pfg i{font-style:normal;font-size:10.5px;font-weight:600;padding:0 6px;border-radius:99px;line-height:16px;} /* Pflege-Kachel: Im Garten */
 .det a{color:var(--primary);font-weight:600;}
 
 .kundensearch-wrap{position:relative;margin-bottom:8px;}
@@ -958,19 +958,26 @@ function aboHtml(pk){
 }
 async function ladePflege(){
   const q = (t, s = '*') => ladeAlleZeilen(() => sb.from(t).select(s));
-  const [pk, kat, kk, kz, reg, rp, obj, tags, felder, arb, ka, zu, alt] = await Promise.all([
+  const [pk, kat, kk, kz, reg, rp, obj, tags, felder, arb, ka, zu, alt, at, anl] = await Promise.all([
     q('pflege_kunde', 'kunde_id,abo_typ,region_id,voranmeldung_kanaele,rohnertec_id'), sb.from('pflege_kategorie').select('id,name,farbe,kuerzel,reihenfolge').order('reihenfolge').then(r => r.data || []),
     q('pflege_kunde_kategorie', 'id,kunde_id,kategorie_id,objekt_id,werte'), Promise.resolve([]), // Zuständig steht seit 2026-11-27 an der Arbeit
     sb.from('pflege_region').select('*').order('reihenfolge').then(r => r.data || []), q('pflege_region_plz'), q('pflege_objekt', 'kunde_id,plz,ort,region_id'),
     sb.from('pflege_tag').select('*').order('name').then(r => r.data || []), q('pflege_feld', 'id,kategorie_id,typ,tags'), q('pflege_arbeit', 'id,tag_id,name,kategorie_id,reihenfolge'),
     q('pflege_kunde_arbeit', 'id,kunde_kategorie_id,arbeit_id,zustaendig_id'), sb.rpc('pflege_zustaendige').then(r => r.data || []),
-    sb.from('pflege_kunde_arbeit_alt').select('kunde_arbeit_id').eq('erledigt', false).then(r => r.data || [])
+    sb.from('pflege_kunde_arbeit_alt').select('kunde_arbeit_id').eq('erledigt', false).then(r => r.data || []),
+    sb.from('anlage_typ').select('id,name,farbe,sortierung').eq('aktiv', true).order('sortierung').then(r => r.data || []), q('kunde_anlage', 'kunde_id,typ_id')
   ]);
   PF.kunden = new Map(pk.map(x => [x.kunde_id, x])); PF.kat = kat; PF.kk = kk; PF.kz = kz; PF.reg = reg; PF.obj = obj;
   PF.regPlz = Object.fromEntries(rp.map(x => [x.plz, x.region_id])); PF.tags = tags; PF.felder = felder; PF.arbeiten = arb; PF.ka = ka; PF.zust = zu;
+  PF.at = at; PF.anl = anl; // «Im Garten» (2026-12-05)
   PF.alt = new Set(alt.map(x => x.kunde_arbeit_id)); // bisherige eigene Wochen, noch nicht in fixe Tage umgewandelt (2026-11-27)
 }
 const pfKk = id => PF.kk.filter(x => x.kunde_id === id);
+// Pflege-Kachel: «Im Garten» als farbige Knöpfe (Palette Stufe 2), Anzahl Arbeiten
+const pfArbAnz = id => { const kks = new Set(pfKk(id).map(x => x.id)); return PF.ka.filter(x => kks.has(x.kunde_kategorie_id)).length; };
+function pfGarten(id){ const ts = new Set((PF.anl || []).filter(a => a.kunde_id === id).map(a => a.typ_id));
+  const hat = (PF.at || []).filter(t => ts.has(t.id)); if(!hat.length) return '';
+  return `<div class="z"><span>Im Garten</span><span class="pfg">${hat.map(t => { const c = (KG.palette[t.farbe] || KG.palette.blau)[1]; return `<i style="background:${c};color:${KG.textAuf(c)}">${escHtml(t.name)}</i>`; }).join('')}</span></div>`; }
 const pfZuPruefen = id => { const kks = new Set(pfKk(id).map(x => x.id)); return PF.ka.some(x => kks.has(x.kunde_kategorie_id) && PF.alt?.has(x.id)); };
 const pfKats = id => [...new Set(pfKk(id).map(x => x.kategorie_id))].map(kid => PF.kat.find(c => c.id === kid)).filter(Boolean).sort((a, b) => (a.reihenfolge ?? 0) - (b.reihenfolge ?? 0));
 const pfZustIds = id => { const kks = new Set(pfKk(id).map(x => x.id)); return [...new Set(PF.ka.filter(x => kks.has(x.kunde_kategorie_id) && x.zustaendig_id).map(x => x.zustaendig_id))]; };
@@ -1710,7 +1717,7 @@ function kundeDetail(k){
   if(MIT_PF && PF.reg.length){ const pk = pk0;
     if(pk){ const a = ABO.find(x => x.id === pk.abo_typ) || ABO[2], kan = (pk.voranmeldung_kanaele || []).map(c => (KANAELE.find(x => x.id === c) || {}).n).filter(Boolean);
       T.push(kachel('Pflege &amp; Service', kkKopf(null, KK_ZIEL.Pflege),
-        `<div class="z"><span>Abo</span>${a.n}${kan.length ? ' (' + kan.join(', ') + ')' : ''}</div><div class="z"><span>Kategorien</span>${escHtml(pfKats(k.id).map(c => c.name).join(', ') || '–')}</div>
+        `<div class="z"><span>Abo</span>${a.n}${kan.length ? ' (' + kan.join(', ') + ')' : ''}</div>${pfGarten(k.id)}<div class="z"><span>Arbeiten</span>${pfArbAnz(k.id) || '–'}</div>
          <div class="z"><span>Region</span>${escHtml(pfRegion(k)?.name || '–')}</div><div class="z"><span>Zuständig</span>${escHtml(pfZustIds(k.id).map(zustName).join(', ') || '–')}</div>`, ' pf'));
     } else T.push(kachel('Pflege &amp; Service', kkKopf(`data-pfneu="${k.id}"`, null), leerT('Kein Pflegekunde.')));
   }
@@ -1732,7 +1739,7 @@ function kundeDetail(k){
     T.push(kachel('Ablage (Drive)', kkKopf(null, KK_ZIEL.Ablage), ordnerKachel(k) + kkFuss(ordnerKnoepfe(k))));
     T.push(kachel(`Doku-Tool${doks && doks.length ? ` <small>${doks.length}</small>` : ''}`, kkKopf(`data-dokneu="${k.id}"`, null),
       dokKachel(k) + kkFuss([doks && doks.length > 8 ? `<button type="button" class="kklink" data-dokalle>${DOK_ALLE ? 'Weniger zeigen' : `Alle ${doks.length} zeigen`}</button>` : ''])));
-    T.push(kachel('Easybill', '', easybillKachel(k) + kkFuss([k.easybill_id ? `<button type="button" class="kklink eb-kunde" data-id="${k.id}" title="Ältere Auftragsbestätigungen und Angebote dieses Kunden aus Easybill holen (neue kommen jede Nacht von selbst)">Ältere holen</button>` : ''])));
+    // Easybill-Kachel weg (Stefan 2026-12-05): Angebote/AB sieht man in Offerten bzw. Easybill selbst
   }
   KK_ZIEL = {};
   return `<div class="det">${T.join('')}</div>`;
