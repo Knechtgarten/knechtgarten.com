@@ -4117,6 +4117,12 @@ const pfKey = (kk, y, w, b) => `${kk}_${y}_${w}_${b}`;
 const pfErledigt = (kk, y, w, b) => PF.st.has(pfKey(kk, y, w, b)) || PF.st.has(pfKey(kk, y, w, ''));
 function kwMonday(y, w){ const j4 = new Date(y, 0, 4); const mon = new Date(y, 0, 4 - ((j4.getDay() + 6) % 7) + (w - 1) * 7); return dayIdx(mon); }
 const pfJahrAktiv = (a, y) => { const r = +a.rhythmus_jahre || 1, s = +a.start_jahr || 0, e = +a.ende_jahr || 9999; return y >= s && y <= e && (r <= 1 || !s || (y - s) % r === 0); }; // Jahresrhythmus aus dem Pflege-Tool (2026-11-27)
+// Standardarbeit geht vor (Stefan 2026-12-05): Arbeit mit Standardwochen kommt immer in ihre Standardwoche, zusammen mit allen anderen Kunden –
+// ein fixer Tag beim Kunden zählt nur als «dieser Durchgang» (nächste Standardwoche). Echter fixer Tag nur, wenn «Terminiert» (fixe_woche) oder ohne Standardwochen.
+const pfNaechste = (sk, kw) => sk.reduce((b, k) => { const d = x => Math.min(Math.abs(x - kw), 52 - Math.abs(x - kw)); return b == null || d(k) < d(b) ? k : b; }, null);
+const pfWoche = (a, std, w) => { const sk = std?.standard_kws || [], fxs = Array.isArray(a.fixe_tage) ? a.fixe_tage.filter(f => f && f.kw) : [];
+  if(std && sk.length && !a.fixe_woche) return { fx: null, drin: fxs.length ? fxs.some(f => pfNaechste(sk, f.kw) === w) : (!a.standard_aus && sk.includes(w)) };
+  const fx = fxs.find(f => f.kw === w) || null; return { fx, drin: !!fx || (!!std && !a.standard_aus && sk.includes(w)) }; };
 const teamLaneId = () => (GRUPPEN.find(g => /pflege|service/i.test(g.name)) || GRUPPEN[0])?.id;
 let RESR = []; // Reservierungsrahmen (Platz reservieren)
 function computeProv(){
@@ -4138,8 +4144,7 @@ function computeProv(){
       const arb = []; let min = 0, fehlt = false, allein = false, anm = false, fixe = false, fd = null, res = null;
       liste.forEach(a => { if(!pfJahrAktiv(a, y)) return; const std = a.arbeit_id ? PF.arb[a.arbeit_id] : null;
         // Zeitpunkt (2026-11-27): Standardwochen (ausser beim Kunden ausgeschaltet) und/oder fixe Tage [{kw, wt}]
-        const fx = (Array.isArray(a.fixe_tage) ? a.fixe_tage : []).find(f => f && f.kw === w);
-        const inStd = std && !a.standard_aus && (std.standard_kws || []).includes(w);
+        const { fx, drin: inStd } = pfWoche(a, std, w); // Standardarbeit geht vor (2026-12-05)
         if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arb.push(std ? std.name : a.titel); if(res == null && (a.platz_reservieren ?? (std ? !!std.platz_reservieren : false))) res = std ? std.name : (a.titel || 'Eigene Arbeit'); /* eigene Arbeit ohne Häkchen = Kundentag, kein Slot (2026-12-05) */ /* Pflegeslot auch bei fixem Tag = offener Slot an diesem Tag (2026-12-05) */ /* Platz reservieren (2026-11-28) */ if(a.allein) allein = true; if(fx && a.fixe_woche) fixe = true; /* Terminiert nur bei fixem Tag (2026-11-28) */ /* «Fix» beim Kunden: Vorschlag direkt in der Zeile der zuständigen Person (2026-11-27) */ const dm = a.dauer_min ?? std?.dauer_min; if(dm == null) fehlt = true; min += dm ?? 60; });
       if(!arb.length) return;
       PROV.push({ id: pfKey(kk.id, y, w, b), kk: kk.id, b, y, w, mon, kid: kk.kunde_id, kat, arb, res, min, fehlt, allein, anm, fixe, lane, key: fixe && lane.startsWith('p:') ? 'pf:' + lane.slice(2) : lane, wd: [], fd, fdTag: fd != null ? mon + fd - 1 : null });
@@ -4190,12 +4195,13 @@ function computeProv(){
     // über Frei, Mithilfe, Kurs usw. Neuer Platzhalter erst, wenn die gleiche Arbeit mehr als 3 Wochen später wieder kommt (z. B. Zünsler KW 18 / 29 / 38).
     const gleich = (arb, s, e) => RESR.find(q => q.mid === mid && q.arb === arb && s <= q.e + 21 && e >= q.s - 21);
     out.filter(x => !x.fix && !x.p.fixe && x.p.res).forEach(x => { const arb = x.p.res, r = gleich(arb, x.s, x.e);
-      if(r){ r.s = Math.min(r.s, x.s); r.e = Math.max(r.e, x.e); r.n++; r.it.push([x.s, x.e]); } else RESR.push({ mid, arb, s: x.s, e: x.e, n: 1, it: [[x.s, x.e]] }); });
+      if(r){ r.s = Math.min(r.s, x.s); r.e = Math.max(r.e, x.e); r.n++; r.it.push([x.s, x.e]); r.mon = Math.min(r.mon ?? Infinity, x.p.mon); } else RESR.push({ mid, arb, s: x.s, e: x.e, n: 1, it: [[x.s, x.e]], mon: x.p.mon }); });
     // Fixer Tag = offener Slot an diesem Tag; liegt er bis 3 Wochen neben dem Platzhalter der gleichen Arbeit, gehört er dazu (Platzhalter wird länger)
     out.filter(x => x.fix && x.p.res && !x.p.fixe).forEach(x => { const arb = x.p.res, n = gleich(arb, x.s, x.e);
       if(n){ n.s = Math.min(n.s, x.s); n.e = Math.max(n.e, x.e); n.n++; n.it.push([x.s, x.e]); } else RESR.push({ mid, arb, s: x.s, e: x.e, n: 1, it: [[x.s, x.e]] }); }); });
   // Gemeinsamer Slot (mehrere Kunden, eine Standardarbeit) erst ab 4 Kunden; darunter bekommt jeder Kunde seinen eigenen Pflegeslot (Stefan 2026-12-05)
-  RESR = RESR.flatMap(r => r.n >= 4 ? [r] : r.it.map(([s, e]) => ({ mid: r.mid, arb: r.arb, s, e, n: 1, it: [[s, e]] })));
+  // Gemeinsamer Slot beginnt am Montag der Standardwoche (sauber übereinander), auch wenn dort Mithilfe o. Ä. steht – ausser die Kette beginnt erst später (Urlaub)
+  RESR = RESR.flatMap(r => r.n >= 4 ? [r.mon != null && r.mon >= TODAY - 7 && r.s < r.mon + 7 ? { ...r, s: Math.min(r.s, r.mon + 1 / 12) } : r] :  r.it.map(([s, e]) => ({ mid: r.mid, arb: r.arb, s, e, n: 1, it: [[s, e]] })));
 }
 // Pflege-Vorschlag: Farbe des Projektleiters (Pflegekunde › Kategorie, sonst Vorgabe der Kategorie); «selbst» schwarz, keiner grau (2026-11-27)
 const provFarbe = p => P[VNOT[p.id]?.pl]?.farbe || SYSTEM; // Pflege-Vorschlag = Systemfarbe (Projektleiter pro Kategorie entfällt, 2026-11-27)
@@ -5428,8 +5434,7 @@ const isoKwJahr = d => { const x = dDate(d); return dDate(d + 3 - ((x.getDay() +
 function pflegeArbeiten(kk, y, w, b){
   const out = [];
   PF.ka.filter(a => a.kunde_kategorie_id === kk.id && (!b || (a.zustaendig_id || '-') === b)).forEach(a => { if(!pfJahrAktiv(a, y)) return; const std = a.arbeit_id ? PF.arb[a.arbeit_id] : null;
-    const kws = new Set([...(std && !a.standard_aus ? (std.standard_kws || []) : []), ...(Array.isArray(a.fixe_tage) ? a.fixe_tage : []).map(f => f && f.kw)]); // Standardwochen + fixe Tage (2026-11-27)
-    if(!kws.has(w)) return; const dm = a.dauer_min ?? std?.dauer_min;
+    if(!pfWoche(a, std, w).drin) return; // Standardwochen + fixe Tage, Standardarbeit geht vor (2026-12-05) const dm = a.dauer_min ?? std?.dauer_min;
     out.push({ name: std ? std.name : a.titel, min: dm, ablauf: String((std?.ablauf || '') + (a.beschrieb ? '\n' + a.beschrieb : '')).split('\n').map(s => s.trim()).filter(Boolean), notiz: a.notiz || '' }); });
   return out;
 }
