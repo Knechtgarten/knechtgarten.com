@@ -939,7 +939,7 @@ window.addEventListener('popstate', async ev => {
 // Einsätze und Daten stehen nur im Einsatzplaner. Rechte: Adressen = offerten/kunden, Pflege = pflege/kunden.
 let modus = 'adr', pfKarteAn = false, filterAuf = false, MIT_ADR = true, MIT_PF = true, ICH_ID = null;
 const PF = { kunden: new Map(), kat: [], kk: [], kz: [], reg: [], regPlz: {}, obj: [], tags: [], felder: [], arbeiten: [], ka: [], zust: [] };
-const pff = { reg: new Set(), kat: '', arb: '', abo: '', wer: '', tag: '', meine: false, pruefen: false };
+const pff = { reg: new Set(), kat: '', arb: '', abo: '', anl: '', wer: '', tag: '', meine: false, pruefen: false };
 const PSVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const PI = {
   repeat: PSVG('<path d="M4 12V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/>'),
@@ -999,12 +999,16 @@ function pfTags(id){
   if(PF.kunden.get(id)?.rohnertec_id) PF.tags.filter(x => x.automatisch === 'rohnertec').forEach(x => t.add(x.id));
   return t;
 }
+// «Im Garten»: Eintrag in kunde_anlage, bei Pool/Bewässerung zählt auch die Pflege-Kategorie
+const PF_KAT_ANL = { pool: 'Pool', bewaesserung: 'Bewässerung' };
+const pfHatAnl = (id, typ) => (PF.anl || []).some(a => a.kunde_id === id && a.typ_id === typ) || (PF_KAT_ANL[typ] && pfKats(id).some(c => c.name === PF_KAT_ANL[typ]));
 function pfPasst(k){
   const pk = PF.kunden.get(k.id); if(!pk) return false;
   if(pff.reg.size && ![...pfRegionen(k)].some(r => pff.reg.has(r))) return false;
   if(pff.kat && !pfKk(k.id).some(x => x.kategorie_id === pff.kat)) return false;
   if(pff.arb && !(() => { const kks = new Set(pfKk(k.id).map(x => x.id)); return PF.ka.some(x => kks.has(x.kunde_kategorie_id) && x.arbeit_id === pff.arb); })()) return false; // Filter Standardarbeit (2026-11-27)
-  if(pff.abo && pk.abo_typ !== pff.abo) return false;
+  if(pff.abo === 'abo' ? pk.abo_typ === 'kein_abo' : pff.abo && pk.abo_typ !== pff.abo) return false; // «Mit Abo» = alle ausser «Kein Abo (nur Anlage)»
+  if(pff.anl && !pfHatAnl(k.id, pff.anl)) return false;
   const z = pfZustIds(k.id);
   if(pff.wer && !(pff.wer === '-' ? !z.length : z.includes(pff.wer))) return false;
   if(pff.meine && !z.includes(ICH_ID)) return false;
@@ -1021,10 +1025,11 @@ function pfFilterHtml(){
     + pfRegHtml()
     + `<span class="fgrp">Pflege</span><select data-pf="kat" aria-label="Kategorie"><option value="">Alle Kategorien</option>${PF.kat.map(c => `<option value="${c.id}"${pff.kat === c.id ? ' selected' : ''}>${escHtml(c.name)}</option>`).join('')}</select>
       <select data-pf="arb" aria-label="Arbeit"><option value="">Alle Arbeiten</option>${PF.kat.filter(c => !pff.kat || c.id === pff.kat).map(c => { const l = PF.arbeiten.filter(a => a.kategorie_id === c.id && a.name).sort((a, b) => a.name.localeCompare(b.name, 'de')); return l.length ? `<optgroup label="${escHtml(c.name)}">${l.map(a => `<option value="${a.id}"${pff.arb === a.id ? ' selected' : ''}>${escHtml(a.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>
-      <select data-pf="abo" aria-label="Abo"><option value="">Alle Abos</option>${ABO.map(a => `<option value="${a.id}"${pff.abo === a.id ? ' selected' : ''}>${a.n}</option>`).join('')}</select>
+      <select data-pf="abo" aria-label="Abo"><option value="">Alle Abos</option><option value="abo"${pff.abo === 'abo' ? ' selected' : ''}>Mit Abo (alle)</option>${ABO.map(a => `<option value="${a.id}"${pff.abo === a.id ? ' selected' : ''}>${a.n}</option>`).join('')}</select>
+      ${(PF.at || []).length ? `<select data-pf="anl" aria-label="Im Garten"><option value="">Im Garten: alle</option>${PF.at.map(t => `<option value="${t.id}"${pff.anl === t.id ? ' selected' : ''}>${escHtml(t.name)}</option>`).join('')}</select>` : ''}
       <select data-pf="wer" aria-label="Zuständig"><option value="">Alle Zuständigen</option><option value="-"${pff.wer === '-' ? ' selected' : ''}>Niemand zuständig</option>${zIds.map(id => `<option value="${id}"${pff.wer === id ? ' selected' : ''}>${escHtml(zustName(id))}</option>`).join('')}</select>
       ${PF.tags.length ? `<select data-pf="tag" aria-label="Tag"><option value="">Alle Tags</option>${PF.tags.map(t => `<option value="${t.id}"${pff.tag === t.id ? ' selected' : ''}>${escHtml(t.name)}</option>`).join('')}</select>` : ''}
-      <span class="fr"><a class="flink" href="pflege-kunden-live-v1.html?liste=1" title="Pflege-Liste zum Drucken, Pflegekunde aus Easybill hinzufügen">Drucken / neu</a>
+      <span class="fr"><button type="button" class="fchip" id="pfEtik" title="Adressetiketten für alle gefilterten Kunden drucken">Etiketten</button><button type="button" class="fchip" id="pfMails" title="Mailadressen aller gefilterten Kunden kopieren (fürs BCC)">Mailadressen</button><a class="flink" href="pflege-kunden-live-v1.html?liste=1" title="Pflege-Liste zum Drucken, Pflegekunde aus Easybill hinzufügen">Drucken / neu</a>
       <button type="button" class="fchip fkarte" id="pfKarteBtn" aria-pressed="${pfKarteAn}" title="${pfKarteAn ? 'Zurück zur Liste' : 'Gefilterte Kunden auf der Karte zeigen'}">${KG.icon(pfKarteAn ? 'aufzaehlung' : 'karte', 14)}${pfKarteAn ? 'Liste' : 'Karte'}</button></span>`;
 }
 // Region: Mehrfachauswahl im Dropdown (spart Platz), Mehrfachwahl = oder
@@ -1044,8 +1049,9 @@ function pfZeile(k){
       <td class="kurz rg" title="${escHtml(r ? r.name : '')}">${r ? `<span class="rdot" style="background:${escHtml(r.farbe || '#8B9097')}"></span>${escHtml(regKurz(r))}` : ''}</td>
       <td style="white-space:nowrap">${aboHtml(pk)}</td>
       <td class="kats">${kats.map(c => `<span class="katp" style="background:${escHtml(c.farbe || '#8B9097')}26"><span class="rdot" style="background:${escHtml(c.farbe || '#8B9097')};margin:0"></span>${escHtml(c.name)}</span>`).join('')}</td>
+      <td class="kats">${(PF.at || []).filter(t => pfHatAnl(k.id, t.id)).map(t => { const c = (KG.palette[t.farbe] || KG.palette.blau)[1]; return `<span class="katp" style="background:${c};color:${KG.textAuf(c)}">${escHtml(t.name)}</span>`; }).join('')}</td>
       <td class="kurz" title="${escHtml(z.join(', '))}">${escHtml(z.join(', ')) || '<span style="color:var(--muted)">–</span>'}</td></tr>
-    ${geoeffneterKunde === k.id ? `<tr class="offertenrow"><td colspan="7"><div class="offertenwrap">${kundeDetail(k)}</div></td></tr>` : ''}`;
+    ${geoeffneterKunde === k.id ? `<tr class="offertenrow"><td colspan="8"><div class="offertenwrap">${kundeDetail(k)}</div></td></tr>` : ''}`;
 }
 function pfDetail(k){
   const pk = PF.kunden.get(k.id);
@@ -1160,6 +1166,11 @@ function renderKundenTable(){
   $('kfilter').querySelectorAll('input[data-preg]').forEach(b => b.onchange = () => { const r = b.dataset.preg; b.checked ? pff.reg.add(r) : pff.reg.delete(r); seite = 0; renderKundenTable(); if($('pfReg')) $('pfReg').open = true; });
   $('kfilter').querySelectorAll('[data-preg-alle]').forEach(b => b.onclick = () => { pff.reg.clear(); seite = 0; renderKundenTable(); });
   if($('pfKarteBtn')) $('pfKarteBtn').onclick = () => { pfKarteAn = !pfKarteAn; renderKundenTable(); };
+  if($('pfEtik')) $('pfEtik').onclick = async () => { const liste = gefilterteKunden().map(k => KGE.zeilen(k)).filter(z => z.length > 1);
+    if(!liste.length) return alert('Keine Adressen in der Liste.'); if(liste.length > 30 && !confirm(`${liste.length} Etiketten drucken?`)) return; KGE.drucken({ liste }); };
+  if($('pfMails')) $('pfMails').onclick = async () => { const ls = gefilterteKunden(), m = [...new Set(ls.flatMap(k => ((k.kontaktdaten || {}).emails || []).filter(e => /@/.test(e || '')).slice(0, 1)))];
+    if(!m.length) return alert('Keine Mailadressen in der Liste.');
+    try { await navigator.clipboard.writeText(m.join("; ")); showToast(`${m.length} Mailadressen kopiert${ls.length > m.length ? ` (${ls.length - m.length} ohne Mail)` : ''} – im Mail ins BCC einfügen.`); } catch { alert('Kopieren ging nicht.'); } };
   // Karte statt Tabelle (nur Ansicht Pflege); Filter oben gelten auch für die Karte
   const karteJetzt = pf && pfKarteAn;
   ['abc', 'kunten'].forEach(id => { $(id).style.display = karteJetzt ? 'none' : ''; });
@@ -1168,7 +1179,7 @@ function renderKundenTable(){
   $('kfilter').querySelectorAll('select[data-pf]').forEach(s => s.onchange = () => { pff[s.dataset.pf] = s.value; seite = 0; renderKundenTable(); });
   if(pf){
     const th = (k, t, st) => `<th data-sort="${k}"${st ? ` style="${st}"` : ''}>${t}</th>`;
-    $('kundenKopf').innerHTML = `<tr><th style="width:20px;"></th>${th('_name_sort', 'Name', 'width:17%')}${th('ort', 'Ort', 'width:12%')}${th('_reg', 'Region', 'width:11%')}${th('_abo', 'Abo', 'width:7%')}${th('_kats', 'Kategorien')}${th('_zust', 'Zuständig', 'width:12%')}</tr>`;
+    $('kundenKopf').innerHTML = `<tr><th style="width:20px;"></th>${th('_name_sort', 'Name', 'width:17%')}${th('ort', 'Ort', 'width:12%')}${th('_reg', 'Region', 'width:11%')}${th('_abo', 'Abo', 'width:7%')}${th('_kats', 'Kategorien')}<th style="width:16%">Im Garten</th>${th('_zust', 'Zuständig', 'width:12%')}</tr>`;
   } else $('kundenKopf').innerHTML = `<tr><th style="width:20px;"></th><th data-sort="_name_sort" style="width:20%;">Name / Firma</th><th data-sort="vorname" style="width:13%;">Vorname</th>
     <th data-sort="strasse" style="width:18%;">Strasse</th><th data-sort="plz" style="width:5%;">PLZ</th><th data-sort="ort" style="width:14%;">Ort</th><th style="width:7%;">Nummer</th>
     <th style="width:12%;"></th><th${lief ? '' : ' data-sort="offerten_count"'} style="width:5%;text-align:center;" title="${lief ? 'Lieferantenliste' : 'Offerten'}">${lief ? 'Liste' : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>'}</th>
