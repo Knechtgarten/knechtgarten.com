@@ -163,7 +163,8 @@ Deno.serve(async (req) => {
       const ko = (alle || []).find((o: any) => o.jahr === jahr) || (alle || []).find((o: any) => o.jahr == null)
         || (alle || []).filter((o: any) => o.jahr).sort((a: any, b: any) => b.jahr - a.jahr)[0] || null;
       const fotoOrdner = async (koId: string) => { const unter = await kinder(koId);
-        return unter.find(f => /^22\b/.test(f.name)) || unter.find(f => /bauablauf/i.test(f.name)) || unter.find(f => /^fotos?\b/i.test(f.name)) || await neu('22-Fotos-Bauablauf und Schluss', koId); };
+        // neue Struktur (Drive-Umbau 2026-12): «21-Fotos Bauablauf»; alte Jahresordner: «22-Fotos-Bauablauf und Schluss» (neu ist 22 = Fertiggestellt)
+        return unter.find(f => /^21\b/.test(f.name)) || unter.find(f => /bauablauf/i.test(f.name)) || unter.find(f => /^22\b/.test(f.name)) || unter.find(f => /^fotos?\b/i.test(f.name)) || await neu('21-Fotos Bauablauf', koId); };
       // Wartende Fotos dieses Kunden in den richtigen Ordner verschieben, Warteordner aufräumen, Pendenz erledigen
       const nachliefern = async (zielId: string) => {
         const { data: w } = await admin.from('foto_ablage').select('id,drive_datei_id,ordner_id').eq('kunde_id', k.id).eq('wartend', true);

@@ -67,13 +67,13 @@
       const neu = await KKO.kopieren(await KKO.vorlage(), jo.id, name);
       return KKO.verknuepfen(k.id, { id: neu.id, name, jahr });
     },
-    // Ordner des aktuellen Jahres (fehlt er: aus der Vorlage anlegen)
-    async aktuell(k){ const j = new Date().getFullYear(), l = await KKO.liste(k.id); return l.find(o => o.jahr === j) || KKO.anlegen(k, j); },
-    // Dateien hochladen: Fotos in «20-Fotos Situation», alles andere in «06-Notizen» (fehlt der Unterordner: in den Kundenordner)
+    // Ordner des aktuellen Jahres, sonst Kundenordner ohne Jahr (neue Struktur nach Drive-Umbau 2026-12); fehlt beides: aus der Vorlage anlegen
+    async aktuell(k){ const j = new Date().getFullYear(), l = await KKO.liste(k.id); return l.find(o => o.jahr === j) || l.find(o => o.jahr == null) || KKO.anlegen(k, j); },
+    // Dateien hochladen: Fotos in «20-Fotos Situation», alles andere in die Notizen (neu 08-Notizen, alt 06-Notizen); fehlt der Unterordner: in den Kundenordner
     async hochladen(k, files){
       const o = await KKO.aktuell(k), unter = await kinder(o.drive_id, true), erg = [];
       for(const f of files){
-        const u = unter.find(x => (/^image\//.test(f.type) ? /^20\b/ : /^06\b/).test(x.name)), ziel = u ? u.id : o.drive_id;
+        const u = unter.find(x => /^image\//.test(f.type) ? /^20\b/.test(x.name) : /notiz/i.test(x.name)), ziel = u ? u.id : o.drive_id;
         const form = new FormData();
         form.append('metadata', new Blob([JSON.stringify({ name: f.name, parents: [ziel] })], { type: 'application/json' }));
         form.append('file', f);
