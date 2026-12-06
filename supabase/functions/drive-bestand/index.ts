@@ -31,6 +31,21 @@ Deno.serve(async (req) => {
       const { error } = await admin.from('drive_eb_aktiv').upsert([...ids].map((eb_id) => ({ eb_id })));
       return json({ kunden: ids.size, seiten, error: error?.message });
     }
+    // { aktion: 'belege', seite?: n } → alle Easybill-Belege (alle Typen/Jahre): Nummer, Typ, Kunde, Datum, Titel in drive_eb_dok (Etappe 2)
+    if (body.aktion === 'belege') {
+      const auth = 'Basic ' + btoa(`${Deno.env.get('EASYBILL_EMAIL')}:${Deno.env.get('EASYBILL_API_KEY')}`);
+      let seite = body.seite || 1, seiten = seite, anzahl = 0; const start = Date.now();
+      while (seite <= seiten && Date.now() - start < 100000) {
+        const r = await fetch(`https://api.easybill.de/rest/v1/documents?limit=1000&page=${seite}`, { headers: { Authorization: auth } });
+        if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 5000)); continue; }
+        const d = await r.json(); if (!r.ok) return json({ error: 'Easybill ' + r.status, seite }, 500);
+        const rows = (d.items || []).filter((x: any) => x.number).map((x: any) => ({ id: x.id, nummer: x.number, typ: x.type, eb_kunde: x.customer_id || null,
+          datum: x.document_date || null, titel: x.title || null, entwurf: !!x.is_draft }));
+        if (rows.length) { const { error } = await admin.from('drive_eb_dok').upsert(rows); if (error) return json({ error: 'DB: ' + error.message, seite }, 500); }
+        anzahl += rows.length; seiten = d.pages || 1; seite++;
+      }
+      return json({ anzahl, weiter: seite <= seiten ? seite : null, seiten });
+    }
     const secret = Deno.env.get('GOOGLE_CLIENT_SECRET')!;
     const { data: fb } = await admin.from('benutzer').select('id').ilike('email', FIRMENKONTO).maybeSingle();
     const { data: gv } = fb ? await admin.from('google_verbindung').select('refresh_token').eq('benutzer_id', fb.id).maybeSingle() : { data: null };
