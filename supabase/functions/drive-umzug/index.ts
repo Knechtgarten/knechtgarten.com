@@ -85,9 +85,26 @@ Deno.serve(async (req) => {
       return json({ schritte: n, weiter: false });
     }
 
+    // ------------------------------------------------------------------ wurzel (nur lesen): Ordner im Hauptverzeichnis mit Anzahl Dateien darunter
+    if (body.aktion === 'wurzel') {
+      const zaehle = async (id: string, tiefe: number): Promise<{ d: number; o: number; bsp: string[] }> => {
+        const k = await kinder(id); let d = 0, o = 0; const bsp: string[] = [];
+        for (const f of k) {
+          if (f.mimeType === ORDNER) { o++; if (tiefe < 8) { const r = await zaehle(f.id, tiefe + 1); d += r.d; o += r.o; bsp.push(...r.bsp); } }
+          else if (!/^desktop( \(\d\))?\.ini$/i.test(f.name)) { d++; bsp.push(f.name); }
+        }
+        return { d, o, bsp: bsp.slice(0, 5) };
+      };
+      const neu = ['15h7c3CrA_QSgkPmrlXxZTRpa9SYwG7On', '1MTG4v2D0Y1o-TtE-NElpjnJyBSTWtbfL', '1WGjJ7OcwYkhQTZe_sTajdl8OTG5NsdiP'];
+      if (body.id && body.flach) return json((await kinder(String(body.id))).map((f: any) => ({ id: f.id, name: f.name, ordner: f.mimeType === ORDNER })));
+      if (body.id) return json(await zaehle(String(body.id), 1));
+      return json((await kinder(ROOT)).map((f: any) => ({ id: f.id, name: f.name, ordner: f.mimeType === ORDNER, neu: neu.includes(f.id) })));
+    }
+
     if (body.aktion !== 'umzug') return json({ error: 'aktion unbekannt' }, 400);
     const ekeys: string[] = body.ekeys || [];
     const fertig: string[] = [], offen: string[] = [], fehler: any[] = [];
+    const fail = async (ekey: string, msg: string) => { fehler.push({ ekey, fehler: msg }); await admin.from('drive_einheit').update({ status: 'fehler' }).eq('ekey', ekey); };
 
     // Zielordner (einmal anlegen, ID in drive_ziel merken; angelegte Ordner ins Protokoll)
     const ziel = async (schluessel: string, name: string, parent: string, ekey: string | null) => {
@@ -149,7 +166,7 @@ Deno.serve(async (req) => {
         }
         if (abgebrochen) { offen.push(ekey); continue; }
         const { count: rest } = await admin.from('drive_plan').select('item', { count: 'exact', head: true }).eq('ekey', ekey).eq('erledigt', false);
-        if (rest) { fehler.push({ ekey, fehler: `${rest} Elemente nicht verschoben (siehe Protokoll)` }); continue; }
+        if (rest) { await fail(ekey, `${rest} Elemente nicht verschoben (siehe Protokoll)`); continue; }
 
         // Kunden dieser Einheit (inkl. zusammengelegte Doppel-Kontakte)
         let kunden: string[] = [];
@@ -176,7 +193,7 @@ Deno.serve(async (req) => {
           if (restDateien.length) {
             const rid = await ziel(`k:${ekey}|08-Notizen|rest:${o}`, `Aus altem Ordner ${kn?.name || ''} ${kn?.jahr || ''}`.trim(), await unter('08-Notizen'), ekey);
             let alleOk = true; await parallel(restDateien, async (f) => { if (!(await verschieben(ekey, f.id, f.von, rid, 'Rest ' + f.name))) alleOk = false; });
-            if (!alleOk) { fehler.push({ ekey, fehler: 'Rest-Dateien nicht alle verschoben, alter Ordner bleibt' }); continue; }
+            if (!alleOk) { await fail(ekey, 'Rest-Dateien nicht alle verschoben, alter Ordner bleibt'); throw new Error('stop'); }
           }
           await patch(o, '', { trashed: true }); await log({ ekey, art: 'trash', item: o, info: `${kn?.name || ''} ${kn?.jahr || ''}`.trim() });
         }
@@ -191,7 +208,7 @@ Deno.serve(async (req) => {
         }
         await admin.from('drive_einheit').update({ status: 'fertig' }).eq('ekey', ekey);
         fertig.push(ekey);
-      } catch (err) { fehler.push({ ekey, fehler: String((err as Error).message) }); await log({ ekey, art: 'fehler', fehler: String((err as Error).message) }).catch(() => {}); }
+      } catch (err) { if ((err as Error).message !== 'stop') await fail(ekey, String((err as Error).message)); await log({ ekey, art: 'fehler', fehler: String((err as Error).message) }).catch(() => {}); }
     }
     return json({ fertig, offen, fehler, sekunden: Math.round((Date.now() - start) / 1000) });
   } catch (e) { return json({ error: String((e as Error).message) }, 500); }
