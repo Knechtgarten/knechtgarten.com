@@ -4174,19 +4174,25 @@ function computeProv(){
     // Dicht packen (2026-12-05): Arbeitstag 07–17; passt ein Kunde nicht mehr ganz in den Tag, läuft er am nächsten Morgen weiter
     // (nicht übers Wochenende/Feiertag). Kein Nachrücken: Start frühestens am Montag der eigenen Woche, auch wenn die schon vorbei ist.
     const ende = (s, len) => { let d = Math.floor(s), t = s, rest = len; for(let g = 0; g < 60; g++){ const av = d + 11 / 12 - t; if(rest <= av + 1e-6) return t + rest; rest -= Math.max(0, av); d++; if(isOff(d)) return null; t = d + 1 / 12; } return null; };
-    list.forEach(p => {
-      const len = p.min / 60 / 12; const start = p.mon + 1 / 12; if(cur < start) cur = start; let e = cur + len;
-      for(let g = 0; g < 400; g++){
-        const d = Math.floor(cur);
-        if(isOff(d) || (p.wd.length && !p.wd.includes(dDate(d).getDay() || 7))){ cur = d + 1 + 1 / 12; continue; }
-        if(cur > d + 10 / 12 + 1e-6){ cur = d + 1 + 1 / 12; continue; } /* weniger als 1 Std. übrig: nächster Tag */
-        if(cur < d + 1 / 12) cur = d + 1 / 12;
-        e = ende(cur, len); if(e == null){ cur = d + 1 + 1 / 12; continue; }
-        const c = bl.find(([a, b]) => a < e - 1e-6 && b > cur + 1e-6); if(c){ cur = c[1] - Math.floor(c[1]) < 1e-6 ? c[1] + 1 / 12 : c[1]; continue; }
-        break;
-      }
-      out.push({ p, s: cur, e, alt: Math.floor(e - 1e-6) < TODAY }); cur = e;
-    });
+    // Einpassen nach Grösse (2026-12-06): pro Block (Woche + Standardarbeit) die grossen Kunden zuerst, jeder an den frühesten freien Platz
+    // ab Blockbeginn; kleine füllen danach die Lücken. Was nicht passt, kommt auf die nächsten freien Tage (Block wird länger).
+    // Blockbeginn = Montag der eigenen Woche bzw. Ende des vorherigen Blocks derselben Woche – nie hinter den Block einer früheren Woche geschoben.
+    const occ = bl.slice();
+    const platz = (p, ab) => { const len = p.min / 60 / 12; let c = ab;
+      for(let g = 0; g < 600; g++){ const d = Math.floor(c);
+        if(isOff(d) || (p.wd.length && !p.wd.includes(dDate(d).getDay() || 7))){ c = d + 1 + 1 / 12; continue; }
+        if(c > d + 10 / 12 + 1e-6){ c = d + 1 + 1 / 12; continue; } /* weniger als 1 Std. übrig: nächster Tag */
+        if(c < d + 1 / 12) c = d + 1 / 12;
+        const e = ende(c, len); if(e == null){ c = d + 1 + 1 / 12; continue; }
+        const k = occ.filter(([a, b]) => a < e - 1e-6 && b > c + 1e-6); if(k.length){ const b = Math.max(...k.map(x => x[1])); c = b - Math.floor(b) < 1e-6 ? b + 1 / 12 : b; continue; }
+        return [c, e]; }
+      return [ab, ab + len]; };
+    const bloecke = []; list.forEach(p => { const g = `${p.mon}|${p.res || ''}|${ak(p)}`; const l = bloecke[bloecke.length - 1]; if(l && l.g === g) l.l.push(p); else bloecke.push({ g, mon: p.mon, l: [p] }); });
+    const wEnde = {};
+    bloecke.forEach(({ mon, l }) => { const ab = Math.max(mon + 1 / 12, wEnde[mon] ?? -Infinity);
+      l.map((p, i) => [p, i]).sort((a, b) => b[0].min - a[0].min || a[1] - b[1]).forEach(([p]) => {
+        const [s, e] = platz(p, ab); occ.push([s, e]); out.push({ p, s, e, alt: Math.floor(e - 1e-6) < TODAY });
+        wEnde[mon] = Math.max(wEnde[mon] ?? -Infinity, e); }); });
     PROVLAY[key] = out.sort((a, b) => a.s - b.s);
   });
   // Pflegeslots – Stefans Regeln (zusammengefasst 2026-12-05):
@@ -4205,9 +4211,9 @@ function computeProv(){
       const r = grp[g] ??= { mid, arb: x.p.res, kw: x.p.w, s: Infinity, e: -Infinity, n: 0, mon: x.p.mon }; r.n++;
       if(x.fix) fixV.push([r, x]); else { r.s = Math.min(r.s, x.s); r.e = Math.max(r.e, x.e); } });
     fixV.forEach(([r, x]) => { if(r.s === Infinity){ r.s = x.s; r.e = x.e; } });
-    const lst = Object.values(grp).sort((a, b) => a.s - b.s); let bis = -Infinity;
+    const lst = Object.values(grp).sort((a, b) => a.s - b.s); const bis = {}; /* pro Woche: Rahmen beginnt immer in seiner eigenen Woche, auch wenn der Block einer früheren Woche noch läuft (2026-12-06) */
     lst.forEach(r => { const mo = r.mon + 1 / 12;
-      if(r.s < r.mon + 7 && mo < r.s) r.s = Math.min(r.s, Math.max(mo, bis)); bis = Math.max(bis, r.e); });
+      if(r.s < r.mon + 7 && mo < r.s) r.s = Math.min(r.s, Math.max(mo, bis[r.mon] ?? -Infinity)); bis[r.mon] = Math.max(bis[r.mon] ?? -Infinity, r.e); });
     fixV.forEach(([r, x]) => { const s = Math.min(r.s, x.s), e = Math.max(r.e, x.e);
       if(!lst.some(o => o !== r && o.s < e - 1e-6 && o.e > s + 1e-6)){ r.s = s; r.e = e; } });
     lst.forEach(r => RESR.push(r));
