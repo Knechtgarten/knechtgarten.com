@@ -174,6 +174,8 @@ textarea.ergtx{border:1px solid var(--line);font:inherit;font-size:16px;width:10
 .nzalt summary{cursor:pointer;color:var(--muted);font-size:13px;padding:10px 0;}
 #einsatz{flex:1;min-height:0;overflow-y:auto;}
 .ezb{border-top:1px solid var(--line);padding:8px 0;} .ezb:first-child{border-top:0;padding-top:0;}
+/* Anlässe aus der Team-Zeile (Büro-Zeile nur fürs Büro) oben in «Mein Einsatz», ab dem Vortag (2026-12-07) */
+.anl{background:#D6E7F4;color:#323E4E;border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.35;display:flex;gap:8px;align-items:flex-start;margin:0 0 8px;} .anl svg{flex:none;width:16px;height:16px;margin-top:1px;} .anl b{font-weight:600;}
 .ezb .ez{border-top:0;padding:0;}
 .ezn{display:flex;flex-direction:column;gap:3px;margin:4px 0 0 48px;}
 .ezn > *{all:unset;display:block;box-sizing:border-box;font-size:13px;line-height:1.4;color:var(--ink);cursor:pointer;white-space:pre-line;word-break:break-word;}
@@ -221,6 +223,7 @@ const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const ART = { baustelle: 'Baustelle', termin: 'Termin', hilfe: 'Mithilfe', absenz: 'Abwesend' };
 
 let SICHT = null; // Vorschau (Handy-Ansichten): Daten dieser Person anzeigen, nichts speichern
+let ANL = []; // Anlässe Team/Büro: { tag, teil, text }
 let ICH = null, PERS = [], TAGE = [], EINS = [], HAUPT = [], HELFER = [], KUNDEN = {}, INFOS = [], TAG = null;
 
 async function pruefeAnmeldung(){
@@ -331,6 +334,7 @@ async function ladeEinsatz(){
   const { data: e, error } = await sb.from('planer_einsatz').select(felder).in('person_id', PERS).lt('beginn', bis.toISOString()).gte('ende', heute.toISOString()).order('beginn');
   if(error){ $('einsatz').innerHTML = '<div class="leer">Planer konnte nicht geladen werden.</div>'; return; }
   EINS = e || [];
+  await ladeAnlaesse(heute, bis);
   const mit = [...new Set(EINS.filter(x => x.art === 'hilfe' && x.mit_person_id).map(x => x.mit_person_id))];
   HAUPT = mit.length ? ((await sb.from('planer_einsatz').select(felder + ',person:person_id(name)').in('person_id', mit).in('art', ['baustelle', 'termin']).lt('beginn', bis.toISOString()).gte('ende', heute.toISOString())).data || []) : [];
   // Mit wem: Mithilfen bei mir oder bei der Person, bei der ich helfe
@@ -386,9 +390,30 @@ function einsatzHtml(x){
 }
 // Mein Einsatz: ein Block pro Kunde – Zeile (Zeit, Kunde, Adresse, mit wem), darunter Tages-Hinweis (farbig), Notiz vom Büro, eigene Pendenzen Notizen; dann der nächste Kunde.
 // Mithilfe: nur «bei …», ohne die Baustellen-Notizen (die liest der Vorarbeiter); eigene Pendenzen bleiben (2026-11-29)
+// Anlässe: Markierungen und Team-Anlässe der Zeile «Team» (für alle), Zeile «Büro» nur für Admin/Büroteam
+const MKART = { kran: 'Kranarbeiten', start: 'Arbeitsstart', sitzung: 'Sitzung', anlass: 'Personalanlass', info: 'Wichtige Info', pneu: 'Pneuwechsel', aemtli: 'Ämtli', liefer: 'Lieferung', kurs: 'Kurs', pruefung: 'Prüfung' };
+const TEILN = { vm: 'Vormittag', nm: 'Nachmittag' };
+async function ladeAnlaesse(heute, bis){ ANL = [];
+  const { data: g } = await sb.from('planer_gruppe').select('id').eq('name', 'Allgemein').limit(1); if(!g || !g[0]) return;
+  const { data: pp } = await sb.from('planer_person').select('id,name').eq('gruppe_id', g[0].id).eq('aktiv', true);
+  const buero = SICHT.rolle === 'admin' || SICHT.rolle === 'buero_team';
+  const ids = (pp || []).filter(p => /^team$|termine/i.test(p.name) || (buero && /^büro$/i.test(p.name))).map(p => p.id); if(!ids.length) return;
+  const [m, t] = await Promise.all([
+    sb.from('planer_markierung').select('tag,teil,art,text').in('person_id', ids).neq('art', 'allein').gte('tag', tagKey(heute)).lte('tag', tagKey(bis)),
+    sb.from('planer_einsatz').select('beginn,ende,titel,notiz').in('person_id', ids).lt('beginn', bis.toISOString()).gte('ende', heute.toISOString())]);
+  (m.data || []).forEach(x => ANL.push({ von: x.tag, bis: x.tag, teil: x.teil, text: [MKART[x.art] || 'Anlass', x.text].filter(Boolean).join(': ') }));
+  (t.data || []).forEach(x => ANL.push({ von: tagKey(x.beginn), bis: tagKey(x.ende), teil: 'ganz', text: x.titel || x.notiz || 'Team-Anlass' }));
+}
+// Streifen für den gewählten Tag; am ersten Tag (heute) zusätzlich die Anlässe des nächsten Arbeitstags («Morgen …»)
+function anlHtml(){
+  const zeile = (t, x) => { const d = new Date(t + 'T12:00'), mo = new Date(); mo.setDate(mo.getDate() + 1);
+    const wann = t === tagKey(new Date()) ? 'Heute' : t === tagKey(mo) ? `Morgen, ${WT[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.` : `${WT[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`;
+    return `<div class="anl">${I('kalender')}<span><b>${wann}${TEILN[x.teil] ? ' · ' + TEILN[x.teil] : ''}</b> · ${esc(x.text)}</span></div>`; };
+  const tage = TAG === TAGE[0] && TAGE[1] ? [TAG, TAGE[1]] : [TAG];
+  return tage.map(t => ANL.filter(x => x.von <= t && x.bis >= t).map(x => zeile(t, x)).join('')).join(''); }
 function zeigeEinsatz(){
   const l = anTag(TAG);
-  $('einsatz').innerHTML = l.length ? l.map(x => { const { name, adr, team, bei, ziel } = eDaten(x);
+  $('einsatz').innerHTML = anlHtml() + (l.length ? l.map(x => { const { name, adr, team, bei, ziel } = eDaten(x);
       const zeit = tagKey(x.beginn) === TAG ? new Date(x.beginn).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '';
       const unten = x.art === 'absenz' ? '' : team.length ? 'mit ' + team.map(n => n.split(' ')[0]).join(', ') : bei || ART[x.art] || '';
       const buero = x.art !== 'hilfe' && x.art !== 'absenz';
@@ -399,7 +424,7 @@ function zeigeEinsatz(){
         + mein.map(n => `<button type="button" class="m nzt" data-nz="${n.id}">${nzHtml(n.text)}</button>`).join('');
       return `<div class="ezb"><div class="ez ${x.art}"><span class="zt">${zeit}</span><span class="tx"><span class="l1"><b>${esc(name || ART[x.art] || '')}</b>${adr ? ' ' + esc(adr) : ''}</span>${unten ? `<span class="l2">${esc(unten)}</span>` : ''}</span>
         <button type="button" class="ezd" data-ezd="${x.id}" aria-label="Details zu ${esc(name || '')}">${I('chev')}</button></div>${zus ? `<div class="ezn">${zus}</div>` : ''}</div>`; }).join('')
-    : `<div class="leer">An diesem Tag ist für dich nichts geplant.</div>${TAG === TAGE[0] && $('einsatz').dataset.naechster ? `<div class="klein">${esc($('einsatz').dataset.naechster)}</div>` : ''}`;
+    : `<div class="leer">An diesem Tag ist für dich nichts geplant.</div>${TAG === TAGE[0] && $('einsatz').dataset.naechster ? `<div class="klein">${esc($('einsatz').dataset.naechster)}</div>` : ''}`);
   $('einsatz').querySelectorAll('[data-nauf]').forEach(b => b.onclick = () => b.classList.toggle('auf'));
   $('einsatz').querySelectorAll('[data-nz]').forEach(b => b.onclick = () => ansehen(b.dataset.nz));
   $('einsatz').querySelectorAll('[data-ezd]').forEach(b => b.onclick = () => { const x = EINS.find(e => e.id === b.dataset.ezd); if(!x) return;
