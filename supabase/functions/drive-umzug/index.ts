@@ -97,6 +97,13 @@ Deno.serve(async (req) => {
       };
       const neu = ['15h7c3CrA_QSgkPmrlXxZTRpa9SYwG7On', '1MTG4v2D0Y1o-TtE-NElpjnJyBSTWtbfL', '1WGjJ7OcwYkhQTZe_sTajdl8OTG5NsdiP'];
       if (body.id && body.flach) return json((await kinder(String(body.id))).map((f: any) => ({ id: f.id, name: f.name, ordner: f.mimeType === ORDNER })));
+      // leeren alten Jahresordner in den Papierkorb (nur wenn wirklich keine Datei mehr darin)
+      if (body.id && body.weg) {
+        if (![ROOT, ...neu].every((x) => x !== body.id)) return json({ error: 'nicht erlaubt' }, 400);
+        const r = await zaehle(String(body.id), 1); if (r.d) return json({ error: 'nicht leer', ...r }, 400);
+        await patch(String(body.id), '', { trashed: true }); await log({ ekey: 'aufraeumen', art: 'trash', item: String(body.id), info: 'leerer Jahresordner' });
+        return json({ weg: true, ordner: r.o });
+      }
       if (body.id) return json(await zaehle(String(body.id), 1));
       return json((await kinder(ROOT)).map((f: any) => ({ id: f.id, name: f.name, ordner: f.mimeType === ORDNER, neu: neu.includes(f.id) })));
     }
