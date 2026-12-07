@@ -121,14 +121,17 @@
     }
     res.saldo = saldo; res.ferien = fer; return res;
   };
+  // Tag aus dem Verlauf; vor dem Start ohne Differenz
+  Z.tagV = (D, id, V, s) => { let t = V.tage.get(s); if(!t){ t = Z.tag(D, id, s, V.start); if(!V.anker.datum || s < V.anker.datum){ t.diff = 0; t.vor = true; } } return t; };
   // Stand an einem Tag (Abend)
   Z.stand = (V, s) => { let best = null; V.tage.forEach((t, d) => { if(d <= s) best = t; }); return best ? { saldo: best.saldo, ferien: best.ferien } : { saldo: V.anker.saldo, ferien: V.anker.ferien }; };
   // Monat: Tage + Summen
   Z.monat = (D, id, V, y, m) => {
     const a = `${y}-${pad(m + 1)}-01`, e = Z.ds(new Date(y, m + 1, 0)), vor = Z.stand(V, Z.addS(a, -1)), tage = [];
     let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, fehlt = 0;
-    for(let s = a; s <= e; s = Z.addS(s, 1)){ const t = V.tage.get(s) || Z.tag(D, id, s, V.start); tage.push(t);
-      if(t.aus) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; }
+    for(let s = a; s <= e; s = Z.addS(s, 1)){ let t = V.tage.get(s);
+      if(!t){ t = Z.tag(D, id, s, V.start); if(!V.anker.datum || s < V.anker.datum){ t.diff = 0; t.vor = true; } }   // vor dem Start: nicht mitrechnen
+      tage.push(t); if(t.aus || t.vor) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; }
     const nach = Z.stand(V, e);
     return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
   };
