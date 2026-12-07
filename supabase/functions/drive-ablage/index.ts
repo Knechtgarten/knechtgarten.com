@@ -4,6 +4,8 @@
 //                                     ein offenes Projekt hat; kunde.drive_laufend true/false übersteuert von Hand (null = automatisch). Ohne kunde_id: alle (nur Admin).
 //                                     Mit kunde_id ohne Anmeldung erlaubt (Aufruf aus dem DB-Trigger), gleicht nur mit der Datenbank ab.
 // { aktion: 'archivieren', kunde_id } → Dateien direkt in 01-Offerten, 02-Rechnungen, 03-Pläne in deren Unterordner «Archiv» (angemeldet)
+// { aktion: 'kundenordner', kunde_id } → Kunde ohne Kundenordner: gleichnamigen in A–Z/Archiv übernehmen, sonst in A–Z anlegen
+//                                     (DB-Trigger bei neuer Offerte, Häkchen bei neuem Kontakt; ohne Anmeldung, tut nur etwas, wenn noch kein Ordner da ist)
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -13,6 +15,9 @@ const CLIENT_ID = '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleuser
 const FIRMENKONTO = 'mail@knechtgarten.ch';
 const ROOT = '0AEZm9ALFx3sgUk9PVA', ORDNER = 'application/vnd.google-apps.folder', SHORTCUT = 'application/vnd.google-apps.shortcut';
 const LAUFEND = '1 Laufende Projekte';
+const AZ = '15h7c3CrA_QSgkPmrlXxZTRpa9SYwG7On', ARCHIV = '1MTG4v2D0Y1o-TtE-NElpjnJyBSTWtbfL';
+// Unterordner eines neuen Kundenordners (gleich wie app/kg-kundenordner.js)
+const STRUKTUR: [string, string[]][] = [['01-Offerten', ['Archiv']], ['02-Rechnungen', ['Archiv']], ['03-Pläne', ['Eingang Kunde, Architekt', 'Bestellskizzen', 'Archiv']], ['04-Beispielfotos', []], ['05-Baubewilligung', []], ['06-Bepflanzung', []], ['07-Pflege', []], ['08-Notizen', []], ['10-Lieferanten Bestellungen und Offerten', []], ['11-Lieferanten Rechnungen', []], ['12-Lieferanten Unterlagen und Merkblätter', []], ['20-Fotos Situation vorher', []], ['21-Fotos Bauablauf', []], ['22-Fotos Fertiggestellt', []], ['30-xxx', []], ['31-xxx', []], ['32-xxx', []]];
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -25,7 +30,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await nutzer.auth.getUser().catch(() => ({ data: { user: null } }));
     const { data: ich } = user ? await admin.from('benutzer').select('id,rolle,aktiv').eq('id', user.id).maybeSingle() : { data: null };
     const angemeldet = !!ich?.rolle && ich.aktiv !== false;
-    if (!(body.aktion === 'laufend' && body.kunde_id) && !angemeldet) return json({ error: 'Nicht angemeldet.' }, 401);
+    if (!((body.aktion === 'laufend' || body.aktion === 'kundenordner') && body.kunde_id) && !angemeldet) return json({ error: 'Nicht angemeldet.' }, 401);
 
     // Google-Zugang Firmenkonto
     const { data: fb } = await admin.from('benutzer').select('id').ilike('email', FIRMENKONTO).maybeSingle();
@@ -105,6 +110,33 @@ Deno.serve(async (req) => {
         n += dateien.length; wo.push(`${u.name} (${dateien.length})`);
       }
       return json({ verschoben: n, wo });
+    }
+    // ------------------------------------------------------------------ kundenordner
+    // Kunde ohne Kundenordner: gleichnamigen Ordner in «2 Kunden A–Z» / «3 Kundenarchiv» übernehmen, sonst neu anlegen (mit Unterordnern)
+    if (body.aktion === 'kundenordner') {
+      const kid = String(body.kunde_id || ''); if (!kid) return json({ error: 'kunde_id fehlt' }, 400);
+      const schon = await kundenordner(kid); if (schon) return json({ schon: true, id: schon.drive_id, name: schon.name });
+      const { data: k } = await admin.from('kunde').select('name,vorname,nachname,firma,strasse,ort,kundennummer').eq('id', kid).maybeSingle();
+      if (!k) return json({ error: 'Kunde nicht gefunden' }, 404);
+      const ort = String(k.ort || '').replace(/^\d{4}\s*/, '').trim();
+      const wer = k.nachname ? [k.nachname, k.vorname].filter(Boolean).join(' ') : (k.firma || k.name || 'Kunde');
+      const basis = [wer, String(k.strasse || '').trim(), ort].filter(Boolean).join(', ').replace(/[\/\\:*?"<>|]/g, '-');
+      const wort = basis.split(/[\s,]+/)[0].replace(/['\\]/g, '\\$&');
+      const treffer = (await Promise.all([AZ, ARCHIV].map(async (p) => (await kinder(p, ` and mimeType='${ORDNER}' and name contains '${wort}'`)).map((f) => ({ ...f, wo: p })))))
+        .flat().filter((f) => { const n = f.name.toLowerCase(), b = basis.toLowerCase(); return n === b || n.startsWith(b + ' ('); })
+        .sort((a, b) => (a.wo === AZ ? 0 : 1) - (b.wo === AZ ? 0 : 1));
+      let id = '', name = '', neu = false;
+      if (treffer.length) { id = treffer[0].id; name = treffer[0].name; }
+      else {
+        const da = new Set((await kinder(AZ, ` and mimeType='${ORDNER}' and name contains '${wort}'`)).map((f) => f.name.toLowerCase()));
+        name = basis; if (da.has(name.toLowerCase())) name = `${basis} (${k.kundennummer || 'neu'})`;
+        let n = 2; while (da.has(name.toLowerCase())) name = `${basis} (${n++})`;
+        id = (await ordnerNeu(name, AZ)).id; neu = true;
+        for (const [u, unter] of STRUKTUR) { const o = await ordnerNeu(u, id); for (const x of unter) await ordnerNeu(x, o.id); }
+      }
+      if (await kundenordner(kid)) return json({ schon: true }); // inzwischen von anderswo verknüpft
+      const { error } = await admin.from('kunde_ordner').insert({ kunde_id: kid, jahr: null, drive_id: id, name }); if (error) throw error;
+      return json({ id, name, neu, wo: neu ? '2 Kunden A–Z' : treffer[0].wo === AZ ? '2 Kunden A–Z' : '3 Kundenarchiv' });
     }
     return json({ error: 'aktion unbekannt' }, 400);
   } catch (e) { return json({ error: String((e as Error).message) }, 500); }
