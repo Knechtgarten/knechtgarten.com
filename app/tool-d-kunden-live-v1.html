@@ -1673,12 +1673,26 @@ const kkFuss = links => { const l = (links || []).filter(Boolean); return l.leng
 // ---------------------------------------------------------------------------
 const ORDNER_K = {}; let GOOGLE_OK = null;
 async function ordnerLaden(id){ if(ORDNER_K[id]?.laedt) return; ORDNER_K[id] = { laedt: true };
-  try { const [l, ok] = await Promise.all([KKO.liste(id), GOOGLE_OK === null ? KKO.verbunden() : GOOGLE_OK]); GOOGLE_OK = ok; ORDNER_K[id] = { liste: l }; }
+  try { const [l, ok, pj, kd] = await Promise.all([KKO.liste(id), GOOGLE_OK === null ? KKO.verbunden() : GOOGLE_OK,
+      sb.from('projekt').select('id', { count: 'exact', head: true }).eq('kunde_id', id).is('archiviert_am', null), sb.from('kunde').select('drive_laufend').eq('id', id).maybeSingle()]);
+    GOOGLE_OK = ok; ORDNER_K[id] = { liste: l, projekt: !!pj.count, laufend: !!kd.data?.drive_laufend }; }
   catch(e){ ORDNER_K[id] = { liste: [], fehler: e.message }; }
   if(geoeffneterKunde === id) renderKundenTable(); }
 // Seltene Ablage-Aktionen stehen unten in der Kachel (Kopf hat nur «Öffnen»)
 function ordnerKnoepfe(k){ const o = ORDNER_K[k.id]; if(!o || o.laedt) return []; if(!GOOGLE_OK) return [`<button type="button" class="kklink" data-gverb="1">Google verbinden</button>`];
-  return [`<button type="button" class="kklink" data-ordverk="${k.id}">Ordner verknüpfen</button>`, o.liste.length ? '' : `<button type="button" class="kklink" data-ordneu="${k.id}">Kundenordner anlegen</button>`]; }
+  return [`<button type="button" class="kklink" data-ordverk="${k.id}">Ordner verknüpfen</button>`, ...(o.liste.length ? [
+    o.projekt ? '' : `<button type="button" class="kklink" data-ordlauf="${k.id}" title="Verknüpfung in «1 Laufende Projekte» (mit offenem Projekt automatisch)">${o.laufend ? 'Aus Laufende Projekte' : 'In Laufende Projekte'}</button>`,
+    `<button type="button" class="kklink" data-ordarch="${k.id}" title="Dateien direkt in 01-Offerten, 02-Rechnungen und 03-Pläne in deren Unterordner «Archiv»">Ins Archiv verschieben</button>`]
+    : [`<button type="button" class="kklink" data-ordneu="${k.id}">Kundenordner anlegen</button>`])]; }
+// «1 Laufende Projekte» von Hand (ohne offenes Projekt) / Unterlagen ins Archiv – beides über die Edge Function drive-ablage (Firmenkonto)
+async function ordnerAktion(id, was){ const o = ORDNER_K[id]; if(!o) return;
+  if(was === 'lauf'){ const neu = !o.laufend, { error } = await sb.from('kunde').update({ drive_laufend: neu }).eq('id', id); if(error) return showToast(error.message, true);
+    o.laufend = neu; renderKundenTable(); return showToast(neu ? 'Kommt in «1 Laufende Projekte» (dauert ein paar Sekunden).' : 'Wird aus «1 Laufende Projekte» entfernt.'); }
+  if(!confirm('Unterlagen ins Archiv verschieben?\n\nAlle Dateien, die direkt in 01-Offerten, 02-Rechnungen und 03-Pläne liegen, kommen in deren Unterordner «Archiv».')) return;
+  showToast('Verschiebt ins Archiv …');
+  const { data, error } = await sb.functions.invoke('drive-ablage', { body: { aktion: 'archivieren', kunde_id: id } });
+  if(error || data?.error) return showToast('Drive: ' + (data?.error || error.message), true);
+  showToast(data.verschoben ? `${data.verschoben} Dateien ins Archiv verschoben (${data.wo.join(', ')}).` : 'Nichts zu verschieben – alles schon im Archiv.'); }
 function ordnerKachel(k){ const o = ORDNER_K[k.id]; if(!o){ ordnerLaden(k.id); return leerT('Lädt …'); } if(o.laedt) return leerT(o.text || 'Lädt …');
   const l = o.liste.map(x => `<a class="kkz" href="${KKO.link(x.drive_id)}" target="_blank" rel="noopener"><span class="t">${escHtml(x.name || 'Ordner')}</span><span class="d">${x.jahr || ''}</span></a>`).join('');
   return (l || leerT(GOOGLE_OK ? 'Noch kein Ordner verknüpft.' : 'Für die Ordner einmal «Google verbinden».')) + (o.fehler ? `<div class="kkleer">${escHtml(o.fehler)}</div>` : ''); }
@@ -1703,7 +1717,8 @@ async function ordnerVerknuepfenDlg(k){
       else if(b.id === 'ordLinkOk'){ const t = w.querySelector('#ordLink').value.trim(); if(!t) throw new Error('Zuerst den Link eines Drive-Ordners ins Feld einfügen (im Drive: Ordner › Rechtsklick › Link kopieren).'); const o = await KKO.ausLink(t); await KKO.verknuepfen(k.id, o); liste = await neu(); }
     } catch(err){ liste = await neu(err.message); } });
 }
-document.addEventListener('click', async e => { const b = e.target.closest('[data-gverb],[data-ordneu],[data-ordverk]'); if(!b) return; e.stopPropagation();
+document.addEventListener('click', async e => { const b = e.target.closest('[data-gverb],[data-ordneu],[data-ordverk],[data-ordlauf],[data-ordarch]'); if(!b) return; e.stopPropagation();
+  if(b.dataset.ordlauf || b.dataset.ordarch) return ordnerAktion(b.dataset.ordlauf || b.dataset.ordarch, b.dataset.ordlauf ? 'lauf' : 'arch');
   if(b.dataset.gverb){ try { await KGD.googleVerbinden(); GOOGLE_OK = true; Object.keys(ORDNER_K).forEach(id => delete ORDNER_K[id]); renderKundenTable(); } catch(err){ showToast(err.message, true); } return; }
   const k = KUNDEN.find(x => x.id === (b.dataset.ordneu || b.dataset.ordverk)); if(!k) return;
   if(b.dataset.ordneu) ordnerAnlegen(k); else ordnerVerknuepfenDlg(k); }, true);
