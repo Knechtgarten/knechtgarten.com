@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
       return json((await kinder(ROOT)).map((f: any) => ({ id: f.id, name: f.name, ordner: f.mimeType === ORDNER, neu: neu.includes(f.id) })));
     }
 
-    if (body.aktion !== 'umzug' && body.aktion !== 'aufraeumen') return json({ error: 'aktion unbekannt' }, 400);
+    if (body.aktion !== 'umzug' && body.aktion !== 'aufraeumen' && body.aktion !== 'archiv_fix') return json({ error: 'aktion unbekannt' }, 400);
     const ekeys: string[] = body.ekeys || [];
     const fertig: string[] = [], offen: string[] = [], fehler: any[] = [];
     const fail = async (ekey: string, msg: string) => { fehler.push({ ekey, fehler: msg }); await admin.from('drive_einheit').update({ status: 'fehler' }).eq('ekey', ekey); };
@@ -178,6 +178,28 @@ Deno.serve(async (req) => {
         } catch (e) { behalten.push({ name: o.name, fehler: String((e as Error).message) }); await log({ ekey: EK, art: 'trash', item: o.id, info: o.name, fehler: String((e as Error).message) }); }
       }
       return json({ verschoben, papierkorb: weg.length, behalten, offen });
+    }
+
+    // ------------------------------------------------------------------ archiv_fix (2026-12-07): neustes Jahr lag fälschlich in «…/Archiv» (Kunden mit Ordner ohne Jahr)
+    // Liste in drive_fix (item, ekey, unter, erledigt); verschiebt aus k:ekey|unter|Archiv nach k:ekey|unter
+    if (body.aktion === 'archiv_fix') {
+      const { data: l } = await admin.from('drive_fix').select('item,ekey,unter').eq('erledigt', false).limit(2000);
+      const zid: Record<string, string> = {};
+      const holen = async (s: string) => { if (!(s in zid)) { const { data } = await admin.from('drive_ziel').select('drive_id').eq('schluessel', s).maybeSingle(); zid[s] = data?.drive_id || ''; } return zid[s]; };
+      let ok = 0, nein = 0;
+      for (let i = 0; i < (l || []).length; i += 30) {
+        if (zeitUm()) break;
+        const teil = l!.slice(i, i + 30), fertigIds: string[] = [];
+        for (const f of teil) { await holen(`k:${f.ekey}|${f.unter}|Archiv`); await holen(`k:${f.ekey}|${f.unter}`); }
+        await parallel(teil, async (f: any) => {
+          const von = zid[`k:${f.ekey}|${f.unter}|Archiv`], nach = zid[`k:${f.ekey}|${f.unter}`];
+          if (!von || !nach) { nein++; return; }
+          if (await verschieben(f.ekey, f.item, von, nach, `Archiv-Korrektur → ${f.unter}`)) { fertigIds.push(f.item); ok++; } else nein++;
+        });
+        if (fertigIds.length) await admin.from('drive_fix').update({ erledigt: true }).in('item', fertigIds);
+      }
+      const { count } = await admin.from('drive_fix').select('item', { count: 'exact', head: true }).eq('erledigt', false);
+      return json({ ok, nein, offen: count });
     }
 
     for (const ekey of ekeys) {
