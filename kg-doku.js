@@ -470,7 +470,7 @@ nav.subnav a.on{color:#323E4E;border-bottom-color:#323E4E;}
 
     // Google Drive (Ablage im Kundenordner) -----------------------------------------------------
     // Kundenbereich = geteilte Ablage «01_Kundendaten / Projekte»: Jahresordner > Kundenordner > 06-Notitzen
-    DRIVE: { root: '0AEZm9ALFx3sgUk9PVA', unterordner: /^06\b/, clientId: '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com' },
+    DRIVE: { root: '0AEZm9ALFx3sgUk9PVA', unterordner: /^08\b/, clientId: '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com' },
     _gtoken: null,
     async googleToken(){
       if(KGD._gtoken && KGD._gtoken.bis > Date.now() + 60000) return KGD._gtoken.wert;
@@ -510,33 +510,33 @@ nav.subnav a.on{color:#323E4E;border-bottom-color:#323E4E;}
         includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: 'files(id,name,parents,modifiedTime)', pageSize: '100' });
       return (await KGD.gapi('files?' + p)).files || [];
     },
-    // Kundenordner suchen: Name/Firma, Ort und Strasse gegen die Ordnernamen in den Jahresordnern
+    // Kundenordner suchen: Name/Firma, Ort und Strasse gegen die Ordnernamen in «2 Kunden A–Z» und «3 Kundenarchiv» (Drive-Umbau 2026-12,
+    // jeder Kunde ein Ordner ohne Jahr); A–Z zählt etwas mehr als das Archiv
     async ordnerVorschlag(w){
-      const jahre = (await KGD.ordnerListe(`'${KGD.DRIVE.root}' in parents`)).filter(f => /^\d{4}$/.test(f.name));
-      const jahrVon = new Map(jahre.map(j => [j.id, j.name]));
+      const haupt = (await KGD.ordnerListe(`'${KGD.DRIVE.root}' in parents`)).filter(f => /^[23]\s/.test(f.name));
+      const woVon = new Map(haupt.map(h => [h.id, /^2/.test(h.name) ? 'A–Z' : 'Archiv']));
       const woerter = s => String(s || '').toLowerCase().split(/[^a-zäöüéèàß0-9-]+/i).filter(x => x.length >= 3 && !/^\d+$/.test(x) && !['und', 'gmbh', 'ag', 'familie', 'herr', 'frau'].includes(x));
       const namen = woerter(w.kunde_name), orte = woerter(ortOhnePlz(w.ort)), strassen = woerter(String(w.strasse || '').replace(/\d.*$/, ''));
       const alle = [...new Set([...namen, ...orte, ...strassen])].slice(0, 8);
       if(!alle.length) return [];
       const q = alle.map(x => `name contains '${x.replace(/'/g, "\\'")}'`).join(' or ');
-      const treffer = (await KGD.ordnerListe(q)).filter(f => (f.parents || []).some(p => jahrVon.has(p)));
-      const jahrSoll = (w.datum || '').slice(0, 4) || String(new Date().getFullYear());
+      const treffer = (await KGD.ordnerListe(q)).filter(f => (f.parents || []).some(p => woVon.has(p)));
       return treffer.map(f => {
-        const n = f.name.toLowerCase(), jahr = jahrVon.get(f.parents.find(p => jahrVon.has(p))), gruende = [];
+        const n = f.name.toLowerCase(), wo = woVon.get(f.parents.find(p => woVon.has(p))), gruende = [];
         let punkte = 0;
         if(namen.some(x => n.includes(x))){ punkte += 4; gruende.push('Name passt'); }
         if(orte.some(x => n.includes(x))){ punkte += 2; gruende.push('Ort passt'); }
         if(strassen.some(x => n.includes(x))){ punkte += 2; gruende.push('Strasse passt'); }
-        if(jahr === jahrSoll){ punkte += 1; gruende.push('Jahr ' + jahr); }
-        return { id: f.id, name: f.name, jahr, punkte, gruende, geaendert: f.modifiedTime };
-      }).sort((a, b) => b.punkte - a.punkte || (b.jahr || '').localeCompare(a.jahr || '') || (b.geaendert || '').localeCompare(a.geaendert || '')).slice(0, 6);
+        if(wo === 'A–Z') punkte += 1;
+        return { id: f.id, name: f.name, jahr: null, wo, punkte, gruende, geaendert: f.modifiedTime };
+      }).sort((a, b) => b.punkte - a.punkte || (b.geaendert || '').localeCompare(a.geaendert || '')).slice(0, 6);
     },
-    // Unterordner 06-Notitzen im Kundenordner (fehlt er: Kundenordner selbst)
+    // Ablage für Doku-PDFs: Unterordner 08-Notizen im Kundenordner (alte Ordner: «06-Notizen»; fehlt er: Kundenordner selbst)
     async zielOrdner(kundenOrdner){
       const kinder = await KGD.ordnerListe(`'${kundenOrdner.id}' in parents`);
-      const u = kinder.find(k => KGD.DRIVE.unterordner.test(k.name));
-      return u ? { id: u.id, pfad: `${kundenOrdner.jahr ? kundenOrdner.jahr + ' › ' : ''}${kundenOrdner.name} › ${u.name}` }
-               : { id: kundenOrdner.id, pfad: `${kundenOrdner.jahr ? kundenOrdner.jahr + ' › ' : ''}${kundenOrdner.name}` };
+      const u = kinder.find(k => KGD.DRIVE.unterordner.test(k.name)) || kinder.find(k => /notiz/i.test(k.name));
+      const vorn = kundenOrdner.wo ? kundenOrdner.wo + ' › ' : kundenOrdner.jahr ? kundenOrdner.jahr + ' › ' : '';
+      return u ? { id: u.id, pfad: `${vorn}${kundenOrdner.name} › ${u.name}` } : { id: kundenOrdner.id, pfad: `${vorn}${kundenOrdner.name}` };
     },
     async ordnerAusLink(text){
       const m = String(text).match(/folders\/([\w-]{10,})/) || String(text).match(/^([\w-]{20,})$/);
