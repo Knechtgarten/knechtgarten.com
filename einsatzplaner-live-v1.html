@@ -1403,7 +1403,11 @@ function vorratLage(ber, gid){
   rest.forEach(x => { let z = 0, a = erstFrei(0, 0, x.n); for(let i = 1; i < R; i++){ const ai = erstFrei(i, 0, x.n); if(ai < a - 1e-9){ z = i; a = ai; } } L.push(setze(x, z, a)); });
   return { R, L };
 }
-const provN = p => Math.max(.25, Math.round(p.min / 60 / 8 * 4) / 4, 72 / dayW); // Pflege-Vorschläge mind. 72 px breit: lesbar, hintereinander statt übereinander
+/* Planungswert Pflege (2026-12-07): automatisch = Zeit auf Vierteltag aufgerundet (Arbeitstag ≈ 8,5 Std.) */
+const planAuto = m => Math.max(.25, Math.ceil(m / 60 / 8.5 * 4 - 1e-9) / 4);
+const planTxtP = p => !p.q ? 'genaue Zeit' : ({ .25: '¼ Tag', .5: '½ Tag', .75: '¾ Tag', 1: '1 Tag' })[p.len] || fmtN(p.len) + ' Tage';
+const provTip = (p, k) => `${kName(k)}${k?.ort ? ', ' + k.ort : ''}\n${p.arb.join(', ')}\nGeplant ${planTxtP(p)} · Erfahrung ${fmtN(p.min / 60)} Std. · KW ${p.w}`;
+const provN = p => Math.max(.25, p.q ? p.len : Math.round(p.min / 60 / 8 * 4) / 4, 72 / dayW); // Pflege-Vorschläge mind. 72 px breit: lesbar, hintereinander statt übereinander
 // Pflege-Vorschlag: Notiz, Zuständig und Lage im Vorrat (eigene Tabelle); alles leer = Zeile weg
 async function vnotSpeichern(p, neu){ const v = { n: '', pl: null, z: null, a: null, ...(VNOT[p.id] || {}), ...neu }, leer = !v.n && !v.pl && v.z == null;
   const q = sb.from('planer_vorschlag_notiz'), { error } = leer ? await q.delete().eq('kunde_kategorie_id', p.kk).eq('jahr', p.y).eq('kw', p.w).eq('buendel', p.b)
@@ -1433,7 +1437,7 @@ function vorratBlock(ber, gid, lab){
     if(v){ const t = `${v.geschaetzt ? '≈ ' : ''}${fmtN(Number(v.tage))} T`; lab1 = `${vLab(v)} · ${t}`; attr = `data-v="${v.id}"`;
       tip = `${vLab(v)} · ${t}${v.geschaetzt ? ' (geschätzt)' : ''}\nRunterziehen = einplanen · Klick = ändern`; }
     else { const k = KUNDEN[p.kid]; lab1 = `${kShort(k)} · ${p.kat.name} · KW ${p.w}`; attr = `data-prov="${p.id}"`;
-      tip = `${kName(k)} · ${p.kat.name}\n${k?.ort || ''} · KW ${p.w} · ${fmtN(p.min / 60)} Std.\n${p.arb.join(', ')}\nPflege-Vorschlag ohne zuständige Person\nRunterziehen = einplanen · Klick = Details`; }
+      tip = `${provTip(p, k)}\nPflege-Vorschlag ohne zuständige Person\nRunterziehen = einplanen · Klick = Details`; }
     const st = []; for(let q = Math.floor(a / 5 + 1e-9); q * 5 < a + n - 1e-9; q++) st.push([Math.max(a, 5 * q), Math.min(a + n, 5 * q + 5)]);
     if(!WEK) st.splice(0, st.length, [a, a + n]);
     const fc = v ? (v.geschaetzt && !P[v.projektleiter_id]?.farbe ? '#8B9097' : plFarbe(v.projektleiter_id)) : provFarbe(p); // Farbe Projektleiter (Gitter + Steg)
@@ -4022,10 +4026,10 @@ async function ladePflege(){
     const y = new Date().getFullYear();
     const [kat, arb, ku, kk, ka, st, feld] = await Promise.all([
       fetchAll(() => sb.from('pflege_kategorie').select('id,name,kuerzel,farbe')),
-      fetchAll(() => sb.from('pflege_arbeit').select('id,kategorie_id,name,standard_kws,dauer_min,ablauf,platz_reservieren')),
+      fetchAll(() => sb.from('pflege_arbeit').select('id,kategorie_id,name,standard_kws,dauer_min,ablauf,platz_reservieren,plan_wert')),
       fetchAll(() => sb.from('pflege_kunde').select('kunde_id,abo_typ,notiz'), ['kunde_id']),
       fetchAll(() => sb.from('pflege_kunde_kategorie').select('id,kunde_id,kategorie_id,werte,bewaesserung')),
-      fetchAll(() => sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,beschrieb,kws,standard_aus,fixe_tage,abgewaehlte_jahre,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,anmelden,fixe_woche,zustaendig_id,notiz,platz_reservieren')),
+      fetchAll(() => sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,beschrieb,kws,standard_aus,fixe_tage,abgewaehlte_jahre,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,anmelden,fixe_woche,zustaendig_id,notiz,platz_reservieren,plan_wert')),
       fetchAll(() => sb.from('pflege_einsatz_status').select('kunde_kategorie_id,jahr,kw,buendel').in('jahr', [y, y + 1]), ['kunde_kategorie_id', 'jahr', 'kw', 'buendel']),
       fetchAll(() => sb.from('pflege_feld').select('id,kategorie_id,name,typ,einheit,reihenfolge'))
     ]);
@@ -4071,7 +4075,7 @@ function computeProv(){
     const lane = pers ? 'p:' + pers.id : (teamLaneId() ? 'g:' + teamLaneId() : null); if(!lane) return;
     weeks.forEach(({ y, w, mon }) => {
       if(pfErledigt(kk.id, y, w, b) || linked.has(pfKey(kk.id, y, w, b)) || linked.has(pfKey(kk.id, y, w, ''))) return;
-      const arb = []; let min = 0, fehlt = false, allein = false, fixe = false, fd = null, res = null, mitStd = false, zuZweit = false;
+      const arb = []; let min = 0, pq = 0, gMin = 0, aMin = 0, fehlt = false, allein = false, fixe = false, fd = null, res = null, mitStd = false, zuZweit = false;
       liste.forEach(a => { if(!pfJahrAktiv(a, y)) return; const std = a.arbeit_id ? PF.arb[a.arbeit_id] : null;
         // Zeitpunkt: Standardwochen (ausser beim Kunden ausgeschaltet) und/oder fixe Tage [{kw, wt}]; Standardarbeit geht vor (2026-12-05)
         const { fx, drin: inStd } = pfWoche(a, std, w);
@@ -4083,9 +4087,11 @@ function computeProv(){
         if(inStd && std && (std.standard_kws || []).length && !a.fixe_woche){ mitStd = true; if(res == null && (a.platz_reservieren ?? !!std.platz_reservieren)) res = std.name; }
         if(!a.allein) zuZweit = true; // allein nur, wenn ALLE Arbeiten des Besuchs allein sind (2026-12-06)
         if(fx && a.fixe_woche) fixe = true; // «Terminiert» nur bei fixem Tag: Vorschlag direkt in der Zeile der Person (2026-11-28)
-        const dm = a.dauer_min ?? std?.dauer_min; if(dm == null) fehlt = true; min += dm ?? 60; });
-      if(!arb.length) return; allein = !zuZweit; if(mitStd) fixe = false; /* mitfahrender Einzeltag bleibt in der Kette der Person, am fixen Tag */
-      PROV.push({ id: pfKey(kk.id, y, w, b), kk: kk.id, b, y, w, mon, kid: kk.kunde_id, kat, arb, res, min, fehlt, allein, fixe, lane, key: fixe && lane.startsWith('p:') ? 'pf:' + lane.slice(2) : lane, fd, fdTag: fd != null ? mon + fd - 1 : null });
+        const dm = a.dauer_min ?? std?.dauer_min; if(dm == null) fehlt = true; min += dm ?? 60;
+        const pw = a.plan_wert ?? std?.plan_wert; if(pw === 'genau') gMin += dm ?? 60; else if(pw) pq += +pw; else aMin += dm ?? 60; }); // Planungswert (2026-12-07)
+      if(!arb.length) return;
+      const q = !gMin, len = pq + (aMin ? planAuto(aMin) : 0) + gMin / 60 / 12; // q = nur Vierteltage: Tag 0–1 statt 07–17 allein = !zuZweit; if(mitStd) fixe = false; /* mitfahrender Einzeltag bleibt in der Kette der Person, am fixen Tag */
+      PROV.push({ id: pfKey(kk.id, y, w, b), kk: kk.id, b, y, w, mon, kid: kk.kunde_id, kat, arb, res, min, len, q, fehlt, allein, fixe, lane, key: fixe && lane.startsWith('p:') ? 'pf:' + lane.slice(2) : lane, fd, fdTag: fd != null ? mon + fd - 1 : null });
     });
     });
   });
@@ -4103,32 +4109,33 @@ function computeProv(){
     // Terminiert (Zeile der Person): Konflikt mit bestehendem Eintrag, Ferien/Frei, Betriebsferien, Feiertag oder zu vollem Tag
     // → zweite Spur mit rotem Rahmen, nichts springt von selbst (2026-11-28)
     const pfMid = key.startsWith('pf:') ? key.slice(3) : null, belegt = pfMid ? lEin : [];
-    const fixT = {}; list.filter(p => p.fdTag != null).forEach(p => { const len = p.min / 60 / 12, s = fixT[p.fdTag] ?? p.fdTag + 1 / 12;
+    const fixT = {}; list.filter(p => p.fdTag != null).forEach(p => { const len = p.len, s = fixT[p.fdTag] ?? p.fdTag + (p.q ? 0 : 1 / 12);
       let konf = null; if(pfMid){ const k = [];
         belegt.forEach(i => { if(i.s < s + len - 1e-6 && i.e > s + 1e-6) k.push(i.kind === 'absenz' ? `${P[pfMid]?.name ? first(P[pfMid].name) + ': ' : ''}${i.title || 'Absenz'}` : `schon geplant: ${labOf(i)}`); });
         if((FER_GRAU || []).some(([a, b]) => p.fdTag >= a && p.fdTag < b)) k.push('Betriebsferien'); else if(isOff(p.fdTag)) k.push(FEIER.get(p.fdTag) || 'Feiertag');
-        if(s + len > p.fdTag + 11 / 12 + 1e-6) k.push('Tag zu voll'); if(k.length) konf = [...new Set(k)]; }
+        if(s + len > p.fdTag + (p.q ? 1 : 11 / 12) + 1e-6) k.push('Tag zu voll'); if(k.length) konf = [...new Set(k)]; }
       fixT[p.fdTag] = s + len; out.push({ p, s, e: s + len, fix: true, konf }); bl.push([s, s + len]); });
     list = list.filter(p => p.fdTag == null);
     // Dicht packen (2026-12-05): Arbeitstag 07–17; passt ein Kunde nicht mehr ganz in den Tag, läuft er am nächsten Morgen weiter
     // (nicht übers Wochenende/Feiertag). Kein Nachrücken: Start frühestens am Montag der eigenen Woche, auch wenn die schon vorbei ist.
-    const ende = (s, len) => { let d = Math.floor(s), t = s, rest = len; for(let g = 0; g < 60; g++){ const av = d + 11 / 12 - t; if(rest <= av + 1e-6) return t + rest; rest -= Math.max(0, av); d++; if(isOff(d)) return null; t = d + 1 / 12; } return null; };
+    const ende = (s, len, q) => { const A = q ? 0 : 1 / 12, B = q ? 1 : 11 / 12; let d = Math.floor(s), t = s, rest = len; for(let g = 0; g < 60; g++){ const av = d + B - t; if(rest <= av + 1e-6) return t + rest; rest -= Math.max(0, av); d++; if(isOff(d)) return null; t = d + A; } return null; };
     // Einpassen nach Grösse (2026-12-06): pro Block (Woche + Standardarbeit) die grossen Kunden zuerst, jeder an den frühesten freien Platz
     // ab Blockbeginn; kleine füllen danach die Lücken. Was nicht passt, kommt auf die nächsten freien Tage (Block wird länger).
     // Blockbeginn = Montag der eigenen Woche bzw. Ende des vorherigen Blocks derselben Woche – nie hinter den Block einer früheren Woche geschoben.
     const occ = bl.slice();
-    const platz = (p, ab) => { const len = p.min / 60 / 12; let c = ab;
-      for(let g = 0; g < 600; g++){ const d = Math.floor(c);
-        if(isOff(d)){ c = d + 1 + 1 / 12; continue; }
-        if(c > d + 10 / 12 + 1e-6){ c = d + 1 + 1 / 12; continue; } /* weniger als 1 Std. übrig: nächster Tag */
-        if(c < d + 1 / 12) c = d + 1 / 12;
-        const e = ende(c, len); if(e == null){ c = d + 1 + 1 / 12; continue; }
-        const k = occ.filter(([a, b]) => a < e - 1e-6 && b > c + 1e-6); if(k.length){ const b = Math.max(...k.map(x => x[1])); c = b - Math.floor(b) < 1e-6 ? b + 1 / 12 : b; continue; }
+    const platz = (p, ab) => { const len = p.len, A = p.q ? 0 : 1 / 12, B = p.q ? 1 : 11 / 12; let c = ab;
+      for(let g = 0; g < 600; g++){ const d = Math.floor(c + 1e-9);
+        if(isOff(d)){ c = d + 1 + A; continue; }
+        if(c > d + B - 1 / 12 + 1e-6){ c = d + 1 + A; continue; } /* weniger als 1 Std. übrig: nächster Tag */
+        if(c < d + A) c = d + A;
+        if(p.q) c = Math.ceil(c * 4 - 1e-6) / 4; /* Vierteltage: Start auf Viertel */
+        const e = ende(c, len, p.q); if(e == null){ c = d + 1 + A; continue; }
+        const k = occ.filter(([a, b]) => a < e - 1e-6 && b > c + 1e-6); if(k.length){ const b = Math.max(...k.map(x => x[1])); c = b - Math.floor(b) < 1e-6 ? b + A : b; continue; }
         return [c, e]; }
       return [ab, ab + len]; };
     const bloecke = []; list.forEach(p => { const g = `${p.mon}|${p.res || ''}|${ak(p)}`; const l = bloecke[bloecke.length - 1]; if(l && l.g === g) l.l.push(p); else bloecke.push({ g, mon: p.mon, l: [p] }); });
     const wEnde = {};
-    bloecke.forEach(({ mon, l }) => { const ab = Math.max(mon + 1 / 12, wEnde[mon] ?? -Infinity);
+    bloecke.forEach(({ mon, l }) => { const ab = Math.max(mon, wEnde[mon] ?? -Infinity); /* Tagesbeginn setzt platz() je nach Art */
       l.map((p, i) => [p, i]).sort((a, b) => b[0].min - a[0].min || a[1] - b[1]).forEach(([p]) => {
         const [s, e] = platz(p, ab); occ.push([s, e]); out.push({ p, s, e });
         wEnde[mon] = Math.max(wEnde[mon] ?? -Infinity, e); }); });
@@ -4160,7 +4167,7 @@ function computeProv(){
 // Pflege-Vorschlag: Systemfarbe; nur wenn in der Notiz zum Vorschlag ein Projektleiter gesetzt ist, dessen Farbe (2026-11-27)
 const provFarbe = p => P[VNOT[p.id]?.pl]?.farbe || SYSTEM;
 function provBars(key){ return (PROVLAY[key] || []).map(x => { const p = x.p, k = KUNDEN[p.kid]; const l = X(x.s) + 1, w = Math.max(4, XW(x.s, x.e) - 2), fc = provFarbe(p);
-  const tip = `${kName(k)} · ${p.kat.name}\n${k?.ort || ''} · KW ${p.w} · ${fmtN(p.min / 60)} Std.\n${p.arb.join(', ')}\nZu planen${x.fix ? `
+  const tip = `${provTip(p, k)}\nZu planen${x.fix ? `
 Fixer Tag: ${WD[p.fd % 7]}` : ""}${p.fixe ? '\nFixe Woche' : ''}${p.fehlt ? '\nZeit fehlt im Pflege-Tool – 1 Std. angenommen' : ''}${VNOT[p.id]?.n ? '\nNotiz: ' + VNOT[p.id].n : ''}`;
   return `<div class="bar prov${p.fehlt ? ' nozeit' : ''}${x.konf ? ' konf' : ''}" data-prov="${p.id}" style="left:${l}px;width:${w}px;border:${x.konf ? '1.5px solid var(--red)' : '1px solid ' + fc};background:${strichBg(fc)}" title="${esc((x.konf ? 'Konflikt: ' + x.konf.join(', ') + '\nWegziehen oder Rechtsklick › Termin löschen\n\n' : '') + tip)}">${x.konf ? '<span class="konfx">!</span>' : ''}${w > 16 ? `<span class="t" style="left:${x.konf ? 13 : 3}px;width:auto;max-width:${w - (x.konf ? 16 : 6)}px;background:#fff;padding:0 2px">${esc(kShort(k))}</span>` : ''}${x.fix && w > 24 ? `<span class="panm pfix" aria-label="Fixer Tag">${I('lock')}</span>` : ''}</div>`; }).join(''); }
 // Rechtsklick auf einen Pflege-Vorschlag mit Konflikt: nur «Termin löschen» (gilt für dieses Jahr, nächstes Jahr kommt er wieder);
@@ -4895,7 +4902,7 @@ function bindWindow(){
           const g = vorratLageAm(vz, e.clientX - (d.x0 - d.rect.left), e.clientY); if(!g) return; const alt = { z: VNOT[p.id]?.z ?? null, a: VNOT[p.id]?.a ?? null };
           if(await vnotSpeichern(p, { z: g.zeile, a: g.start })){ renderRows(); toast('Umgelegt', async () => { await vnotSpeichern(p, alt); renderRows(); }); } return; } }
       const p = PROV.find(x => x.id === d.pid); const ln = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lane[data-mid]');
-      if(p && ln && canEdit(ln.dataset.mid) && P[ln.dataset.mid]){ const len = p.min / 60 / 12; const s = zoom === 'tag' || zoom === 'woche' ? Math.round(uAt(e.clientX) * 48) / 48 : Math.floor(uAt(e.clientX)) + 1 / 12;
+      if(p && ln && canEdit(ln.dataset.mid) && P[ln.dataset.mid]){ const len = p.len; const s = zoom === 'tag' || zoom === 'woche' ? Math.round(uAt(e.clientX) * 48) / 48 : p.q ? Math.floor(uAt(e.clientX) * 4 + 1e-9) / 4 : Math.floor(uAt(e.clientX)) + 1 / 12;
         const oben = ln.dataset.off !== '1', okZ = oben, fwZ = false; // Zeile bestimmt: Hauptzeile = fix, Zeile «offen» = offen (Entscheid 2026-11-27) // fixe Woche mit Anmeldung: oben, aber gestrichelt // Personenzeile = abgemacht, offene Linie = offen
         const tmp = { id: '_tmp', mid: ln.dataset.mid, kind: 'termin', s: r48(s), e: r48(s + len), title: '', ok: okZ, _prov: true }; // erst prüfen (Regel C)
         const pr = await ablegen(tmp, pruefeSpanne(tmp, tmp.s, tmp.e, tmp.mid), { x: e.clientX, y: e.clientY }, false); renderRows();
@@ -5605,7 +5612,7 @@ function openProvPanel(pid){
   const darf = team ? PERSONEN.some(x => x.aktiv && canEdit(x.id) && x.gruppe_id === gid) : canEdit(p.lane.slice(2));
   $('side').innerHTML = `<aside class="sidepanel">
     <div class="sd-head"><div class="offenhd" title="Auftrag zu planen, wandert mit"><h3>${esc(kName(k))}</h3>${kOrt(k) ? `<div class="small muted">${I('pin').replace('class="i"', 'class="i" style="width:12px;height:12px;vertical-align:-2px"')} ${esc(kOrt(k))}</div>` : ''}</div><button class="icon-btn" id="pX" aria-label="Schliessen">${I('x')}</button></div>
-    <div class="kopf2"><b>${esc(wer || '')}</b> · <b>${fmtN(p.min / 60)} Std.</b></div>
+    <div class="kopf2"><b>${esc(wer || '')}</b> · <b>Geplant ${planTxtP(p)}</b></div><div class="small muted">Erfahrungswert ${fmtN(p.min / 60)} Std.</div>
     <label class="zst">Zuständig<select id="vPl" ${darf ? '' : 'disabled'}><option value="">– selber abgemacht –</option>${PERSONEN.filter(x => x.ist_projektleiter && x.aktiv).map(x => `<option value="${x.id}"${x.id === VNOT[p.id]?.pl ? ' selected' : ''}>${esc(plKurz(x))}</option>`).join('')}</select></label>
     <div class="fld"><label>Notiz</label><textarea id="vNotiz" placeholder="z. B. Kunde ruft zurück, nur vormittags, Schlüssel holen …">${esc(VNOT[p.id]?.n || '')}</textarea><span class="small muted" id="vSave"></span></div>
     ${pflegeHTML(p.kid, p.kk, p.mon, p.b)}
