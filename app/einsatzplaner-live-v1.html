@@ -2714,7 +2714,7 @@ function openMark(m, rect){
     const row = { person_id: m.person_id, tag: m.tag, teil, art, lieferant: art === 'liefer' && mkLief(m.person_id) ? lief : null, text: pop.querySelector('#mkT').value.trim() || null }; closePop();
     const { data, error } = neu ? await sb.from('planer_markierung').insert({ ...row, erstellt_von: ME }).select().single() : await sb.from('planer_markierung').update(row).eq('id', m.id).select().single();
     if(error) return fehler(error, 'Markierung'); MARK = MARK.filter(x => x.id !== data.id).concat([data]); renderRows(); };
-  const del = pop.querySelector('#mkDel'); if(del) del.onclick = () => { closePop(); bestaetige('Markierung löschen?', `<div>${esc(MARKART[m.art] || '')} · ${esc(dLab(fromIso(m.tag)))}</div>`, 'Löschen', async () => {
+  const del = pop.querySelector('#mkDel'); if(del) del.onclick = async () => { closePop(); if(m.serie_id){ if(!await serieVorLoeschen(m.serie_id, fromIso(m.tag))) return; const { error } = await sb.from('planer_markierung').delete().eq('id', m.id); if(error) return fehler(error); MARK = MARK.filter(x => x.id !== m.id); renderRows(); return; } bestaetige('Markierung löschen?', `<div>${esc(MARKART[m.art] || '')} · ${esc(dLab(fromIso(m.tag)))}</div>`, 'Löschen', async () => {
     const { error } = await sb.from('planer_markierung').delete().eq('id', m.id); if(error) return fehler(error); MARK = MARK.filter(x => x.id !== m.id); renderRows(); }); };
 }
 // Neue Markierung am angeklickten Tag, vorbelegt «ganzer Tag»
@@ -2911,6 +2911,25 @@ async function serieAnlegen(f, wer){
   renderRows(); const ausl = [belegtAbs ? `${belegtAbs} wegen Ferien/Frei` : '', belegtT ? `${belegtT} wegen bestehender Termine` : '', falsch ? `${falsch} passt nicht in die Zeile` : ''].filter(Boolean).join(', '); toast(`Serie angelegt: ${n} Einträge${ausl ? ` (ausgelassen: ${ausl})` : ''}`); return true;
 }
 const serieFrage = sid => bestaetige('Ganze Serie löschen?', `<div>${EINS.filter(o => o.serie === sid).length + MARK.filter(o => o.serie_id === sid).length} Einträge dieser Serie werden gelöscht.</div>`, 'Löschen', () => serieLoeschen(sid));
+// Einzelnen Serien-Eintrag löschen (2026-12-07): fragen nur diesen / diesen und alle folgenden / ganze Serie. Vergangene bleiben bei «folgende» stehen.
+function serieWahl(was, tag){ return new Promise(res => {
+  const sid = was, n = EINS.filter(o => o.serie === sid).length + MARK.filter(o => o.serie_id === sid).length, nf = EINS.filter(o => o.serie === sid && o.s >= tag - 1e-6).length + MARK.filter(o => o.serie_id === sid && fromIso(o.tag) >= tag).length;
+  const d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<div class="in" style="max-width:400px" role="dialog" aria-modal="true" aria-label="Serien-Eintrag löschen"><b style="font-size:15px">Eintrag einer Serie löschen</b><div class="small muted">${esc(dLab(tag))} gehört zu einer Serie mit ${n} Einträgen.</div>
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="btn btn-ghost" data-w="nur" style="justify-content:flex-start">Nur diesen löschen</button><button class="btn btn-ghost" data-w="folgende" style="justify-content:flex-start">Diesen und alle folgenden löschen (${nf})</button><button class="btn btn-ghost" data-w="alle" style="justify-content:flex-start;color:var(--danger)">Ganze Serie löschen (${n})</button></div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn btn-ghost" data-w="">Abbrechen</button></div></div>`;
+  document.body.appendChild(d); const zu = w => { d.remove(); res(w || null); };
+  d.querySelectorAll('[data-w]').forEach(b => b.onclick = () => zu(b.dataset.w)); d.onclick = e => { if(e.target === d) zu(null); }; d.onkeydown = e => { if(e.key === 'Escape') zu(null); };
+  d.querySelector('[data-w="nur"]').focus(); }); }
+async function serieAbLoeschen(sid, tag){
+  const e1 = await sb.from('planer_einsatz').delete().eq('serie_id', sid).gte('beginn', (() => { const x = dDate(tag); x.setHours(0, 0, 0, 0); return x.toISOString(); })()), e2 = await sb.from('planer_markierung').delete().eq('serie_id', sid).gte('tag', isoDate(tag));
+  if(e1.error || e2.error) return fehler(e1.error || e2.error, 'Serie löschen');
+  const weg = EINS.filter(x => x.serie === sid && x.s >= tag - 1e-6), abs = weg.filter(x => x.kind === 'absenz'), ids = new Set(weg.map(x => x.id)), nm = MARK.filter(x => x.serie_id === sid && fromIso(x.tag) >= tag).length;
+  EINS = EINS.filter(x => !ids.has(x.id)); MARK = MARK.filter(x => !(x.serie_id === sid && fromIso(x.tag) >= tag));
+  for(const a of abs) await ausgleich(null, { s: a.s, e: a.e, mid: a.mid }); closePanel(); renderRows(); toast(`Ab ${dLab(tag)} gelöscht (${weg.length + nm} Einträge)`); }
+// true = weiter normal (nur diesen) löschen
+async function serieVorLoeschen(sid, tag){ if(!sid) return true; const w = await serieWahl(sid, tag); if(!w) return false;
+  if(w === 'alle'){ await serieLoeschen(sid); return false; } if(w === 'folgende'){ await serieAbLoeschen(sid, tag); return false; } return true; }
 async function serieLoeschen(sid){
   const e1 = await sb.from('planer_einsatz').delete().eq('serie_id', sid), e2 = await sb.from('planer_markierung').delete().eq('serie_id', sid);
   if(e1.error || e2.error) return fehler(e1.error || e2.error, 'Serie löschen');
@@ -2941,6 +2960,7 @@ function mkMenu(m, rect){
   pop.querySelector('#mmE').onclick = () => { closePop(); openMark(m, rect); };
   pop.querySelector('#mmC').onclick = () => { closePop(); MKCOPY = { art: m.art, teil: m.teil, text: m.text || null, lieferant: m.lieferant || null, kat: mkKat(m.person_id) }; lsSet('mkCopy', MKCOPY); toast(`${MARKART[m.art]} kopiert – Rechtsklick auf einen Tag zum Einfügen`); };
   const d = pop.querySelector('#mmD'); if(d) d.onclick = async () => { closePop(); // ohne Rückfrage, dafür Rückgängig
+    if(m.serie_id && !await serieVorLoeschen(m.serie_id, fromIso(m.tag))) return;
     const { error } = await sb.from('planer_markierung').delete().eq('id', m.id); if(error) return fehler(error); MARK = MARK.filter(x => x.id !== m.id); renderRows();
     const { id, ...rest } = m; toast(`${MARKART[m.art] || 'Icon'} gelöscht`, async () => { const { data, error: e2 } = await sb.from('planer_markierung').insert({ ...rest, id }).select().single(); if(e2) return fehler(e2); MARK.push(data); renderRows(); }); };
 }
@@ -5254,6 +5274,7 @@ async function hilfeTeilen(it){
 async function hilfeWeg(neu){ const ids = [neu, ...(neu._teile || [])].map(x => x.id); const { error } = await sb.from('planer_einsatz').delete().in('id', ids);
   if(error) return fehler(error, 'Löschen'); EINS = EINS.filter(x => !ids.includes(x.id)); closePanel(); render(); }
 async function loescheEinsatz(it){
+  if(it.serie && !await serieVorLoeschen(it.serie, Math.floor(it.s + 1e-9))) return;
   if(internGeschwister(it).length){ const w = await internFrage(it, 'löschen'); if(!w) return; /* verbundene Intern-Balken (2026-11-30) */
     if(w === 'alle'){ const ids = [it, ...internGeschwister(it)].map(x => x.id); const { error } = await sb.from('planer_einsatz').delete().in('id', ids); if(error) return fehler(error, 'Löschen');
       EINS = EINS.filter(x => !ids.includes(x.id)); closePanel(); render(); toast(`${titleOf(it)}: bei allen ${ids.length} gelöscht`); return; } }
