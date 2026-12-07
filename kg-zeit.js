@@ -105,8 +105,9 @@
   // Verlauf vom Anker bis «bis»: pro Tag Saldo (Minuten) und Ferien-Rest am Abend
   Z.verlauf = (D, id, bis) => {
     const A = Z.anker(D, id, bis), map = new Map(), b = D.benutzer.get(id);
+    // Ohne Startsaldo/Abschluss: gerechnet wird erst ab dem ersten erfassten Tag (nicht ab Eintritt, sonst lauter Minus)
     let start = A.art !== 'ohne' ? A.datum : null;
-    if(!start){ const t = [...(D.tage.get(id) || new Map()).keys()].sort()[0]; start = t || null; if(t && (!A.datum || t > A.datum)) A.datum = A.datum || t; }
+    if(!start){ start = [...(D.tage.get(id) || new Map()).keys()].sort()[0] || null; A.datum = start; }
     const res = { anker: A, start, tage: map, saldo: A.saldo, ferien: A.ferien, aus: b && b.austritt || null };
     if(!A.datum) return res;
     const ende = b && b.austritt && b.austritt < bis ? b.austritt : bis;
