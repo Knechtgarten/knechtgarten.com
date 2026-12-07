@@ -1,0 +1,173 @@
+/* kg-zeit.js – Zeiterfassung «Zeit»: gemeinsame Rechnung für Handy (zeit-live-v1), Planer-Reiter «Personal» und Kachel «Anstellung & Zeit».
+   Soll pro Tag aus zeit_anstellung (Minuten pro Wochentag, ab Datum), Feiertage (planer_feiertag) = Soll 0.
+   Abwesenheiten aus dem Planer (planer_einsatz art 'absenz'), Wirkung aus planer_absenz_typ.zeit_wirkung:
+     ferien = Soll erfüllt + Ferientage, bezahlt = Soll erfüllt, kompensation = nichts (Saldo sinkt), unbezahlt = Soll fällt weg.
+   Saldo läuft ab dem letzten Anker: Startsaldo (zeit_korrektur art 'start') oder Jahresabschluss (zeit_abschluss, gilt ab 1.1. Folgejahr).
+   Ferien: am Anker der Rest des Jahres anteilig, jeden 1.1. der volle Jahresanspruch (Wochen × 5 × Pensum, 5 Wo., ab dem Jahr mit 50 J. 6 Wo.).
+   Nach dem Austritt wird nichts mehr gerechnet. 2026-12-07 */
+(function(){
+  const Z = window.KGZeit = {};
+  const pad = n => String(n).padStart(2, '0');
+  const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const WKEY = [null, 'min_mo', 'min_di', 'min_mi', 'min_do', 'min_fr', 'min_sa'];
+  Z.MON = MON; Z.WT = WT; Z.WKEY = WKEY; Z.STD = 504;   // 8:24 = 42 Std./Woche bei 100 %
+  Z.ds = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  Z.pd = s => { const [y, m, t] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, t); };
+  Z.add = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  Z.addS = (s, n) => Z.ds(Z.add(Z.pd(s), n));
+  Z.heute = () => Z.ds(new Date());
+  Z.montag = d => { const x = Z.add(d, -((d.getDay() + 6) % 7)); x.setHours(0, 0, 0, 0); return x; };
+  Z.kw = d => { const t = new Date(d); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7); const j = new Date(t.getFullYear(), 0, 4); return 1 + Math.round(((t - j) / 864e5 - 3 + (j.getDay() + 6) % 7) / 7); };
+  // Minuten → «8:45», mit vz «+1:15» / «−0:30»
+  Z.hm = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const neg = m < 0, a = Math.abs(m), s = `${Math.floor(a / 60)}:${pad(a % 60)}`; return neg ? '−' + s : vz && a ? '+' + s : s; };
+  Z.tm = t => t ? +String(t).slice(0, 2) * 60 + +String(t).slice(3, 5) : null;   // '07:15:00' → 435
+  Z.tt = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  Z.tg = n => { const r = Math.round(n * 100) / 100; return String(r).replace('.', ','); };   // Ferientage «14,5»
+  Z.datum = s => { const d = Z.pd(s); return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`; };
+  Z.tagTxt = s => { const d = Z.pd(s); return `${WT[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`; };
+  Z.ist = r => r ? Math.max(0, Z.tm(r.ende) - Z.tm(r.beginn) - (r.znueni_min || 0) - (r.mittag_min || 0)) : 0;
+  Z.name = b => b ? (b.anzeigename || b.email || '') : '';
+  Z.wochenSoll = a => a ? WKEY.slice(1, 6).reduce((s, k) => s + (+a[k] || 0), 0) + (+a.min_sa || 0) : Z.STD * 5;
+
+  async function alle(q){ const out = []; for(let i = 0; ; i += 1000){ const { data, error } = await q().range(i, i + 999); if(error) throw error; out.push(...(data || [])); if(!data || data.length < 1000) return out; } }
+
+  // Daten für Personen (benutzer-IDs) laden; Tage ab dem frühesten Anker bis «bis»
+  Z.lade = async (sb, ids, von, bis) => {
+    ids = [...new Set(ids.filter(Boolean))];
+    const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), von, bis };
+    if(!ids.length) return D;
+    const [b, an, ko, ab, ty, fe, pp] = await Promise.all([
+      alle(() => sb.from('benutzer').select('id,anzeigename,email,geburtsdatum,eintritt,austritt,aktiv,pensum').in('id', ids)),
+      alle(() => sb.from('zeit_anstellung').select('*').in('benutzer_id', ids).order('ab')),
+      alle(() => sb.from('zeit_korrektur').select('*').in('benutzer_id', ids).order('datum').order('erstellt_am')),
+      alle(() => sb.from('zeit_abschluss').select('*').in('benutzer_id', ids).order('jahr')),
+      alle(() => sb.from('planer_absenz_typ').select('name,zeit_wirkung,grauton,gestreift')),
+      alle(() => sb.from('planer_feiertag').select('datum,name')),
+      alle(() => sb.from('planer_person').select('id,benutzer_id,name').in('benutzer_id', ids))]);
+    const grp = (rows, k) => { const m = new Map(ids.map(i => [i, []])); rows.forEach(r => m.get(r[k])?.push(r)); return m; };
+    b.forEach(x => D.benutzer.set(x.id, x)); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id');
+    ty.forEach(t => D.typen.set(t.name.toLowerCase(), t)); fe.forEach(f => D.feier.set(String(f.datum).slice(0, 10), f.name));
+    pp.forEach(p => { if(!D.pers.has(p.benutzer_id)) D.pers.set(p.benutzer_id, []); D.pers.get(p.benutzer_id).push(p.id); });
+    let v0 = von; ids.forEach(id => { const a = Z.anker(D, id, bis); if(a.datum && a.datum < v0) v0 = a.datum; }); D.ab = v0;
+    const pids = [...D.pers.values()].flat();
+    const [tg, ae] = await Promise.all([
+      alle(() => sb.from('zeit_tag').select('*').in('benutzer_id', ids).gte('tag', v0).lte('tag', bis).order('tag')),
+      pids.length ? alle(() => sb.from('planer_einsatz').select('id,person_id,beginn,ende,titel').eq('art', 'absenz').in('person_id', pids)
+        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', v0 + 'T00:00:00').order('beginn')) : []]);
+    ids.forEach(i => { D.tage.set(i, new Map()); D.abs.set(i, []); });
+    tg.forEach(r => D.tage.get(r.benutzer_id)?.set(r.tag, r));
+    const pzb = new Map(); D.pers.forEach((l, bid) => l.forEach(p => pzb.set(p, bid)));
+    ae.forEach(r => { const bid = pzb.get(r.person_id); if(bid) D.abs.get(bid).push({ s: new Date(r.beginn), e: new Date(r.ende), titel: r.titel || 'Abwesend' }); });
+    return D;
+  };
+
+  // Anker = letzter Startsaldo oder Jahresabschluss bis «bis»
+  Z.anker = (D, id, bis) => {
+    let a = null;
+    (D.absch.get(id) || []).forEach(x => { const d = `${x.jahr + 1}-01-01`; if(d <= bis && (!a || d > a.datum)) a = { datum: d, saldo: x.saldo_min, ferien: +x.ferien_rest, art: 'abschluss', jahr: x.jahr }; });
+    (D.korr.get(id) || []).forEach(x => { if(x.art === 'start' && x.datum <= bis && (!a || x.datum >= a.datum)) a = { datum: x.datum, saldo: x.std_min, ferien: +x.ferien_tage, art: 'start', id: x.id }; });
+    if(a) return a;
+    const b = D.benutzer.get(id), an = (D.anst.get(id) || [])[0];
+    return { datum: (b && b.eintritt) || (an && an.ab) || null, saldo: 0, ferien: 0, art: 'ohne' };
+  };
+  Z.anstAm = (D, id, s) => { let a = null; (D.anst.get(id) || []).forEach(x => { if(x.ab <= s) a = x; }); return a; };
+  Z.ferienWochen = (D, id, s, a) => { if(a && a.ferien_wochen != null) return +a.ferien_wochen; const g = D.benutzer.get(id)?.geburtsdatum; return g && +s.slice(0, 4) - +String(g).slice(0, 4) >= 50 ? 6 : 5; };
+  Z.angestellt = (D, id, s) => { const b = D.benutzer.get(id); return !(b && ((b.eintritt && s < b.eintritt) || (b.austritt && s > b.austritt))); };
+  // Ferienanspruch (Tage) für die Tage von a bis e (inklusive), anteilig
+  Z.anspruch = (D, id, a, e) => { let sum = 0;
+    for(let s = a; s <= e; s = Z.addS(s, 1)){ if(!Z.angestellt(D, id, s)) continue; const an = Z.anstAm(D, id, s), y = +s.slice(0, 4), n = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365;
+      sum += Z.ferienWochen(D, id, s, an) * 5 * (an ? +an.pensum : 100) / 100 / n; }
+    return sum; };
+  // Abwesenheiten an einem Tag (Anteil 0–1 vom Planer-Tag 06–18 Uhr)
+  Z.absTag = (D, id, s) => { const d0 = Z.pd(s); d0.setHours(6, 0, 0, 0); const d1 = new Date(d0); d1.setHours(18, 0, 0, 0); const out = []; let summe = 0;
+    (D.abs.get(id) || []).forEach(x => { const ov = Math.min(+x.e, +d1) - Math.max(+x.s, +d0); if(ov <= 0) return;
+      let an = Math.min(1, Math.round(ov / 432e5 * 4) / 4) || .25; an = Math.min(an, 1 - summe); if(an <= 0) return; summe += an;
+      const t = D.typen.get(String(x.titel).toLowerCase()) || D.typen.get(String(x.titel).toLowerCase().split(/[\s(]/)[0]); out.push({ name: x.titel, anteil: an, w: t ? t.zeit_wirkung : 'bezahlt' }); });
+    return out; };
+  // Ein Tag: Soll, Ist, Gutschrift (Abwesenheit), Differenz, Ferientage, fehlt
+  Z.tag = (D, id, s, start) => {
+    const heute = Z.heute(), r = D.tage.get(id)?.get(s) || null, fei = D.feier.get(s) || null;
+    const o = { d: s, r, fei, ist: Z.ist(r), soll: 0, basis: 0, gut: 0, fer: 0, diff: 0, abs: [], fehlt: false, aus: !Z.angestellt(D, id, s) };
+    if(o.aus) return o;
+    const a = Z.anstAm(D, id, s), wd = Z.pd(s).getDay(), k = WKEY[wd];
+    o.basis = !k ? 0 : a ? (+a[k] || 0) : (wd >= 1 && wd <= 5 ? Z.STD : 0);
+    o.soll = fei ? 0 : o.basis; const s0 = o.soll;
+    o.abs = Z.absTag(D, id, s);
+    const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / 5 : Z.STD;
+    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') o.gut += m; });
+    o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
+    const offen = Math.max(0, o.soll - o.gut);
+    if(r || s < heute) o.diff = o.ist + o.gut - o.soll; else o.diff = 0;
+    o.fehlt = !r && offen > 0 && s < heute && !!start && s >= start;
+    return o;
+  };
+  // Verlauf vom Anker bis «bis»: pro Tag Saldo (Minuten) und Ferien-Rest am Abend
+  Z.verlauf = (D, id, bis) => {
+    const A = Z.anker(D, id, bis), map = new Map(), b = D.benutzer.get(id);
+    let start = A.art !== 'ohne' ? A.datum : null;
+    if(!start){ const t = [...(D.tage.get(id) || new Map()).keys()].sort()[0]; start = t || null; if(t && (!A.datum || t > A.datum)) A.datum = A.datum || t; }
+    const res = { anker: A, start, tage: map, saldo: A.saldo, ferien: A.ferien, aus: b && b.austritt || null };
+    if(!A.datum) return res;
+    const ende = b && b.austritt && b.austritt < bis ? b.austritt : bis;
+    let saldo = A.saldo, fer = A.ferien;
+    const korr = (D.korr.get(id) || []).filter(k => k.art === 'korrektur' && k.datum >= A.datum);
+    for(let s = A.datum; s <= ende; s = Z.addS(s, 1)){
+      if(s === A.datum || s.slice(5) === '01-01') fer += Z.anspruch(D, id, s, s.slice(0, 4) + '-12-31');
+      const t = Z.tag(D, id, s, start); saldo += t.diff; fer -= t.fer;
+      let k = 0, kf = 0; korr.forEach(x => { if(x.datum === s){ k += x.std_min; kf += +x.ferien_tage; } }); saldo += k; fer += kf; t.korr = k; t.korrF = kf;
+      t.saldo = saldo; t.ferien = fer; map.set(s, t);
+    }
+    res.saldo = saldo; res.ferien = fer; return res;
+  };
+  // Stand an einem Tag (Abend)
+  Z.stand = (V, s) => { let best = null; V.tage.forEach((t, d) => { if(d <= s) best = t; }); return best ? { saldo: best.saldo, ferien: best.ferien } : { saldo: V.anker.saldo, ferien: V.anker.ferien }; };
+  // Monat: Tage + Summen
+  Z.monat = (D, id, V, y, m) => {
+    const a = `${y}-${pad(m + 1)}-01`, e = Z.ds(new Date(y, m + 1, 0)), vor = Z.stand(V, Z.addS(a, -1)), tage = [];
+    let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, fehlt = 0;
+    for(let s = a; s <= e; s = Z.addS(s, 1)){ const t = V.tage.get(s) || Z.tag(D, id, s, V.start); tage.push(t);
+      if(t.aus) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; }
+    const nach = Z.stand(V, e);
+    return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
+  };
+  Z.abk = n => { const t = String(n || ''); return /^ferien/i.test(t) ? 'F' : /^krank/i.test(t) ? 'K' : /^unfall/i.test(t) ? 'U' : /^frei/i.test(t) ? 'Fr' : /^schul/i.test(t) ? 'S' : /^milit/i.test(t) ? 'M' : t.slice(0, 2); };
+
+  // Stempelkarte (Monat) als druckbares Blatt → im Druckfenster «Als PDF speichern»
+  Z.stempelkarte = (D, id, V, y, m) => {
+    const M = Z.monat(D, id, V, y, m), b = D.benutzer.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const zeile = t => { const r = t.r, we = !t.basis && !r && !t.abs.length;
+      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
+      return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}"><td>${Z.tagTxt(t.d)}</td><td>${r ? r.beginn.slice(0, 5) : ''}</td><td>${r ? r.ende.slice(0, 5) : ''}</td><td>${r ? Z.hm(r.znueni_min) : ''}</td><td>${r ? Z.hm(r.mittag_min) : ''}</td>`
+        + `<td class="r">${r ? Z.hm(t.ist) : ''}</td><td class="r">${t.soll ? Z.hm(t.soll) : ''}</td><td class="r">${t.diff ? Z.hm(t.diff, true) : ''}</td><td>${t.fehlt ? 'fehlt · ' : ''}${esc(abw)}</td></tr>`; };
+    return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Stempelkarte ${MON[m]} ${y} – ${esc(Z.name(b))}</title><style>
+@page{size:A4 portrait;margin:14mm 12mm}
+body{font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:#323E4E;margin:0}
+h1{font-size:16pt;font-weight:600;margin:0 0 2px}
+.kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #323E4E;padding-bottom:6px;margin-bottom:10px}
+.kopf small{color:#8B9097}
+table{width:100%;border-collapse:collapse;font-size:9.5pt}
+th{text-align:left;font-weight:600;color:#8B9097;border-bottom:1px solid #C9CED4;padding:3px 4px}
+td{padding:2.5px 4px;border-bottom:1px solid #EEF1F4;vertical-align:top}
+.r{text-align:right;font-variant-numeric:tabular-nums}
+tr.we td{color:#8B9097;background:#F5F7F9}
+tr.fehlt td{color:#9A3B2E}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:4px 28px;margin-top:12px;font-size:10pt}
+.sum div{display:flex;justify-content:space-between;border-bottom:1px solid #EEF1F4;padding:2px 0}
+.sum b{font-variant-numeric:tabular-nums}
+.fuss{margin-top:18px;font-size:8pt;color:#8B9097}
+</style></head><body>
+<div class="kopf"><div><h1>Stempelkarte ${MON[m]} ${y}</h1><b>${esc(Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
+<table><thead><tr><th>Tag</th><th>Beginn</th><th>Ende</th><th>Znüni</th><th>Mittag</th><th class="r">Ist</th><th class="r">Soll</th><th class="r">+/−</th><th>Abwesenheit · Notiz</th></tr></thead>
+<tbody>${M.tage.filter(t => !t.aus).map(zeile).join('')}</tbody></table>
+<div class="sum">
+<div><span>Soll</span><b>${Z.hm(M.soll)}</b></div><div><span>Saldo Monatsbeginn</span><b>${Z.hm(M.saldo0, true)}</b></div>
+<div><span>Gearbeitet</span><b>${Z.hm(M.ist)}</b></div><div><span>Differenz Monat${M.korr ? ' (inkl. Korrekturen)' : ''}</span><b>${Z.hm(M.diff + M.korr, true)}</b></div>
+<div><span>Abwesenheiten (bezahlt)</span><b>${Z.hm(M.gut)}</b></div><div><span>Saldo Monatsende</span><b>${Z.hm(M.saldo1, true)}</b></div>
+<div><span>Ferien bezogen</span><b>${Z.tg(M.fer)} T</b></div><div><span>Ferien Rest</span><b>${Z.tg(M.ferien1)} T</b></div>
+</div>
+<p class="fuss">Erstellt am ${Z.datum(Z.heute())}${M.fehlt ? ` · ${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} nicht erfasst` : ''}</p>
+</body></html>`;
+  };
+  Z.drucken = html => { const w = window.open('', '_blank'); if(!w) return alert('Bitte Pop-ups für diese Seite erlauben.'); w.document.open(); w.document.write(html); w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 300); };
+})();
