@@ -537,7 +537,7 @@ tr.offertenrow .det section:not(.kk) h4{color:var(--muted);}
       <button type="button" data-m="pj">Projekte</button>
     </span>
     <div class="addbtn-row">
-      <div style="display:none"><span class="ebstand" id="ebStand"></span><button type="button" class="btn kg-neben" id="ebAbgleichBtn">Alles aus Easybill holen</button><button type="button" class="btn kg-neben" id="ordZuordBtn">Drive-Ordner zuordnen</button></div>
+      <div style="display:none"><span class="ebstand" id="ebStand"></span><button type="button" class="btn kg-neben" id="ebAbgleichBtn">Alles aus Easybill holen</button></div>
       <button type="button" class="btn kg-haupt" id="kundeNeuBtn" data-kg-seite="rechts" data-kg-recht="offerten.kunden.erstellen">+ Neuer Kontakt</button>
     </div>
     <div class="ksuchzeile">
@@ -1722,115 +1722,6 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   if(b.dataset.gverb){ try { await KGD.googleVerbinden(); GOOGLE_OK = true; Object.keys(ORDNER_K).forEach(id => delete ORDNER_K[id]); renderKundenTable(); } catch(err){ showToast(err.message, true); } return; }
   const k = KUNDEN.find(x => x.id === (b.dataset.ordneu || b.dataset.ordverk)); if(!k) return;
   if(b.dataset.ordneu) ordnerAnlegen(k); else ordnerVerknuepfenDlg(k); }, true);
-// Einmalige Massen-Zuordnung: alle Kundenordner im Drive lesen (Jahresordner 2013–heute, Dauerpflege = Stammordner),
-// pro Ordner Kunden vorschlagen (Name, Ort, Strasse). Nur eindeutige Treffer sind vorgewählt, gespeichert wird erst beim Bestätigen.
-// Drive-Umbau Etappe 2: offene Ordner (ohne Kunde, mit Dateien) entscheiden – Kunde, Archiv ohne Kunde oder kein Kundenordner.
-// Daten aus der Bestandsaufnahme (drive_umbau_liste), kein Google-Login nötig. Dazu doppelte Kontakte → ein gemeinsamer Ordner.
-async function ordnerZuordnenDlg(){
-  const w = document.createElement('div'); w.className = 'ovl show'; document.body.appendChild(w);
-  const box = h => { w.innerHTML = `<div class="ovlbox wide ozbox"><div class="ovlmsg">Drive-Umbau: offene Ordner zuordnen</div>${h}</div>`; };
-  const zu = () => w.remove();
-  w.addEventListener('click', e => { if(e.target === w || e.target.closest('[data-ozzu]')) zu(); });
-  box('<p class="hint">Lädt die Bestandsaufnahme …</p>');
-  const { data, error } = await sb.rpc('drive_umbau_liste');
-  if(error){ box(`<p class="status err">${escHtml(error.message)}</p><div class="ovlbtns"><button class="btn" data-ozzu>Schliessen</button></div>`); return; }
-  const KB = new Map(KUNDEN.map(k => [k.id, k]));
-  const kName = k => k ? `${anzeigename(k)}${k.vorname ? ' ' + k.vorname : ''} · ${k.ort || ''}` : '(Kontakt fehlt)';
-  const SONDER = { archiv: 'Ins Archiv, ohne Kunde', allgemein: 'Kein Kundenordner (Vorlagen, Allgemeines)' };
-  const zeilen = (data.ordner || []).map(o => {
-    const v = (o.v || []).filter(x => KB.has(x.k)), p1 = v[0]?.p || 0, p2 = v[1]?.p || 0;
-    const sicher = p1 >= 7 && (!v[1] || Math.floor(p2) < Math.floor(p1));
-    const z = { o, v, sicher, art: o.e ? 'fertig' : sicher ? 'sicher' : v.length ? 'unklar' : 'ohne', e: o.e || null };
-    z.wahl = o.e ? (o.e.a === 'kunde' ? o.e.k : o.e.a) : v.length ? v[0].k : 'archiv';
-    z.an = !o.e && sicher; return z; });
-  const gruppen = data.doppelt || [];
-  let filter = 'sicher', reiter = 'ordner', suche = -1;
-  let vor = null, vfil = '2 Kunden A–Z', vsuche = '', voffen = -1;
-  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const dl = `<datalist id="ozDL">${KUNDEN.map(k => `<option value="${escHtml(kName(k))}"></option>`).join('')}</datalist>`;
-  const opt = z => { const ids = z.v.map(x => x.k); if(KB.has(z.wahl) && !ids.includes(z.wahl)) ids.push(z.wahl);
-    return `<option value="">– noch offen –</option>${ids.map(id => `<option value="${id}"${id === z.wahl ? ' selected' : ''}>${escHtml(kName(KB.get(id)))}</option>`).join('')}
-      <option value="?">Anderen Kunden suchen …</option>${Object.entries(SONDER).map(([k, t]) => `<option value="${k}"${z.wahl === k ? ' selected' : ''}>${t}</option>`).join('')}`; };
-  const fertigText = z => z.e.a === 'kunde' ? kName(KB.get(z.e.k)) : SONDER[z.e.a];
-  const zeichne = () => {
-    const anz = a => zeilen.filter(z => z.art === a).length;
-    const sicht = zeilen.filter(z => z.art === filter);
-    const n = zeilen.filter(z => z.an && z.wahl && z.wahl !== '?').length;
-    const nd = gruppen.filter(g => g.some(x => x.h)).length;
-    const kopf = `<div class="ozfil"><button type="button" class="fchip" data-ozr="ordner" aria-pressed="${reiter === 'ordner'}">Offene Ordner <small>${zeilen.length - anz('fertig')}</small></button><button type="button" class="fchip" data-ozr="doppelt" aria-pressed="${reiter === 'doppelt'}">Doppelte Kontakte <small>${gruppen.length}</small></button><button type="button" class="fchip" data-ozr="vorschau" aria-pressed="${reiter === 'vorschau'}">Vorschau Umzug</button></div>`;
-    if(reiter === 'vorschau'){
-      if(!vor){ box(`${kopf}<p class="hint">Lädt die Vorschau …</p>`); w.querySelectorAll('[data-ozr]').forEach(b => b.onclick = () => { reiter = b.dataset.ozr; zeichne(); });
-        sb.rpc('drive_umbau_vorschau').then(({ data, error }) => { if(error){ showToast(error.message, true); return; } vor = data || []; if(reiter === 'vorschau') zeichne(); }); return; }
-      const VF = [['2 Kunden A–Z', 'Kunden A–Z'], ['3 Kundenarchiv', 'Kundenarchiv'], ['9 Nicht zuordenbar â bitte verteilen', 'Nicht zuordenbar'], ['mehr', 'Mehrere Ordner'], ['ohne', 'Ohne Kunde']];
-      const passt = e => vfil === 'mehr' ? (e.q || []).length > 1 : vfil === 'ohne' ? e.a !== 'kunde' : e.h === vfil;
-      const su = norm(vsuche), liste = vor.filter(e => passt(e) && (!su || norm(e.n + ' ' + (e.q || []).map(q => q.n).join(' ')).includes(su)));
-      const summe = l => l.reduce((s, e) => s + (e.u || []).reduce((a, u) => a + u.d, 0), 0);
-      box(`${kopf}<p class="hint">So sieht die Kundenablage nach dem Umzug aus. Pro Kunde ein Ordner mit neuem Namen, alle Jahre zusammen; ältere Offerten, Rechnungen, Pläne und Lieferanten-Belege kommen jeweils in «Archiv». Leere Vorlage-Kopien fallen weg. Im Drive ist noch nichts verschoben.</p>
-        <div class="ozfil">${VF.map(([k, t]) => `<button type="button" class="fchip" data-ozv="${k}" aria-pressed="${vfil === k}">${t} <small>${vor.filter(e => k === 'mehr' ? (e.q || []).length > 1 : k === 'ohne' ? e.a !== 'kunde' : e.h === k).length}</small></button>`).join('')}
-          <input type="search" class="ozsu ozvs" id="ozVs" placeholder="Name suchen …" value="${escHtml(vsuche)}"></div>
-        <div class="ozlist">${liste.length ? `<div class="ozv ozk"><span>Neuer Ordner</span><span>Ziel</span><span>Bisher</span><span>Dateien</span></div>` : ''}
-        ${liste.slice(0, 400).map(e => { const i = vor.indexOf(e), d = (e.u || []).reduce((a, u) => a + u.d, 0); return `<div class="ozv" data-ozvo="${i}"><b>${escHtml(e.n)}${e.m ? ' <span class="ozj">· Jahre bleiben (manuell)</span>' : ''}</b><span class="ozj">${escHtml(e.h.replace(/^\d /, ''))}</span>
-          <span class="ozj">${(e.q || []).length} ${(e.q || []).length === 1 ? 'Ordner' : 'Ordner'} · ${[...new Set((e.q || []).map(q => q.j || 'DP'))].join(', ')}</span><span class="ozj ozr">${d}</span></div>
-          ${voffen === i ? `<div class="ozbsp ozvd"><div>${(e.u || []).map(u => `<span><b>${escHtml(u.u)}</b> ${u.d}${u.r ? ` <span class="ozj">(${u.r} ins Archiv)</span>` : ''}</span>`).join('')}</div>
-            <div class="ozj">Bisher: ${(e.q || []).map(q => `<a href="${KKO.link(q.id)}" target="_blank" rel="noopener">${escHtml(q.n)} ${q.j || ''}</a>`).join(' · ')}</div></div>` : ''}`; }).join('') || '<p class="kkleer">Keine Ordner in dieser Auswahl.</p>'}
-        ${liste.length > 400 ? `<p class="kkleer">… und ${liste.length - 400} weitere. Suche benutzen.</p>` : ''}</div>
-        <div class="ovlbtns"><span class="ozj" style="margin-right:auto">${liste.length} Ordner · ${summe(liste)} Dateien</span><button class="btn" data-ozzu>Schliessen</button></div>`);
-      w.querySelectorAll('[data-ozr]').forEach(b => b.onclick = () => { reiter = b.dataset.ozr; zeichne(); });
-      w.querySelectorAll('[data-ozv]').forEach(b => b.onclick = () => { vfil = b.dataset.ozv; voffen = -1; zeichne(); });
-      w.querySelectorAll('[data-ozvo]').forEach(r => r.onclick = () => { const i = +r.dataset.ozvo; voffen = voffen === i ? -1 : i; zeichne(); });
-      const vs = w.querySelector('#ozVs'); vs.oninput = () => { vsuche = vs.value; clearTimeout(vs._t); vs._t = setTimeout(() => { zeichne(); const n = w.querySelector('#ozVs'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
-      return;
-    }
-
-    if(reiter === 'doppelt'){
-      box(`${kopf}<p class="hint">Gleicher Name an gleicher Adresse. Mit Häkchen kommen beim Umbau alle Dateien in einen Ordner (beim ersten Kontakt). Die Kontakte selbst bleiben, wie sie sind. ${nd} von ${gruppen.length} zusammengelegt.</p>
-        <div class="ozlist">${gruppen.map((g, gi) => { const an = g.some(x => x.h); return `<div class="ozd${an ? ' an' : ''}"><label class="ozdk"><input type="checkbox" data-ozd="${gi}"${an ? ' checked' : ''}> Ein gemeinsamer Ordner</label>
-          <div>${g.map((x, xi) => { const k = KB.get(x.k); return `<div class="ozdz"><b>${escHtml(k ? anzeigename(k) + (k.vorname ? ' ' + k.vorname : '') : '(fehlt)')}</b> <span>${escHtml(k ? [k.strasse, [k.plz, k.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '')}</span>
-            <span class="ozj">${k?.kundennummer ? 'Nr. ' + escHtml(k.kundennummer) : ''}${x.ordner ? ' · hat Drive-Ordner' : ''}${an && xi === 0 ? ' · Hauptordner' : ''}</span></div>`; }).join('')}</div></div>`; }).join('') || '<p class="kkleer">Keine doppelten Kontakte gefunden.</p>'}</div>
-        <div class="ovlbtns"><button class="btn" data-ozzu>Fertig</button></div>`);
-    } else {
-      box(`${kopf}<p class="hint">Ordner aus der Kundenablage, die noch keinem Kunden gehören. Wähle pro Ordner den Kunden, «Ins Archiv, ohne Kunde» (bleibt unter seinem Namen im Kundenarchiv) oder «Kein Kundenordner». Leere Vorlage-Kopien sind schon weggelassen. Im Drive wird noch nichts verschoben.</p>
-        <div class="ozfil">${[['sicher', 'Eindeutig'], ['unklar', 'Unklar'], ['ohne', 'Kein Vorschlag'], ['fertig', 'Erledigt']].map(([k, t]) => `<button type="button" class="fchip" data-ozf="${k}" aria-pressed="${filter === k}">${t} <small>${anz(k)}</small></button>`).join('')}</div>
-        <div class="ozlist">${filter !== 'fertig' && sicht.length ? `<div class="ozz ozk"><input type="checkbox" id="ozAlle"${sicht.every(z => z.an) ? ' checked' : ''} title="Alle abhaken"><span>Ordner</span><span>Jahr</span><span>Dateien</span><span>Entscheid</span></div>` : ''}
-        ${sicht.map(z => { const i = zeilen.indexOf(z), o = z.o; return `<div class="ozz${z.an ? ' an' : ''}">${z.e ? '<span></span>' : `<input type="checkbox" data-ozc="${i}"${z.an ? ' checked' : ''}>`}<a href="${KKO.link(o.id)}" target="_blank" rel="noopener" title="Im Drive öffnen">${escHtml(o.name)}</a>
-          <span class="ozj">${o.jahr || 'Dauerpflege'}</span><button type="button" class="ozn" data-ozb="${i}" title="Beispiele zeigen">${o.echte} ${o.echte === 1 ? 'Datei' : 'Dateien'}</button>
-          ${z.e ? `<span class="ozfe">${escHtml(fertigText(z))} <button type="button" class="kklink" data-ozneu="${i}">ändern</button></span>`
-            : suche === i ? `<input list="ozDL" class="ozsu" data-ozsu="${i}" placeholder="Name oder Ort tippen …">` : `<select data-ozs="${i}">${opt(z)}</select>`}</div>
-          ${z.offen ? `<div class="ozbsp">${(o.bsp || []).map(b => `<span>${escHtml(b)}</span>`).join('')}${o.echte > 8 ? `<span class="ozj">… und ${o.echte - 8} weitere</span>` : ''}</div>` : ''}`; }).join('') || '<p class="kkleer">Keine Ordner in dieser Auswahl.</p>'}</div>${dl}
-        <div class="ovlbtns"><button class="btnlink" data-ozzu>Schliessen</button><button class="btn" id="ozOk"${n ? '' : ' disabled'}>${n} ${n === 1 ? 'Entscheid' : 'Entscheide'} speichern</button></div>`);
-    }
-    w.querySelectorAll('[data-ozr]').forEach(b => b.onclick = () => { reiter = b.dataset.ozr; zeichne(); });
-    w.querySelectorAll('[data-ozf]').forEach(b => b.onclick = () => { filter = b.dataset.ozf; suche = -1; zeichne(); });
-    const alle = w.querySelector('#ozAlle'); if(alle) alle.onchange = () => { sicht.forEach(z => { if(!z.e && z.wahl && z.wahl !== '?') z.an = alle.checked; }); zeichne(); };
-    w.querySelectorAll('[data-ozc]').forEach(c => c.onchange = () => { const z = zeilen[+c.dataset.ozc]; z.an = c.checked && !!z.wahl && z.wahl !== '?'; zeichne(); });
-    w.querySelectorAll('[data-ozb]').forEach(b => b.onclick = () => { const z = zeilen[+b.dataset.ozb]; z.offen = !z.offen; zeichne(); });
-    w.querySelectorAll('[data-ozneu]').forEach(b => b.onclick = () => { const z = zeilen[+b.dataset.ozneu]; z.e = null; z.an = false; zeichne(); });
-    w.querySelectorAll('[data-ozs]').forEach(s => s.onchange = () => { const i = +s.dataset.ozs, z = zeilen[i];
-      if(s.value === '?'){ suche = i; zeichne(); w.querySelector('[data-ozsu]')?.focus(); return; } z.wahl = s.value; z.an = !!s.value; zeichne(); });
-    const su = w.querySelector('[data-ozsu]'); if(su){ const fertig = () => { const z = zeilen[+su.dataset.ozsu], k = KUNDEN.find(x => kName(x) === su.value);
-        if(k){ z.wahl = k.id; z.an = true; } suche = -1; zeichne(); };
-      su.onchange = fertig; su.onkeydown = e => { if(e.key === 'Escape'){ e.stopPropagation(); suche = -1; zeichne(); } }; }
-    w.querySelectorAll('[data-ozd]').forEach(c => c.onchange = async () => { const g = gruppen[+c.dataset.ozd], haupt = g.find(x => x.ordner) || g[0], rest = g.filter(x => x !== haupt);
-      c.disabled = true;
-      const { error } = c.checked ? await sb.from('drive_doppelt').upsert(rest.map(x => ({ kunde_id: x.k, haupt_id: haupt.k })))
-        : await sb.from('drive_doppelt').delete().in('kunde_id', g.map(x => x.k));
-      if(error){ showToast('Speichern: ' + error.message, true); c.checked = !c.checked; c.disabled = false; return; }
-      g.forEach(x => x.h = c.checked && x !== haupt ? haupt.k : null); if(c.checked){ g.splice(g.indexOf(haupt), 1); g.unshift(haupt); } zeichne(); });
-    const ok = w.querySelector('#ozOk'); if(ok) ok.onclick = async () => {
-      const sel = zeilen.filter(z => z.an && z.wahl && z.wahl !== '?' && !z.e); ok.disabled = true; ok.textContent = 'Speichert …';
-      const rows = sel.map(z => ({ ordner_id: z.o.id, aktion: KB.has(z.wahl) ? 'kunde' : z.wahl, kunde_id: KB.has(z.wahl) ? z.wahl : null, am: new Date().toISOString() }));
-      const ids = sel.map(z => z.o.id), ko = sel.filter(z => KB.has(z.wahl)).map(z => ({ kunde_id: z.wahl, jahr: z.o.jahr, drive_id: z.o.id, name: z.o.name }));
-      for(let i = 0; i < rows.length; i += 200){
-        const t = ids.slice(i, i + 200), r1 = await sb.from('drive_entscheid').upsert(rows.slice(i, i + 200));
-        const r2 = r1.error ? r1 : await sb.from('kunde_ordner').delete().in('drive_id', t);
-        if(r1.error || r2.error){ showToast('Speichern: ' + (r1.error || r2.error).message, true); zeichne(); return; } }
-      for(let i = 0; i < ko.length; i += 200){ const { error } = await sb.from('kunde_ordner').upsert(ko.slice(i, i + 200), { onConflict: 'kunde_id,drive_id' }); if(error){ showToast('Ablage verknüpfen: ' + error.message, true); return; } }
-      sel.forEach((z, i) => { z.e = { a: rows[i].aktion, k: rows[i].kunde_id }; z.art = 'fertig'; z.an = false; });
-      Object.keys(ORDNER_K).forEach(id => delete ORDNER_K[id]); showToast(`${rows.length} ${rows.length === 1 ? 'Entscheid' : 'Entscheide'} gespeichert.`); zeichne(); };
-  };
-  zeichne();
-}
-document.addEventListener('click', e => { if(e.target.closest('#ordZuordBtn')){ e.preventDefault(); ordnerZuordnenDlg(); } });
 // ---------------------------------------------------------------------------
 // Kachel «Fotos» (2026-12-06): alle Fotos des Kunden (Tabelle pflege_foto, Ablage pflege-fotos, hängen am Kunden).
 // Zeitpunkt (Situation vorher / Bauablauf / Fertiggestellt), Jahr = Aufnahmedatum, Bereich = Pflege-Kategorie (pflege_foto_kategorie).
@@ -3202,9 +3093,9 @@ async function init(){
   await Promise.all([loadKunden(), zeigeAbgleichStand()]);
   // Cursor gleich ins Suchfeld (nur am Computer, nicht wenn eine Person oder ein Kunde per Link geöffnet wird)
   if(matchMedia('(pointer:fine)').matches && !new URLSearchParams(location.search).has('person') && document.activeElement === document.body) $('kundenSearchInput')?.focus({ preventScroll: true });
-  // Aufruf aus Einstellungen › Anbindungen: Easybill abgleichen bzw. Drive-Ordner zuordnen
+  // Aufruf aus Einstellungen › Anbindungen: Easybill abgleichen
   const aktion = new URLSearchParams(location.search).get('aktion');
-  if(aktion){ history.replaceState(null, '', location.pathname); if(aktion === 'abgleich') $('ebAbgleichBtn').click(); else if(aktion === 'ordner') ordnerZuordnenDlg(); }
+  if(aktion){ history.replaceState(null, '', location.pathname); if(aktion === 'abgleich') $('ebAbgleichBtn').click(); }
 }
 const $loginwrap = document.getElementById('loginwrap');
 const $pendingWrap = document.getElementById('pendingWrap');
