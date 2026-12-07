@@ -16,6 +16,11 @@
   const ordnerNeu = (name, parent) => KGD.gapi('files?supportsAllDrives=true&fields=id,name,webViewLink', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, mimeType: ORDNER, parents: [parent] }) });
   let vorlageId = null;
+  // neue Struktur (Drive-Umbau 2026-12): jeder Kunde genau ein Ordner in «2 Kunden A–Z», ohne Jahre; Unterordner wie beim Umzug
+  const AZ = '15h7c3CrA_QSgkPmrlXxZTRpa9SYwG7On';
+  const STRUKTUR = [['01-Offerten', ['Archiv']], ['02-Rechnungen', ['Archiv']], ['03-Pläne', ['Eingang Kunde, Architekt', 'Bestellskizzen', 'Archiv']], ['04-Beispielfotos'], ['05-Baubewilligung'],
+    ['06-Bepflanzung'], ['07-Pflege'], ['08-Notizen'], ['10-Lieferanten Bestellungen und Offerten'], ['11-Lieferanten Rechnungen'], ['12-Lieferanten Unterlagen und Merkblätter'],
+    ['20-Fotos Situation vorher'], ['21-Fotos Bauablauf'], ['22-Fotos Fertiggestellt'], ['30-xxx'], ['31-xxx'], ['32-xxx']].map(([name, u]) => ({ name, kinder: (u || []).map(n => ({ name: n, kinder: [] })) }));
 
   window.KKO = {
     sb: null,
@@ -58,17 +63,22 @@
       await anlegen(baum, neu.id);
       return neu;
     },
-    // Kundenordner für ein Jahr anlegen (aus der Vorlage) und verknüpfen. Name «Meier Thun», gibt es ihn schon: «Meier Thun (Seestrasse)»
-    async anlegen(k, jahr = new Date().getFullYear()){
-      const jo = await KKO.jahresOrdner(jahr), da = new Set((await kinder(jo.id, true)).map(f => f.name.toLowerCase()));
-      const basis = [k.nachname || k.firma || k.name, ortOhnePlz(k.ort)].filter(Boolean).join(' ').trim() || 'Kunde';
-      let name = basis; if(da.has(name.toLowerCase())) name = `${basis} (${String(k.strasse || k.kundennummer || 'neu').replace(/\s*\d.*$/, '') || 'neu'})`;
+    // Ordnername «Nachname Vorname, Strasse Nr, Ort» (Firma: «Firma, Strasse, Ort»), wie beim Drive-Umbau 2026-12
+    ordnerName(k){ const wer = k.nachname ? [k.nachname, k.vorname].filter(Boolean).join(' ') : (k.firma || k.name || 'Kunde');
+      return [wer, String(k.strasse || '').trim(), ortOhnePlz(k.ort)].filter(Boolean).join(', ').replace(/[\/\\:*?"<>|]/g, '-'); },
+    // Kundenordner in «2 Kunden A–Z» anlegen (jeder Kunde genau ein Ordner, ohne Jahre; alle Unterordner gleichzeitig) und verknüpfen.
+    // Gleicher Name schon da: Kundennummer anhängen
+    async anlegen(k){
+      const da = new Set((await kinder(AZ, true)).map(f => f.name.toLowerCase())), basis = KKO.ordnerName(k);
+      let name = basis; if(da.has(name.toLowerCase())) name = `${basis} (${k.kundennummer || 'neu'})`;
       let n = 2; while(da.has(name.toLowerCase())) name = `${basis} (${n++})`;
-      const neu = await KKO.kopieren(await KKO.vorlage(), jo.id, name);
-      return KKO.verknuepfen(k.id, { id: neu.id, name, jahr });
+      const neu = await ordnerNeu(name, AZ);
+      const anlegen = (knoten, parent) => Promise.all(knoten.map(async x => { const o = await ordnerNeu(x.name, parent); await anlegen(x.kinder, o.id); }));
+      await anlegen(STRUKTUR, neu.id);
+      return KKO.verknuepfen(k.id, { id: neu.id, name, jahr: null });
     },
-    // Ordner des aktuellen Jahres, sonst Kundenordner ohne Jahr (neue Struktur nach Drive-Umbau 2026-12); fehlt beides: aus der Vorlage anlegen
-    async aktuell(k){ const j = new Date().getFullYear(), l = await KKO.liste(k.id); return l.find(o => o.jahr === j) || l.find(o => o.jahr == null) || KKO.anlegen(k, j); },
+    // Kundenordner (ohne Jahr, neue Struktur), sonst alter Ordner des aktuellen Jahres bzw. neuster; fehlt alles: in «2 Kunden A–Z» anlegen
+    async aktuell(k){ const j = new Date().getFullYear(), l = await KKO.liste(k.id); return l.find(o => o.jahr == null) || l.find(o => o.jahr === j) || l[0] || KKO.anlegen(k); },
     // Dateien hochladen: Fotos in «20-Fotos Situation», alles andere in die Notizen (neu 08-Notizen, alt 06-Notizen); fehlt der Unterordner: in den Kundenordner
     async hochladen(k, files){
       const o = await KKO.aktuell(k), unter = await kinder(o.drive_id, true), erg = [];
