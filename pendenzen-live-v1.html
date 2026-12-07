@@ -2148,13 +2148,23 @@ async function pjFertigFrage(l){
   if(!S.pz.some(x => x.liste_id === l.id) || S.pz.some(x => x.liste_id === l.id && !x.erledigt)) return;
   if(!confirm(`Alle Punkte sind erledigt.\n\nProjekt «${l.titel}» jetzt abschliessen? Die Kachel kommt ins Archiv.`)) return;
   const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString(), abschluss_grund: null }).eq('id', l.projekt_id); if(error) return fehler(error, 'Abschliessen');
-  toast(`Projekt «${l.titel}» abgeschlossen`); ladeBoard();
+  toast(`Projekt «${l.titel}» abgeschlossen`); ladeBoard(); ablageArchivFrage(l.projekt_id);
+}
+// Projekt abgeschlossen → Unterlagen im Drive ins Archiv? (Dateien direkt in 01/02/03 → Unterordner «Archiv», Edge Function drive-ablage)
+// Die Verknüpfung in «1 Laufende Projekte» verschwindet von selbst (DB-Trigger auf projekt).
+async function ablageArchivFrage(pid){
+  const { data: pj } = await sb.from('projekt').select('kunde_id').eq('id', pid).maybeSingle(); if(!pj?.kunde_id) return;
+  const { data: ko } = await sb.from('kunde_ordner').select('id').eq('kunde_id', pj.kunde_id).limit(1); if(!ko?.length) return;
+  if(!confirm('Unterlagen im Drive ins Archiv verschieben?\n\nAlle Dateien, die direkt in 01-Offerten, 02-Rechnungen und 03-Pläne liegen, kommen in deren Unterordner «Archiv».')) return;
+  const { data, error } = await sb.functions.invoke('drive-ablage', { body: { aktion: 'archivieren', kunde_id: pj.kunde_id } });
+  if(error || data?.error) return toast('Drive: ' + (data?.error || error.message), null, true);
+  toast(data.verschoben ? `${data.verschoben} Dateien ins Archiv verschoben` : 'Drive: nichts zu verschieben');
 }
 // Knopf «Projekt abschliessen»: alles erledigt = einfache Frage; noch Punkte offen = vorzeitig, mit Pflicht-Grund (bleiben offen, wie sie sind)
 function pjAbschliessen(l, pid, name){
   const offen = l ? S.pz.filter(p => p.liste_id === l.id && !p.erledigt) : [];
   const fertig = async grund => { const { error } = await sb.from('projekt').update({ archiviert_am: new Date().toISOString(), abschluss_grund: grund || null }).eq('id', pid);
-    if(error) return fehler(error, 'Abschliessen'); document.getElementById('pjov')?.remove(); toast(`Projekt «${name}» abgeschlossen`); ladeBoard(); };
+    if(error) return fehler(error, 'Abschliessen'); document.getElementById('pjov')?.remove(); toast(`Projekt «${name}» abgeschlossen`); ladeBoard(); ablageArchivFrage(pid); };
   if(!offen.length){ if(confirm(`Projekt «${name}» abschliessen?\n\nDie Kachel kommt ins Archiv. Eine neue Zusage für diesen Kunden startet ein neues Projekt.`)) fertig(null); return; }
   const schritte = [...new Set(offen.map(p => S.gruppen.find(g => g.id === p.gruppe_id)).filter(Boolean).sort((a, b) => a.sortierung - b.sortierung).map(g => g.titel))];
   document.getElementById('pjov')?.remove(); const d = document.createElement('div'); d.className = 'pjov'; d.id = 'pjov';
