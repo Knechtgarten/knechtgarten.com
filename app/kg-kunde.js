@@ -2,9 +2,9 @@
    kg-kunde.js – Kunde ändern, Objekte, Verknüpfungen (Kontakte + Offertentool)
 
    KGKunde.setze(sb)                         Supabase-Client der Seite übergeben
-   KGKunde.speichern(kundeAlt, neu)          Kunde speichern; fragt bei echter Adress-/Namensänderung,
+   KGKunde.speichern(kundeAlt, neu, { easybill })   Kunde speichern; fragt bei echter Adress-/Namensänderung,
                                              welche Offerten die neue Adresse bekommen (und ob Umzug),
-                                             schreibt Easybill-Kunden mit. -> { ok, text } | null (abgebrochen)
+                                             schreibt Easybill-Kunden nur mit easybill:true mit. -> { ok, text } | null (abgebrochen)
    KGKunde.fenster(kundeId, { offerteId, onSaved })   kleines Fenster fürs Offertentool:
                                              Name/Adresse ändern + Arbeitsort (Objekt) der Offerte
    KGKunde.ladeAlle()                        { objekte: Map(kunde_id -> [..]), bez: Map(kunde_id -> [..]) }
@@ -104,6 +104,15 @@
     document.body.appendChild(o);
     return o;
   }
+  // Rückfrage mit Easybill-Wahl -> null (abgebrochen) | false (nur hier) | true (+ Easybill)
+  function ebFrage(titel, text, mitEb){
+    return new Promise(res => {
+      const o = overlay(`<h3>${esc(titel)}</h3><div class="kgk-hin" style="white-space:pre-line">${esc(text)}</div>
+        <div class="kgk-btns"><button type="button" class="kgk-b g" data-w="ab">Abbrechen</button>${mitEb ? '<button type="button" class="kgk-b g" data-w="hier">Nur hier speichern</button><button type="button" class="kgk-b" data-w="eb">Speichern + Easybill</button>' : '<button type="button" class="kgk-b" data-w="hier">OK</button>'}</div>`);
+      o.addEventListener('click', e => { const b = e.target.closest('[data-w]'); if(!b) return; o.remove(); res(b.dataset.w === 'ab' ? null : b.dataset.w === 'eb'); });
+      o.addEventListener('keydown', e => { if(e.key === 'Escape'){ o.remove(); res(null); } });
+    });
+  }
 
   const STATUS = { offen: 'Offen', bestaetigt: 'Bestätigt', zugesagt: 'Zugesagt', abgelehnt: 'Abgelehnt' };
   const datum = d => d ? new Date(d).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
@@ -149,8 +158,9 @@
 
   // ------------------------------------------------------------------ Speichern
   const FELDER = ['name', 'kundennummer', 'firma', 'anrede', 'vorname', 'nachname', 'zusatz1', 'zusatz2', 'strasse', 'plz', 'ort', 'land', 'kontaktdaten'];
-  K.speichern = async (alt, neu) => {
+  K.speichern = async (alt, neu, opt = {}) => {
     const aend = K.aenderung(alt, neu);
+    const eb = !!alt.easybill_id && opt.easybill === true; // Easybill nur, wenn ausdrücklich gewählt (Knopf «Speichern + Easybill»)
     let art = null, ids = [], offerten = [];
     if(aend.adresse || aend.name){
       const { data, error } = await sb.from('offerte').select('id,offertnummer,titel,datum,status,objekt_id,adresse_fix,easybill_document_id')
@@ -158,7 +168,7 @@
       if(error) return { ok: false, text: error.message };
       offerten = data || [];
       if(aend.adresse || offerten.length){
-        const r = await frageFenster(alt, { ...neu, _easybill: !!alt.easybill_id }, aend, offerten);
+        const r = await frageFenster(alt, { ...neu, _easybill: eb }, aend, offerten);
         if(!r) return null;
         art = r.art; ids = r.offerten;
       } else art = 'name';
@@ -169,12 +179,13 @@
     const teile = [];
     if(erg?.objekt_id) teile.push('bisherige Adresse ist jetzt ein Objekt');
     if(erg?.eingefroren) teile.push(`${erg.eingefroren} Offerte${erg.eingefroren === 1 ? '' : 'n'} ${erg.objekt_id ? 'beim Objekt' : 'behalten die bisherige Adresse'}`);
-    // Easybill-Kunde mitschreiben (sonst überschreibt ihn der Nachtabgleich wieder)
-    if(alt.easybill_id){
+    // Easybill-Kunde mitschreiben – nur wenn gewählt (der Nachtabgleich überschreibt bestehende Kunden nicht)
+    if(alt.easybill_id && !eb) teile.push('Easybill nicht geändert');
+    if(eb){
       const doks = offerten.filter(o => ids.includes(o.id) && o.easybill_document_id).map(o => o.easybill_document_id);
       const { data, error: fe } = await sb.functions.invoke('easybill-kunde-aendern', { body: { kunde_id: alt.id, dokumente: doks } });
       let msg = data?.error; if(fe && !msg){ try { msg = (await fe.context?.json())?.error; } catch(e){} msg = msg || fe.message; }
-      if(msg) return { ok: true, warnung: true, text: 'Gespeichert, aber Easybill hat die Änderung nicht übernommen: ' + msg + ' – bitte in Easybill nachtragen, sonst kommt nachts die alte Adresse zurück.' };
+      if(msg) return { ok: true, warnung: true, text: 'Gespeichert, aber Easybill hat die Änderung nicht übernommen: ' + msg + ' – bitte in Easybill nachtragen.' };
       const akt = (data?.dokumente || []).filter(d => d.ergebnis === 'aktualisiert').length;
       teile.push('in Easybill geändert' + (akt ? ` (${akt} Angebots-Entwurf${akt === 1 ? '' : 'e'})` : ''));
     }
@@ -249,11 +260,13 @@
       el.querySelectorAll('[data-ohaupt]').forEach(b => b.onclick = async () => {
         const o = liste.find(x => x.id === b.dataset.ohaupt);
         if(!o.strasse || !o.ort){ alert('Das Objekt braucht zuerst Strasse und Ort.'); return; }
-        if(!confirm(`«${o.name || adrText(o)}» zur Hauptadresse machen?\n\nDie Kundenadresse wird ${adrText(o)} (auch in Easybill). Die bisherige Hauptadresse bleibt als Objekt «Bisherige Hauptadresse». Offerten, Pflege, Fotos und Dokumente wechseln mit ihrer Adresse.`)) return;
+        const { data: kd } = await sb.from('kunde').select('easybill_id').eq('id', kundeId).maybeSingle();
+        const mitEb = await ebFrage(`«${o.name || adrText(o)}» zur Hauptadresse machen?`, `Die Kundenadresse wird ${adrText(o)}. Die bisherige Hauptadresse bleibt als Objekt «Bisherige Hauptadresse». Offerten, Pflege, Fotos und Dokumente wechseln mit ihrer Adresse.`, !!kd?.easybill_id);
+        if(mitEb === null) return;
         b.disabled = true;
         const { data, error } = await sb.rpc('kunde_objekt_zur_hauptadresse', { p_objekt: o.id });
         if(error){ b.disabled = false; alert(error.message); return; }
-        if(data?.easybill_id){
+        if(data?.easybill_id && mitEb){
           const { data: eb, error: fe } = await sb.functions.invoke('easybill-kunde-aendern', { body: { kunde_id: kundeId, dokumente: [] } });
           const msg = eb?.error || (fe && fe.message);
           if(msg) alert('Gespeichert, aber Easybill hat die neue Adresse nicht übernommen: ' + msg + ' – bitte in Easybill nachtragen.');
@@ -346,7 +359,7 @@
     const fld = (f, l, st) => `<div class="kgk-fld"${st ? ` style="${st}"` : ''}><label>${l}</label><input data-k="${f}" value="${esc(k[f] || '')}" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other"></div>`;
     const fix = off.adresse_fix;
     const o = overlay(`<h3>Kunde bearbeiten</h3>
-      <div class="kgk-sub">${k.easybill_id ? 'Mit Easybill verknüpft – Änderungen gehen auch nach Easybill.' : 'Nur bei uns erfasst.'}</div>
+      <div class="kgk-sub">${k.easybill_id ? 'Mit Easybill verknüpft – beim Speichern wählst du, ob Easybill mitgeändert wird.' : 'Nur bei uns erfasst.'}</div>
       ${fix ? `<div class="kgk-fix"><span>Diese Offerte hat noch die frühere Adresse: <b>${esc(adrText(fix))}</b></span><button type="button" class="kgk-b g" data-fixweg>Neue übernehmen</button></div>` : ''}
       <div class="kgk-row">${fld('firma', 'Firma', 'flex:2')}</div>
       <div class="kgk-row">${fld('vorname', 'Vorname')}${fld('nachname', 'Nachname')}</div>
@@ -363,7 +376,7 @@
       </div>
       <div class="kgk-hin">Fahrzeit und Werke rechnen mit dem Arbeitsort.</div>` : ''}
       <div class="kgk-err"></div>
-      <div class="kgk-btns"><a class="kgk-b l kgk-links" href="tool-d-kunden-live-v1.html?kunde=${k.id}">In Kontakte öffnen</a><button type="button" class="kgk-b g" data-ab>Abbrechen</button><button type="button" class="kgk-b" data-ok>Speichern</button></div>`);
+      <div class="kgk-btns"><a class="kgk-b l kgk-links" href="tool-d-kunden-live-v1.html?kunde=${k.id}">In Kontakte öffnen</a><button type="button" class="kgk-b g" data-ab>Abbrechen</button>${k.easybill_id ? '<button type="button" class="kgk-b g" data-okhier>Nur hier speichern</button><button type="button" class="kgk-b" data-ok>Speichern + Easybill</button>' : '<button type="button" class="kgk-b" data-ok>Speichern</button>'}</div>`);
     const err = o.querySelector('.kgk-err');
     let fixWeg = false;
     o.querySelector('[data-fixweg]')?.addEventListener('click', e => { fixWeg = true; e.currentTarget.closest('.kgk-fix').innerHTML = '<span>Die Offerte bekommt beim Speichern die aktuelle Kundenadresse.</span>'; });
@@ -374,18 +387,18 @@
     const zu = () => o.remove();
     o.querySelector('[data-ab]').onclick = zu;
     o.addEventListener('keydown', e => { if(e.key === 'Escape') zu(); });
-    o.querySelector('[data-ok]').onclick = async () => {
+    const okKlick = async mitEb => {
       err.textContent = '';
       const neu = { ...k }; o.querySelectorAll('[data-k]').forEach(i => neu[i.dataset.k] = i.value.trim() || null);
       neu.name = neu.firma || [neu.vorname, neu.nachname].filter(Boolean).join(' ').trim();
       if(!neu.name){ err.textContent = 'Bitte Firma oder Name ausfüllen.'; return; }
       const geaendert = ['firma', 'vorname', 'nachname', 'strasse', 'plz', 'ort'].some(f => (k[f] || null) !== (neu[f] || null));
-      const knopf = o.querySelector('[data-ok]'); knopf.disabled = true;
+      const knopf = o.querySelector(mitEb || !k.easybill_id ? '[data-ok]' : '[data-okhier]'); knopf.disabled = true;
       let meldung = '';
       try{
         if(geaendert){
           o.style.display = 'none';
-          const r = await K.speichern(k, { name: neu.name, firma: neu.firma, vorname: neu.vorname, nachname: neu.nachname, strasse: neu.strasse, plz: neu.plz, ort: neu.ort });
+          const r = await K.speichern(k, { name: neu.name, firma: neu.firma, vorname: neu.vorname, nachname: neu.nachname, strasse: neu.strasse, plz: neu.plz, ort: neu.ort }, { easybill: mitEb });
           o.style.display = '';
           if(!r){ knopf.disabled = false; return; }
           if(!r.ok){ err.textContent = r.text; knopf.disabled = false; return; }
@@ -411,6 +424,8 @@
       zu();
       opt.onSaved && opt.onSaved(meldung);
     };
+    o.querySelector('[data-ok]').onclick = () => okKlick(!!k.easybill_id);
+    o.querySelector('[data-okhier]')?.addEventListener('click', () => okKlick(false));
   };
 
   // Arbeitsort einer Offerte: Objekt > eingefrorene Adresse > Kunde  -> { name, strasse, plz, ort, quelle }

@@ -8,7 +8,7 @@
 <script src="/kg-doku.js?v=10"></script>
 <script src="/kg-kundenordner.js?v=11"></script>
 <script src="/kg-karte.js?v=4"></script>
-<script src="/kg-kunde.js?v=6"></script>
+<script src="/kg-kunde.js?v=7"></script>
 <script src="/kg-etikette.js?v=6"></script>
 <title>Kontakte – Kunden und Lieferanten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -625,6 +625,7 @@ tr.offertenrow .det section:not(.kk) h4{color:var(--muted);}
       <label class="kmebchk" id="kmOrd" style="display:none" title="Kundenordner in «2 Kunden A–Z» (gibt es schon einen gleichnamigen, wird dieser genommen). Sonst kommt er mit der ersten Offerte."><input type="checkbox" id="kmOrdCheck" checked> Kundenordner anlegen</label>
       <label class="kmebchk" id="kmEb" style="display:none" title="Easybill vergibt die Kundennummer, danach sind beide verknüpft"><input type="checkbox" id="kmEbCheck" checked> Auch in Easybill anlegen</label>
       <button class="btnlink" id="kmCancel">Abbrechen</button>
+      <button class="btn btn-ghost" id="kmSaveHier" hidden>Nur hier speichern</button>
       <button class="btn" id="kmSave">Speichern</button>
     </div>
     <div class="status" id="kmStatus"></div>
@@ -2486,7 +2487,14 @@ $('kmEmailHinzufuegen').addEventListener('click', () => { kmEmails.push(''); ren
 // Easybill-Kunden: alles bearbeitbar (geht mit nach Easybill), nur die Kundennummer vergibt Easybill
 function kmSperren(an){
   const el = $('kmKundennummer'); el.readOnly = an; el.style.background = an ? '#F5F7F9' : '';
-  $('kmEbHinweis').hidden = false; $('kmEbHinweis').textContent = an ? 'Mit Easybill verknüpft: Änderungen an Name, Adresse, Telefon und Mail werden auch in Easybill gespeichert.' : 'Wird beim Speichern auch in Easybill angelegt (Easybill vergibt die Kundennummer).';
+  $('kmEbHinweis').hidden = false; $('kmEbHinweis').textContent = an ? 'Mit Easybill verknüpft: beim Speichern wählst du, ob Easybill mitgeändert wird.' : 'Mit «Speichern + Easybill» wird der Kunde auch in Easybill angelegt (Easybill vergibt die Kundennummer).';
+  kmKnoepfe();
+}
+// Speicher-Knöpfe: bei Kunden «Nur hier speichern» + «Speichern + Easybill», sonst nur «Speichern»
+function kmKnoepfe(){
+  const eb = kmEditId ? true : kmArtenWahl().has('kunde');
+  $('kmSaveHier').hidden = !eb;
+  $('kmSave').textContent = !eb ? 'Speichern' : kmEbId ? 'Speichern + Easybill' : 'Speichern + in Easybill anlegen';
 }
 // Neuer Kontakt: Kunde / Lieferant / Mitarbeitende (mehrere möglich). Lieferant nur Admin, Mitarbeitende nur Büro/Admin.
 const kmArtRecht = a => a === 'lieferant' ? IST_ADMIN : a === 'benutzer' ? IST_BUERO : MIT_ADR;
@@ -2497,6 +2505,7 @@ function kmArtenAnzeigen(){
   $('kmEb').hidden = !a.has('kunde'); $('kmAusEb').hidden = !a.has('kunde'); $('kmEbHinweis').hidden = !a.has('kunde');
   $('kmKundennummer').closest('.fld').style.display = a.has('kunde') ? '' : 'none';
   $('kmOrd').style.display = a.has('kunde') ? '' : 'none'; // Kundenordner nur bei Art «Kunde»
+  kmKnoepfe();
   $('kundeModalTitel').textContent = a.size === 1 ? { kunde: 'Neuer Kunde', lieferant: 'Neuer Lieferant', benutzer: 'Neue Mitarbeitende' }[[...a][0]] : 'Neuer Kontakt';
 }
 document.querySelectorAll('#kmArten [data-kart]').forEach(c => c.addEventListener('change', kmArtenAnzeigen));
@@ -2612,7 +2621,7 @@ async function kmSpeichern(inEb){
   const arten = kmEditId ? new Set(['kunde']) : kmArtenWahl(), extra = kmEditId ? kmArtenWahl() : null; // extra: beim Bearbeiten neu angekreuzte Rollen
   if(!arten.size){ $('kmStatus').textContent = 'Bitte wählen: Kunde, Lieferant oder Mitarbeitende.'; $('kmStatus').className = 'status err'; return; }
   if(!arten.has('kunde')) inEb = false;
-  if(inEb){
+  if(inEb && !kmEbId){
     $('kmStatus').textContent = 'Wird in Easybill angelegt …'; $('kmStatus').className = 'status'; $('kmSave').disabled = true;
     const { data, error: fe } = await sb.functions.invoke('easybill-kunde-anlegen', { body: { vorname, nachname, firma, anrede: payload.anrede || '', strasse: payload.strasse || '', plz: payload.plz || '', ort: payload.ort || '',
       telefon: payload.kontaktdaten.telefon1 || '', mobil: payload.kontaktdaten.mobil || '', email: payload.kontaktdaten.emails[0] || '' } });
@@ -2625,10 +2634,13 @@ async function kmSpeichern(inEb){
   if(kmEditId && kmAlt){
     // Bestehender Kunde: fragt bei echter Adress-/Namensänderung nach Offerten/Umzug, schreibt Easybill mit
     $('kmSave').disabled = true; $('kmStatus').textContent = 'Wird gespeichert …'; $('kmStatus').className = 'status';
-    const r = await KGKunde.speichern(kmAlt, payload);
+    const r = await KGKunde.speichern(kmAlt, payload, { easybill: inEb });
     $('kmSave').disabled = false; $('kmStatus').textContent = '';
     if(!r) return;
     if(!r.ok){ $('kmStatus').textContent = 'Fehler: ' + r.text; $('kmStatus').className = 'status err'; return; }
+    // bisher nur hier erfasst, jetzt in Easybill angelegt: Verknüpfung speichern
+    if(payload.easybill_id && !kmAlt.easybill_id){ const { error: ve } = await sb.from('kunde').update({ easybill_id: payload.easybill_id, kundennummer: payload.kundennummer }).eq('id', kmAlt.id);
+      if(ve) return alert('In Easybill angelegt, aber Verknüpfung nicht gespeichert: ' + ve.message); r.text = `In Easybill angelegt${payload.kundennummer ? ' (Nr. ' + payload.kundennummer + ')' : ''} und gespeichert.`; }
     kmGeaendert = true; await kmZu(); if(extra && extra.size) await kmNeuAnlegen(extra, payload, false, kmEditId);
     if(r.warnung) alert(r.text); else showToast(r.text);
     OFFERTEN_PRO_KUNDE[kmEditId] = null;
@@ -2690,7 +2702,9 @@ async function kmNeuAnlegen(arten, payload, inEb, kundeId = null){ // kundeId: b
   if(arten.has('lieferant')) await ladeKontaktDaten();
   await ladeKundenListe();
 }
-$('kmSave').addEventListener('click', () => kmSpeichern(!kmEbId)); // Kunden kommen immer auch nach Easybill (unser Tool führt die Adressen, 2026-12-02)
+// «Speichern + Easybill» bzw. «Nur hier speichern» – Easybill wird nur mitgeändert/angelegt, wenn so gewählt
+$('kmSave').addEventListener('click', () => kmSpeichern(!$('kmSaveHier').hidden));
+$('kmSaveHier').addEventListener('click', () => kmSpeichern(false));
 
 // ---------------------------------------------------------------------------
 // Von Easybill importieren: ein Fenster fuer zwei Faelle - eigenstaendig
