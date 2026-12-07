@@ -5,6 +5,7 @@
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=121"></script>
 <script src="/kg-verlauf.js?v=4"></script>
+<script src="/kg-zeit.js?v=1"></script>
 <title>Einsatzplaner – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -129,6 +130,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary)
 .row{display:flex;border-bottom:1px solid #EEF1F3;}
 .row .nm{position:sticky;left:0;z-index:5;width:var(--namew);flex:none;background:#fff;border-right:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;font-size:12px;white-space:nowrap;overflow:hidden;}
 .row .nm .n{overflow:hidden;text-overflow:ellipsis;font-weight:600;}
+/* Reiter «Personal» (Zeiterfassung): Stunden pro Tag, Abwesenheiten in ihren Farben, fehlende Tage rot umrandet */
+.zrow .lane{position:relative;height:24px;} .zrow .nm{cursor:pointer;} .zrow .nm:hover .n{text-decoration:underline;}
+.zrow .nm .z{margin-left:auto;font-variant-numeric:tabular-nums;}
+.zc{position:absolute;top:3px;bottom:3px;z-index:2;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:600;color:#323E4E;font-variant-numeric:tabular-nums;border-radius:3px;overflow:hidden;white-space:nowrap;cursor:pointer;}
+.zc:hover{box-shadow:inset 0 0 0 1px #8B9097;}
+.zc.fehlt{box-shadow:inset 0 0 0 1.5px var(--red);}
+.zc.teil{border-bottom:3px solid var(--zab);}
 .row .nm .z{font-size:10.5px;color:var(--muted);flex:none;}
 .row .nm .parch{width:18px;height:18px;flex:none;margin-left:auto;} .row .nm .parch .i{width:11px;height:11px;} .row .nm .parch + .mab{margin-left:2px;} /* Schnupper / Temporär: Zeile archivieren */
 .row.grp.ajahr.ajahr2 > .nm{padding-left:34px;} /* Archiv: Jahr unter der Kategorie eingerückt */
@@ -2116,7 +2124,7 @@ function renderPlan(){
         <button class="icon-btn" id="prevB" aria-label="Zurück">${I('back')}</button>
         <button class="btn btn-ghost" id="todayB" style="padding:4px 10px">Heute</button>
         <button class="icon-btn" id="nextB" aria-label="Weiter">${I('next')}</button>
-        <div class="seg" id="laySeg" style="margin-left:8px">${Object.entries(LAYERS).map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('')}</div>
+        <div class="seg" id="laySeg" style="margin-left:8px">${Object.entries(LAYERS).map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('')}${EINGEBETTET ? '' : `<button data-l="personal"${zeitBuero() ? '' : ' hidden'} title="Arbeitszeiten: Stunden pro Tag, fehlende Tage rot. Klick auf Name = Stempelkarte">Personal</button>`}</div>
         <div class="seg" id="fzSeg" style="display:none" title="Übersicht: nach Wagen anschauen · Planen: nach Person einteilen"><button data-fz="wagen">Übersicht</button><button data-fz="person">Planen</button></div>
         <select id="plSel" class="plsel" aria-label="Zuständig"></select>
         ${EINGEBETTET ? '' : `<button type="button" class="btn btn-ghost" id="phB" style="padding:4px 10px" aria-pressed="${PHOFFEN}" title="Planungshilfe und Serientermin ein-/ausblenden">Planungshilfe</button>`}
@@ -2577,7 +2585,8 @@ function renderRows(){
   if(!act.length){ t.innerHTML = `<div class="leer">Noch keine Personen erfasst.${isBuero() ? '<br><br><a class="btn btn-primary" href="#personen">Personen &amp; Gruppen erfassen</a>' : ''}</div>`; return; }
   let h = headerHTML(W);
   { const fs = $('fzSeg'); if(fs){ fs.style.display = 'none'; /* Umschalter jetzt oben links in der Ecke (2026-11-28) */ fs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.fz === FZANS)); } }
-  if(layer !== 'p'){ h += fzPers() ? fzPersonRows(W, bgx) : ovRows(W, bgx); const sl = t.scrollLeft, stp = t.scrollTop; t.innerHTML = `<div class="grid" style="width:${W + NAMEW}px">${h}</div>`; t.scrollLeft = sl; t.scrollTop = stp; tlTopSync(); return; }
+  if(layer === 'personal' && !zeitBuero()){ layer = 'p'; lsSet('layer', layer); }
+  if(layer !== 'p'){ h += layer === 'personal' ? personalRows(W, bgF) : fzPers() ? fzPersonRows(W, bgx) : ovRows(W, bgx); const sl = t.scrollLeft, stp = t.scrollTop; t.innerHTML = `<div class="grid" style="width:${W + NAMEW}px">${h}</div>`; t.scrollLeft = sl; t.scrollTop = stp; tlTopSync(); return; }
   // Planungshilfe: jeder kann sie für sich unter eine andere Gruppe ziehen (gemerkt im Browser); nur ganz unten auf-/zuklappbar
   if(zuNeu && GRUPPEN.length){ zuNeu = false; GRUPPEN.filter(g => /allgemein|büro|buero/i.test(g.name)).forEach(g => collapsed.add(g.id)); lsSet(ZU_KEY, [...collapsed]); }
   const ph = phGruppe(); let grps = GRUPPEN.filter(g => g !== ph).concat([{ id: '_ohne', name: 'Ohne Gruppe' }]); // Planungshilfe = Fussleiste, keine Gruppe mehr
@@ -2621,6 +2630,39 @@ let layer = EINGEBETTET ? 'p' : lsGet('layer', 'p'), RU = {}, NEED = {};
 if(!EINGEBETTET) history.replaceState({ ...(history.state || {}), layer }, '');   // Ausgangs-Ebene für Browser-Zurück
 let openMid = null, openTyp = 'maschine';
 const LAYERS = { p: 'Plan', maschine: 'Maschinen', fahrzeug: 'Fahrzeuge', anhaenger: 'Anhänger' };
+/* Reiter «Personal» (Zeiterfassung, 2026-12-07): nur mit Recht Zeit › verwalten (Admin immer). Pro Person die Stunden pro Tag statt Balken,
+   Abwesenheiten aus dem Planer in ihren Farben, nicht erfasste Arbeitstage rot umrandet. Rechnung: kg-zeit.js. Klick auf Name = Monat/Stempelkarte, Klick auf Tag = Tag erfassen */
+const zeitBuero = () => ROLLE === 'admin' || (window.KG && KG.darf && KG.darf('zeit', 'verwalten', 'an') !== null ? KG.darf('zeit', 'verwalten', 'an') === 'J' : isBuero());
+let ZD = null, ZLADE = null;
+function zeitLaden(neu){ if(neu){ ZD = null; ZLADE = null; } if(ZLADE || !window.KGZeit) return ZLADE;
+  const ids = [...new Set(PERSONEN.filter(p => p.aktiv && p.benutzer_id).map(p => p.benutzer_id))], a = isoDate(0), e = isoDate(NDAYS - 1);
+  ZLADE = KGZeit.lade(sb, ids, a, e).then(D => { ZD = { D, V: new Map(ids.map(id => [id, KGZeit.verlauf(D, id, e)])) }; if(layer === 'personal' && VIEW === 'plan') renderRows(); })
+    .catch(err => { ZLADE = null; fehler(err, 'Zeiten laden'); });
+  return ZLADE; }
+function personalRows(W, bgx){
+  if(!window.KGZeit) return '<div class="leer">Zeiterfassung nicht geladen.</div>';
+  if(!ZD){ zeitLaden(); return '<div class="leer">Zeiten werden geladen …</div>'; }
+  const Z = KGZeit, heute = Z.heute(), act = PERSONEN.filter(p => p.aktiv && p.benutzer_id && ZD.V.has(p.benutzer_id)); let h = '';
+  const zeile = p => { const id = p.benutzer_id, V = ZD.V.get(id), st = Z.stand(V, heute); let c = '';
+    for(let d = 0; d < NDAYS; d++){ const w = wdW(d); if(w < 4) continue; const s = isoDate(d), t = V.tage.get(s) || Z.tag(ZD.D, id, s, V.start); if(t.aus) continue;
+      const ab = t.abs[0], r = t.r; if(!r && !ab && !t.fehlt) continue;
+      const a = ab ? absStyle(ab.name) : null, voll = t.abs.reduce((x, y) => x + y.anteil, 0) >= 1, flach = a && a.bg.startsWith('repeating') ? '#C9CED4' : a ? a.bg : '';
+      const txt = r ? (w >= 22 ? Z.hm(t.ist) : String(Math.round(t.ist / 60))) : ab ? (w >= 14 ? Z.abk(ab.name) : '') : '';
+      const sty = r ? (ab ? `--zab:${flach};` : '') : ab && voll ? `background:${a.bg};color:${a.fg};` : ab ? `background:linear-gradient(90deg,${flach} ${Math.round(ab.anteil * 100)}%,transparent 0);color:${a.fg};` : '';
+      const tip = [Z.tagTxt(s), r ? `${r.beginn.slice(0, 5)}–${r.ende.slice(0, 5)}, Pausen ${Z.hm((r.znueni_min || 0) + (r.mittag_min || 0))}` : t.fehlt ? 'Nicht erfasst' : '',
+        ...t.abs.map(x => x.name + (x.anteil < 1 ? ` (${Z.tg(x.anteil)} Tag)` : '')), r ? `Ist ${Z.hm(t.ist)} · Soll ${Z.hm(t.soll)}${t.diff ? ' · ' + Z.hm(t.diff, true) : ''}` : '', r && r.notiz ? r.notiz : ''].filter(Boolean).join('\n');
+      c += `<div class="zc${t.fehlt ? ' fehlt' : ''}${r && ab ? ' teil' : ''}" data-zb="${id}" data-zt="${s}" style="left:${X(d)}px;width:${w}px;${sty}" title="${esc(tip)}">${txt}</div>`; }
+    return `<div class="row zrow"><div class="nm" data-zname="${id}" title="Monat und Stempelkarte öffnen (Saldo heute ${Z.hm(st.saldo, true) || '0:00'}, Ferien ${Z.tg(st.ferien)} T)"><span class="dot" style="background:${p.farbe || '#8B9097'}"></span><span class="n">${esc(p.name)}</span><span class="z">${V.anker.datum ? Z.hm(st.saldo, true) || '0:00' : ''}</span></div><div class="lane" style="width:${W}px;${bgx}">${feierHTML()}${c}</div></div>`; };
+  GRUPPEN.concat([{ id: '_ohne', name: 'Ohne Gruppe' }]).forEach(g => { const ps = act.filter(p => (p.gruppe_id || '_ohne') === g.id).sort((a, b) => a.sortierung - b.sortierung || a.name.localeCompare(b.name)); if(!ps.length) return;
+    h += `<div class="row grp" data-g="${g.id}"><div class="nm">${esc(g.name)}</div><div class="lane" style="width:${W}px"></div></div>` + ps.map(zeile).join(''); });
+  return h || '<div class="leer">Keine Personen mit Login im Planer.</div>';
+}
+document.addEventListener('click', e => { if(layer !== 'personal' || VIEW !== 'plan') return;
+  const n = e.target.closest?.('#tl [data-zname]'), c = e.target.closest?.('#tl .zc[data-zt]'); if(!n && !c) return; e.preventDefault(); e.stopPropagation();
+  const id = n ? n.dataset.zname : c.dataset.zb, d = c ? c.dataset.zt : KGZeit.ds(dDate(Math.max(0, Math.floor(UX(($('tl')?.scrollLeft || 0) + visW() / 2)))));
+  window.open(`zeit-live-v1.html?b=${id}&d=${d}&v=${n ? 'monat' : 'woche'}`, '_blank'); }, true);
+window.addEventListener('focus', () => { if(layer === 'personal' && VIEW === 'plan' && ZD) zeitLaden(true); });
+if(window.KG && KG.ladeRechte) KG.ladeRechte().then(() => { const b = document.querySelector('#laySeg [data-l="personal"]'); if(b) b.hidden = !zeitBuero(); if(layer === 'personal' && !zeitBuero() && VIEW === 'plan'){ layer = 'p'; renderRows(); } }).catch(() => {});
 // Fahrzeuge und Maschinen mindestens halbtags
 const RS = () => Math.max(.5, SNAP[zoom]);
 const rsnap = u => Math.round(u / RS()) * RS();
