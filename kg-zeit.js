@@ -11,7 +11,16 @@
   const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   const WKEY = [null, 'min_mo', 'min_di', 'min_mi', 'min_do', 'min_fr', 'min_sa'];
-  Z.MON = MON; Z.WT = WT; Z.WKEY = WKEY; Z.STD = 504;   // 8:24 = 42 Std./Woche bei 100 %
+  Z.MON = MON; Z.WT = WT; Z.WKEY = WKEY; Z.STD = 504;   // Tagessoll bei 100 % (Minuten), aus Einstellungen › Zeit (app_einstellung 'zeit'), Standard 42 Std. / 5 Tage
+  Z.CFG = { wochenstunden: 42, arbeitstage: 5, ferien_wochen: 5, ferien_wochen_alt: 6, ferien_alter: 50 };
+  let cfgGeladen = null;
+  Z.ladeCfg = (sb, neu) => { if(cfgGeladen && !neu) return cfgGeladen;
+    cfgGeladen = sb.from('app_einstellung').select('wert').eq('schluessel', 'zeit').maybeSingle().then(({ data }) => {
+      let w = {}; try { w = data && data.wert ? (typeof data.wert === 'string' ? JSON.parse(data.wert) : data.wert) : {}; } catch(e){}
+      Z.CFG = Object.assign({ wochenstunden: 42, arbeitstage: 5, ferien_wochen: 5, ferien_wochen_alt: 6, ferien_alter: 50 }, w);
+      Z.STD = Math.round(Z.CFG.wochenstunden * 60 / (Z.CFG.arbeitstage || 5)); return Z.CFG; }).catch(() => Z.CFG);
+    return cfgGeladen; };
+  Z.arbeitstag = wd => wd >= 1 && wd <= Math.min(6, Z.CFG.arbeitstage || 5);   // 1 = Montag
   Z.ds = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   Z.pd = s => { const [y, m, t] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, t); };
   Z.add = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -28,7 +37,7 @@
   Z.tagTxt = s => { const d = Z.pd(s); return `${WT[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`; };
   Z.ist = r => r ? Math.max(0, Z.tm(r.ende) - Z.tm(r.beginn) - (r.znueni_min || 0) - (r.mittag_min || 0)) : 0;
   Z.name = b => b ? (b.anzeigename || b.email || '') : '';
-  Z.wochenSoll = a => a ? WKEY.slice(1, 6).reduce((s, k) => s + (+a[k] || 0), 0) + (+a.min_sa || 0) : Z.STD * 5;
+  Z.wochenSoll = a => a ? WKEY.slice(1, 6).reduce((s, k) => s + (+a[k] || 0), 0) + (+a.min_sa || 0) : Z.STD * (Z.CFG.arbeitstage || 5);
 
   async function alle(q){ const out = []; for(let i = 0; ; i += 1000){ const { data, error } = await q().range(i, i + 999); if(error) throw error; out.push(...(data || [])); if(!data || data.length < 1000) return out; } }
 
@@ -37,6 +46,7 @@
     ids = [...new Set(ids.filter(Boolean))];
     const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), von, bis };
     if(!ids.length) return D;
+    await Z.ladeCfg(sb);
     const [b, an, ko, ab, ty, fe, pp] = await Promise.all([
       alle(() => sb.from('benutzer').select('id,anzeigename,email,geburtsdatum,eintritt,austritt,aktiv,pensum').in('id', ids)),
       alle(() => sb.from('zeit_anstellung').select('*').in('benutzer_id', ids).order('ab')),
@@ -72,7 +82,7 @@
     return { datum: (b && b.eintritt) || (an && an.ab) || null, saldo: 0, ferien: 0, art: 'ohne' };
   };
   Z.anstAm = (D, id, s) => { let a = null; (D.anst.get(id) || []).forEach(x => { if(x.ab <= s) a = x; }); return a; };
-  Z.ferienWochen = (D, id, s, a) => { if(a && a.ferien_wochen != null) return +a.ferien_wochen; const g = D.benutzer.get(id)?.geburtsdatum; return g && +s.slice(0, 4) - +String(g).slice(0, 4) >= 50 ? 6 : 5; };
+  Z.ferienWochen = (D, id, s, a) => { if(a && a.ferien_wochen != null) return +a.ferien_wochen; const g = D.benutzer.get(id)?.geburtsdatum; return g && +s.slice(0, 4) - +String(g).slice(0, 4) >= Z.CFG.ferien_alter ? +Z.CFG.ferien_wochen_alt : +Z.CFG.ferien_wochen; };
   Z.angestellt = (D, id, s) => { const b = D.benutzer.get(id); return !(b && ((b.eintritt && s < b.eintritt) || (b.austritt && s > b.austritt))); };
   // Ferienanspruch (Tage) für die Tage von a bis e (inklusive), anteilig
   Z.anspruch = (D, id, a, e) => { let sum = 0;
@@ -91,10 +101,10 @@
     const o = { d: s, r, fei, ist: Z.ist(r), soll: 0, basis: 0, gut: 0, fer: 0, diff: 0, abs: [], fehlt: false, aus: !Z.angestellt(D, id, s) };
     if(o.aus) return o;
     const a = Z.anstAm(D, id, s), wd = Z.pd(s).getDay(), k = WKEY[wd];
-    o.basis = !k ? 0 : a ? (+a[k] || 0) : (wd >= 1 && wd <= 5 ? Z.STD : 0);
+    o.basis = !k ? 0 : a ? (+a[k] || 0) : (Z.arbeitstag(wd) ? Z.STD : 0);
     o.soll = fei ? 0 : o.basis; const s0 = o.soll;
     o.abs = Z.absTag(D, id, s);
-    const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / 5 : Z.STD;
+    const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / (Z.CFG.arbeitstage || 5) : Z.STD;
     o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') o.gut += m; });
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
     const offen = Math.max(0, o.soll - o.gut);
