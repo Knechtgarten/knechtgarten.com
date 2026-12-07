@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
       return json((await kinder(ROOT)).map((f: any) => ({ id: f.id, name: f.name, ordner: f.mimeType === ORDNER, neu: neu.includes(f.id) })));
     }
 
-    if (body.aktion !== 'umzug') return json({ error: 'aktion unbekannt' }, 400);
+    if (body.aktion !== 'umzug' && body.aktion !== 'aufraeumen') return json({ error: 'aktion unbekannt' }, 400);
     const ekeys: string[] = body.ekeys || [];
     const fertig: string[] = [], offen: string[] = [], fehler: any[] = [];
     const fail = async (ekey: string, msg: string) => { fehler.push({ ekey, fehler: msg }); await admin.from('drive_einheit').update({ status: 'fehler' }).eq('ekey', ekey); };
@@ -133,6 +133,45 @@ Deno.serve(async (req) => {
         } catch (e) { await log({ ekey, art: 'move', item, von, nach, info, fehler: String((e as Error).message) }); return false; }
       }
     };
+
+    // ------------------------------------------------------------------ aufräumen (2026-12-07): Reste in den alten Jahresordnern
+    // lose Dateien direkt in einem Jahresordner → «9 Nicht zuordenbar › Lose aus Jahresordnern»; alte Ordner nur mit Vorlage-Formularen → Papierkorb
+    if (body.aktion === 'aufraeumen') {
+      const EK = 'aufraeumen', NEUN = '1WGjJ7OcwYkhQTZe_sTajdl8OTG5NsdiP';
+      const JAHRE = ['1rf-_ies9nX60Z-uO1vMwPAWmyGaf9ay6', '1DTcDxtY5FCjXVul0UTO9EkAWpZ8qcPy3', '174SnJ1EDn7bFWF-JSQDsRB2uemZSwDFP'];
+      const verschoben: string[] = [], weg: string[] = [], behalten: any[] = [];
+      const jahre = [...JAHRE.map((id) => ({ id, name: '' })), ...(await kinder('1ruE1fsd88Ze4i8v8MozTV5H2j65mO22e')).filter((f) => f.mimeType === ORDNER)];
+      let loseId = '';
+      for (const j of jahre) for (const f of await kinder(j.id)) {
+        if (f.mimeType === ORDNER || /^desktop( \(\d\))?\.ini$/i.test(f.name)) continue;
+        if (!loseId) loseId = await ziel('h:9|Lose aus Jahresordnern', 'Lose aus Jahresordnern', NEUN, null);
+        if (await verschieben(EK, f.id, j.id, loseId, 'lose ' + f.name)) verschoben.push(f.name);
+      }
+      // alte Ordner ohne echte Dateien, die noch nicht im Papierkorb sind
+      const alleSeiten = async (q: () => any) => { const out: any[] = []; for (let i = 0; ; i += 1000) { const { data } = await q().range(i, i + 999); out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; };
+      const tr = new Set((await alleSeiten(() => admin.from('drive_umzug_log').select('item').eq('art', 'trash').eq('zurueck', false))).map((x: any) => x.item));
+      const leer = (await alleSeiten(() => admin.from('drive_kordner').select('id,name,jahr').eq('echte', 0))).filter((o: any) => !tr.has(o.id));
+      let offen = 0;
+      for (const o of leer) {
+        if (zeitUm()) { offen++; continue; }
+        const { data: vz } = await admin.from('drive_zuord').select('id').eq('kordner', o.id).eq('vorlage', true).limit(10000);
+        const vorlage = new Set((vz || []).map((x: any) => x.id)); const echt: string[] = [];
+        const suchen = async (id: string, t: number) => { for (const f of await kinder(id)) {
+          if (f.mimeType === ORDNER) { if (t < 6) await suchen(f.id, t + 1); }
+          else if (!vorlage.has(f.id) && !/^desktop( \(\d\))?\.ini$/i.test(f.name)) echt.push(f.name); } };
+        try {
+          const g = await gapi(`files/${o.id}?supportsAllDrives=true&fields=trashed`);
+          if (g.trashed) { await log({ ekey: EK, art: 'trash', item: o.id, info: `${o.name} ${o.jahr || ''} (war schon im Papierkorb)` }); continue; }
+          await suchen(o.id, 1);
+          if (echt.length) { behalten.push({ name: `${o.name} ${o.jahr || ''}`.trim(), dateien: echt.slice(0, 5) }); await log({ ekey: EK, art: 'trash', item: o.id, info: o.name, fehler: 'behalten: echte Dateien ' + echt.slice(0, 5).join('; ') }); tr.add(o.id); continue; }
+          const { data: ko } = await admin.from('kunde_ordner').select('*').eq('drive_id', o.id);
+          if ((ko || []).length) { const { error } = await admin.from('drive_ko_sicherung').insert(ko!.map((x: any) => ({ ekey: EK, zeile: x }))); if (error) throw new Error('Sicherung: ' + error.message);
+            await admin.from('kunde_ordner').delete().eq('drive_id', o.id); }
+          await patch(o.id, '', { trashed: true }); await log({ ekey: EK, art: 'trash', item: o.id, info: `${o.name} ${o.jahr || ''}`.trim() }); weg.push(o.name);
+        } catch (e) { behalten.push({ name: o.name, fehler: String((e as Error).message) }); await log({ ekey: EK, art: 'trash', item: o.id, info: o.name, fehler: String((e as Error).message) }); }
+      }
+      return json({ verschoben, papierkorb: weg.length, behalten, offen });
+    }
 
     for (const ekey of ekeys) {
       if (zeitUm()) { offen.push(ekey); continue; }
