@@ -85,7 +85,10 @@
       return KKO.verknuepfen(k.id, { id: neu.id, name, jahr: null });
     },
     // Kundenordner (ohne Jahr, neue Struktur), sonst alter Ordner des aktuellen Jahres bzw. neuster; fehlt alles: in «2 Kunden A–Z» anlegen
-    async aktuell(k){ const j = new Date().getFullYear(), l = await KKO.liste(k.id); return l.find(o => o.jahr == null) || l.find(o => o.jahr === j) || l[0] || KKO.anlegen(k); },
+    // Noch kein Kundenordner verknüpft (z. B. beim Hochladen): zuerst gleichnamigen Ordner in A–Z/Archiv anbieten, sonst neu anlegen
+    async aktuell(k){ const j = new Date().getFullYear(), l = await KKO.liste(k.id), o = l.find(o => o.jahr == null) || l.find(o => o.jahr === j) || l[0]; if(o) return o;
+      const f = (await KKO.bestehend(k)).find(x => confirm(`Es gibt schon den Ordner «${x.name}» (in ${x.wo}).\n\nDiesen nehmen?`));
+      return f ? KKO.verknuepfen(k.id, { id: f.id, name: f.name, jahr: null }) : KKO.anlegen(k); },
     // Dateien hochladen: Fotos in «20-Fotos Situation», alles andere in die Notizen (neu 08-Notizen, alt 06-Notizen); fehlt der Unterordner: in den Kundenordner
     async hochladen(k, files){
       const o = await KKO.aktuell(k), unter = await kinder(o.drive_id, true), erg = [];
