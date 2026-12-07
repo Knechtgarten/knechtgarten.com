@@ -17,7 +17,7 @@
     body: JSON.stringify({ name, mimeType: ORDNER, parents: [parent] }) });
   let vorlageId = null;
   // neue Struktur (Drive-Umbau 2026-12): jeder Kunde genau ein Ordner in «2 Kunden A–Z», ohne Jahre; Unterordner wie beim Umzug
-  const AZ = '15h7c3CrA_QSgkPmrlXxZTRpa9SYwG7On';
+  const AZ = '15h7c3CrA_QSgkPmrlXxZTRpa9SYwG7On', ARCHIV = '1MTG4v2D0Y1o-TtE-NElpjnJyBSTWtbfL';
   const STRUKTUR = [['01-Offerten', ['Archiv']], ['02-Rechnungen', ['Archiv']], ['03-Pläne', ['Eingang Kunde, Architekt', 'Bestellskizzen', 'Archiv']], ['04-Beispielfotos'], ['05-Baubewilligung'],
     ['06-Bepflanzung'], ['07-Pflege'], ['08-Notizen'], ['10-Lieferanten Bestellungen und Offerten'], ['11-Lieferanten Rechnungen'], ['12-Lieferanten Unterlagen und Merkblätter'],
     ['20-Fotos Situation vorher'], ['21-Fotos Bauablauf'], ['22-Fotos Fertiggestellt'], ['30-xxx'], ['31-xxx'], ['32-xxx']].map(([name, u]) => ({ name, kinder: (u || []).map(n => ({ name: n, kinder: [] })) }));
@@ -66,6 +66,13 @@
     // Ordnername «Nachname Vorname, Strasse Nr, Ort» (Firma: «Firma, Strasse, Ort»), wie beim Drive-Umbau 2026-12
     ordnerName(k){ const wer = k.nachname ? [k.nachname, k.vorname].filter(Boolean).join(' ') : (k.firma || k.name || 'Kunde');
       return [wer, String(k.strasse || '').trim(), ortOhnePlz(k.ort)].filter(Boolean).join(', ').replace(/[\/\\:*?"<>|]/g, '-'); },
+    // Gibt es den Kundenordner schon (gleicher Name, auch «… (Nr)») in «2 Kunden A–Z» oder «3 Kundenarchiv»? → [{ id, name, wo }]
+    async bestehend(k){
+      const basis = KKO.ordnerName(k).toLowerCase(), wort = basis.split(/[\s,]+/)[0].replace(/'/g, "\\'");
+      const l = await KGD.ordnerListe(`('${AZ}' in parents or '${ARCHIV}' in parents) and name contains '${wort}'`);
+      return l.filter(f => { const n = f.name.toLowerCase(); return n === basis || n.startsWith(basis + ' ('); })
+        .map(f => ({ id: f.id, name: f.name, wo: (f.parents || []).includes(AZ) ? '2 Kunden A–Z' : '3 Kundenarchiv' }));
+    },
     // Kundenordner in «2 Kunden A–Z» anlegen (jeder Kunde genau ein Ordner, ohne Jahre; alle Unterordner gleichzeitig) und verknüpfen.
     // Gleicher Name schon da: Kundennummer anhängen
     async anlegen(k){
