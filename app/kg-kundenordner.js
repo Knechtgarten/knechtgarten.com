@@ -36,7 +36,7 @@
       KKO.sb.functions.invoke('fotos', { body: { aktion: 'nachliefern', kunde_id: kundeId } }).catch(() => {}); /* wartende Handy-Fotos einsortieren (2026-11-29) */
       return data; },
     async loesen(id){ const { error } = await KKO.sb.from('kunde_ordner').delete().eq('id', id); if(error) throw error; },
-    // Vorschläge aus den Jahresordnern (Name, Ort, Strasse) – nur Vorschläge, bestätigen muss man selbst
+    // Vorschläge aus «2 Kunden A–Z» und «3 Kundenarchiv» (Name, Ort, Strasse) – nur Vorschläge, bestätigen muss man selbst
     // Ortsname im Kundennamen («Aarekies Brienz AG») zählt nicht als Name; nur Ordner, bei denen der Name passt
     async vorschlaege(k){ const ort = ortOhnePlz(k.ort).toLowerCase(), name = String(k.nachname || k.firma || k.name || '').split(/\s+/).filter(w => !ort || w.toLowerCase() !== ort).join(' ');
       return (await KGD.ordnerVorschlag({ kunde_name: name, ort: k.ort, strasse: k.strasse })).filter(v => v.gruende.includes('Name passt')); },
