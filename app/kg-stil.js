@@ -260,6 +260,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     qrbest: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M13.5 14h1.5l1.6 5.5h4.4l1-4H16"/><circle cx="17" cy="21.3" r=".4"/><circle cx="20.5" cy="21.3" r=".4"/>',   // QR-Bestellung: QR + Wagen
     rechner: '<rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3" rx=".5"/><path d="M8 13h1M11.5 13h1M15 13h1M8 17h1M11.5 17h1M15 17h1"/>',
     projekte: '<path d="M12 3.5A8.5 8.5 0 0 1 16.88 18.96" stroke-width="2" stroke-dasharray="0.1 3.6"/><path d="M16.88 18.96A8.5 8.5 0 1 1 12 3.5"/>',   // Projekte: Rand, Anfang gepunktet (läuft noch)
+    zeit: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.8 1.8"/><path d="M10 3h4M12 3v3"/><path d="M18.5 6.5l1.5-1.5"/>',   // Zeit: Stoppuhr
     verw: P.gear,
     // Einstellungs-Kacheln ohne eigenes Tool: Verwaltung = Regler, Anbindungen = Stecker (hellgrau)
     verwaltung: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -281,6 +282,8 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // Kontakte = eigenes Haupttool: Kunden, Lieferanten und Pflegekunden (früher «Pflege & Service»)
     { k: 'kunden', n: 'Kontakte', url: 'tool-d-kunden-live-v1.html', farbe: PAL.gold[0], akzent: PAL.gold[3],
       seiten: ['tool-d-kunden-live-v1', 'pflege-kunden-live-v1', 'kontakte-handy-live-v1'] },
+    // Zeit: Arbeitszeit erfassen (Handy), Saldo/Ferien; Büro: Planer › Personal, Kontakte › Anstellung & Zeit (2026-12-07, ersetzt TimeRocket)
+    { k: 'zeit', n: 'Zeit', url: 'zeit-live-v1.html', farbe: PAL.erde[1], akzent: PAL.erde[3], seiten: ['zeit-live-v1'] },
     { k: 'pend', n: 'Pendenzen', url: 'pendenzen-live-v1.html', farbe: PAL.orange[1], akzent: PAL.orange[3], modul: 'pendenzen', seiten: ['pendenzen-live-v1'] },
     { k: 'plan', n: 'Einsatzplaner', url: 'einsatzplaner-live-v1.html', farbe: PAL.petrol[1], akzent: PAL.petrol[3], modul: 'einsatzplaner', seiten: ['einsatzplaner-live-v1', 'bauprogramm-live-v1', 'reservieren-live-v1', 'kalender-live-v1'] },
     { k: 'wissen', n: 'Nachschlagewerk', url: 'wissen-live-v1.html', farbe: PAL.violett[1], akzent: PAL.violett[3], modul: 'wissen', seiten: ['wissen-live-v1'] },
@@ -551,7 +554,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     'tool-b-live-v1': ['offerten', 'vorlagen'], 'einstellungen-live-v1': ['offerten', 'vorlagen|einstellungen'],
     'tool-c-live-v1': ['offerten', 'artikel'],
     'tool-d-kunden-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'kontakte-handy-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], // Adressen oder Pflege genügt
-    'pendenzen-live-v1': ['pend', '_tool'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', '_tool'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
+    'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', '_tool'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
     'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'kunden'],
     'pflege-handy-live-v1': ['pflege', 'jahresplan'], 'wissen-live-v1': ['wissen', '_tool'], 'maschinen-live-v1': ['wissen', '_tool'],
     'mailassistent-verwaltung-live-v1': ['mail', '_tool'],
@@ -563,7 +566,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   };
   const TOOLRECHT = { offerten: ['offerten', 'offerten'], artikel: ['offerten', 'artikel'], kunden: [['offerten', 'kunden'], ['pflege', 'kunden']], projekte: ['offerten', 'kunden'],
     pend: ['pend', '_tool'], plan: ['plan', '_tool'], pflege: ['pflege', '_tool'], wissen: ['wissen', '_tool'], masch: ['wissen', '_tool'],
-    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'] };
+    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'], zeit: ['zeit', '_tool'] };
   const erlaubt = ziel => { // ziel = [tool, bereich] oder Liste davon (eine genügt); true/false, null = ohne Gruppe
     if(!ziel || !sicht || !sicht.rechte) return null;
     if(Array.isArray(ziel[0])) return ziel.some(z => erlaubt(z) === true);
@@ -951,7 +954,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
   }
   function leisteHtml(akt){
     return `<button type="button" class="kg-hl-griff" aria-label="Mehr: Apps und Dashlane" aria-expanded="false"><i></i></button>
-      <div class="kg-hl-mehr"><a href="heute-live-v1.html#apps" data-hl="apps">${hic(P.raster)}Apps</a><a href="https://app.dashlane.com" target="_blank" rel="noopener" data-hl="dash">${hic(P.lock)}Dashlane</a><a href="kalender-live-v1.html" data-hl="kal" style="display:none">${hic(P.kalender)}Kalender</a></div>
+      <div class="kg-hl-mehr"><a href="heute-live-v1.html#apps" data-hl="apps">${hic(P.raster)}Apps</a><a href="https://app.dashlane.com" target="_blank" rel="noopener" data-hl="dash">${hic(P.lock)}Dashlane</a><a href="kalender-live-v1.html" data-hl="kal" style="display:none">${hic(P.kalender)}Kalender</a><a href="zeit-live-v1.html" data-hl="zeit" style="display:none">${hic(TI.zeit)}Zeit</a></div>
       <div class="kg-hl-haupt"><a href="heute-live-v1.html" data-hl="start"${akt === 'start' ? ' class="akt"' : ''}>${hic(P.home || TI.home)}Start</a>`
       + `<a href="kontakte-handy-live-v1.html" data-hl="kontakte"${akt === 'kontakte' ? ' class="akt"' : ''}>${hic(TI.kunden)}Kontakte</a>`
       + `<a class="kam${akt === 'foto' ? ' akt' : ''}" href="fotos-live-v1.html" data-hl="foto"><span>${hic(P.foto, 26)}</span>Foto</a>`
@@ -978,7 +981,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     n.addEventListener('touchend', e => { if(y0 === null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if(dy < -25) auf(true); else if(dy > 25) auf(false); }, { passive: true });
     n.querySelector('[data-hl="links"]').addEventListener('click', e => { e.preventDefault(); auf(false); linksBlatt(); });
     ladeSichtbarkeit().then(s => { const d = (s.extern || []).find(m => /dashlane/i.test(m.name + ' ' + m.url)); if(d && d.url) n.querySelector('[data-hl="dash"]').href = d.url; });
-    ladeSichtbarkeit().then(s => { const r = s.rechte; if(s.rolle === 'admin' || (r && (r.admin || (r.werte && r.werte.get('plan|einsaetze|bearbeiten') === 'E')))) n.querySelector('[data-hl="kal"]').style.display = ''; }).catch(() => {});   // Handy-Kalender: Admin, Pflege, Pool-Service
+    ladeSichtbarkeit().then(s => { const r = s.rechte; if(s.rolle === 'admin' || (r && (r.admin || (r.werte && r.werte.get('plan|einsaetze|bearbeiten') === 'E')))) n.querySelector('[data-hl="kal"]').style.display = ''; if(s.rolle === 'admin' || (r && (r.admin || (r.werte && r.werte.get('zeit|_tool|sichtbar') === 'J')))) n.querySelector('[data-hl="zeit"]').style.display = ''; }).catch(() => {});   // Handy-Kalender: Admin, Pflege, Pool-Service
   }
   // eigene Leiste einer Seite (Handy-Start) mit demselben Aufbau
   KG.handyLeisteIn = (n, akt) => { leisteCss(); n.classList.add('kg-handyleiste', 'kg-hl-immer'); n.innerHTML = leisteHtml(akt); leisteBinden(n); return n; };
