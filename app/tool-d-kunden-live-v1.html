@@ -716,6 +716,7 @@ let geoeffneterKunde = null, springeZu = null;
 let suchtext = '';
 
 function anzeigename(k){
+  if(k.firma && /^\s*(c\/o|p\.\s?a\.|z\.\s?h\.?)\s/i.test(k.nachname || '')) return k.firma;
   return k.nachname || k.firma || k.name || '(unbenannt)';
 }
 
@@ -747,7 +748,8 @@ function feldScore(feld, suchtext){
   if(f.includes(s)) return 2;
   let minDist = Infinity;
   f.split(/\s+/).forEach(w => { const d = levenshtein(w, s); if(d < minDist) minDist = d; });
-  return minDist <= 2 ? 3 + minDist : Infinity;
+  const erlaubt = s.length >= 7 ? 2 : s.length >= 4 ? 1 : 0;
+  return minDist <= erlaubt ? 3 + minDist : Infinity;
 }
 function bestScore(felder, suchtext){
   return Math.min(...felder.map(f => feldScore(f, suchtext)));
@@ -1130,7 +1132,8 @@ const kontaktText = kd => { if(!kd) return ''; if(typeof kd === 'string') return
 const ersterBuchstabe = k => { const c = String(k.art === 'lief' ? k.name : anzeigename(k)).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
 
 function kundeSuchfelder(k){
-  return [k.art === 'lief' ? k.name : anzeigename(k), k.vorname, k.kundennummer || k.nummer, kontaktText(k.kontaktdaten), k.strasse, k.plz, k.ort];
+  const ohne = [k.firma, k.name, k.nachname, k.vorname].filter(Boolean).join('|').replace(/[\s.\-]/g, '');
+  return [k.art === 'lief' ? k.name : anzeigename(k), k.firma, k.name, k.nachname, ohne, k.vorname, k.kundennummer || k.nummer, kontaktText(k.kontaktdaten), k.strasse, k.plz, k.ort];
 }
 const enthaelt = (wert, q) => !q || String(wert ?? '').toLowerCase().includes(q.toLowerCase());
 function gefilterteKunden(){
@@ -1145,11 +1148,17 @@ function gefilterteKunden(){
   if(chipOrt) basis = basis.filter(k => [k.plz, k.ort].filter(Boolean).join(' ') === chipOrt);
   if(!suchtext) return basis;
   // Relevanz: exakte/Anfangs-/Teil-Treffer zuoberst, sonst Tippfehler-tolerant
-  return basis
-    .map(k => { const f = kundeSuchfelder(k); let score = 0;
+  const qOhne = suchtext.replace(/[\s.\-]/g, '').toLowerCase(), nW = suchtext.split(/\s+/).filter(Boolean).length;
+  const treffer = basis
+    .map(k => { const f = kundeSuchfelder(k);
+      // ganze Eingabe ohne Leerschläge (Usus Fructus = Ususfructus)
+      if(nW > 1 && qOhne.length >= 3 && f.some(x => x && String(x).toLowerCase().replace(/[\s.\-]/g, '').includes(qOhne))) return { k, score: 2 * nW };
+      let score = 0;
       for(const w of suchtext.split(/\s+/).filter(Boolean)){ const s = bestScore(f, w); if(s === Infinity) return { k, score: s }; score += s; }
       return { k, score }; })
-    .filter(x => x.score < Infinity)
+    .filter(x => x.score < Infinity);
+  const direkt = treffer.filter(x => x.score <= 2 * nW); // gibt es direkte Treffer, keine Tippfehler-Treffer dazumischen
+  return (direkt.length ? direkt : treffer)
     .sort((a,b) => a.score - b.score)
     .map(x => x.k);
 }
