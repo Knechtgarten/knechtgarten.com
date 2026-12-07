@@ -169,5 +169,36 @@ tr.fehlt td{color:#9A3B2E}
 <p class="fuss">Erstellt am ${Z.datum(Z.heute())}${M.fehlt ? ` · ${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} nicht erfasst` : ''}</p>
 </body></html>`;
   };
+  // Jahresblatt (Jahresabschluss): 12 Monate, Übertrag aufs nächste Jahr, Bestätigung
+  Z.jahresblatt = (D, id, V, y, ab) => {
+    const b = D.benutzer.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const M = []; for(let m = 0; m < 12; m++) M.push(Z.monat(D, id, V, y, m));
+    const s = k => M.reduce((x, m) => x + m[k], 0), v0 = Z.stand(V, `${y - 1}-12-31`), e = Z.stand(V, `${y}-12-31`);
+    const saldo = ab ? ab.saldo_min : e.saldo, rest = ab ? +ab.ferien_rest : e.ferien;
+    return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Jahresabschluss ${y} – ${esc(Z.name(b))}</title><style>
+@page{size:A4 portrait;margin:16mm 14mm}
+body{font:10.5pt/1.4 Arial,Helvetica,sans-serif;color:#323E4E;margin:0}
+h1{font-size:16pt;font-weight:600;margin:0 0 2px}
+.kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #323E4E;padding-bottom:6px;margin-bottom:12px}
+.kopf small{color:#8B9097}
+table{width:100%;border-collapse:collapse;font-size:9.5pt}
+th{text-align:right;font-weight:600;color:#8B9097;border-bottom:1px solid #C9CED4;padding:4px}
+th:first-child,td:first-child{text-align:left}
+td{padding:4px;border-bottom:1px solid #EEF1F4;text-align:right;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:600;border-top:1px solid #C9CED4}
+.box{margin-top:16px;background:#F5F7F9;border-radius:6px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:4px 28px}
+.box div{display:flex;justify-content:space-between}
+.unt{margin-top:28px;display:grid;grid-template-columns:1fr 1fr;gap:30px;font-size:9.5pt}
+.unt div{border-top:1px solid #323E4E;padding-top:4px}
+</style></head><body>
+<div class="kopf"><div><h1>Jahresabschluss ${y}</h1><b>${esc(Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
+<table><thead><tr><th>Monat</th><th>Soll</th><th>Gearbeitet</th><th>Abwesend</th><th>Korrektur</th><th>+/−</th><th>Saldo</th><th>Ferien bez.</th><th>Ferien Rest</th></tr></thead><tbody>
+${M.map((m, i) => `<tr><td>${MON[i]}</td><td>${Z.hm(m.soll)}</td><td>${Z.hm(m.ist)}</td><td>${Z.hm(m.gut)}</td><td>${m.korr ? Z.hm(m.korr, true) : ''}</td><td>${Z.hm(m.diff + m.korr, true) || '0:00'}</td><td>${Z.hm(m.saldo1, true) || '0:00'}</td><td>${Z.tg(m.fer)}</td><td>${Z.tg(m.ferien1)}</td></tr>`).join('')}
+</tbody><tfoot><tr><td>Total</td><td>${Z.hm(s('soll'))}</td><td>${Z.hm(s('ist'))}</td><td>${Z.hm(s('gut'))}</td><td>${s('korr') ? Z.hm(s('korr'), true) : ''}</td><td>${Z.hm(s('diff') + s('korr'), true) || '0:00'}</td><td></td><td>${Z.tg(s('fer'))}</td><td></td></tr></tfoot></table>
+<div class="box"><div><span>Saldo Vorjahr / Start</span><b>${Z.hm(v0.saldo, true) || '0:00'}</b></div><div><span>Ferien Vorjahr / Start</span><b>${Z.tg(v0.ferien)} T</b></div>
+<div><span>Übertrag Saldo auf ${y + 1}</span><b>${Z.hm(saldo, true) || '0:00'}</b></div><div><span>Übertrag Ferien auf ${y + 1}</span><b>${Z.tg(rest)} T</b></div></div>
+<div class="unt"><div>Büro${ab ? `: abgeschlossen am ${Z.datum(String(ab.buero_am).slice(0, 10))}` : ''}</div><div>Mitarbeiter/in «Stimmt so»${ab && ab.ma_am ? `: ${esc(ab.ma_name || '')}, ${Z.datum(String(ab.ma_am).slice(0, 10))}` : ''}</div></div>
+</body></html>`;
+  };
   Z.drucken = html => { const w = window.open('', '_blank'); if(!w) return alert('Bitte Pop-ups für diese Seite erlauben.'); w.document.open(); w.document.write(html); w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 300); };
 })();
