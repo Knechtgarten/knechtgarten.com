@@ -2378,6 +2378,7 @@ function personRow(p, W, bgx, offen = false){
     if(zoom !== 'tag') sP.forEach((q, i) => { if(!i || sP[i - 1][3] !== q[3] || q[2] || wl.some(([x]) => Math.abs(x - X(q[0]) - 3) < 1)) return;
       wl.push([X(q[0]) + 3, XW(q[0], Math.min(sV[sV.length - 1][1], Math.floor(q[0] / 7) * 7 + 7)) - 5]); });
     const hKonf = hilfeKonflikt(it); if(hKonf) tip += `\n\nAchtung: ${hKonf}`;
+    const pfB = it.pkk ? pfBesuch(it) : null; if(pfB) tip += `\n${pfB}`;
     const tipD = L.dupMit?.size ? `${tip}\n\nÜbereinander mit: ${[...L.dupMit].map(id => byId(id)).filter(Boolean).map(o => labOf(o)).join(', ')}` : tip;
     sP.forEach((sg, i) => {
       const l = X(sg[0]) + rd, w = Math.max(3, XW(sg[0], sg[1]) - 2 * rd), dupC = sg[2] ? ' dup' + (sg[2] % 10) + (sg[2] >= 10 ? ' duprot' : '') : '';
@@ -5362,9 +5363,23 @@ const isoKwJahr = d => { const x = dDate(d); return dDate(d + 3 - ((x.getDay() +
 function pflegeArbeiten(kk, y, w, b){
   const out = [];
   PF.ka.filter(a => a.kunde_kategorie_id === kk.id && (!b || (a.zustaendig_id || '-') === b)).forEach(a => { if(!pfJahrAktiv(a, y)) return; const std = a.arbeit_id ? PF.arb[a.arbeit_id] : null;
-    if(!pfWoche(a, std, w).drin) return; // Standardwochen + fixe Tage, Standardarbeit geht vor (2026-12-05) const dm = a.dauer_min ?? std?.dauer_min;
-    out.push({ name: std ? std.name : a.titel, min: dm, ablauf: String((std?.ablauf || '') + (a.beschrieb ? '\n' + a.beschrieb : '')).split('\n').map(s => s.trim()).filter(Boolean), notiz: a.notiz || '' }); });
+    if(!pfWoche(a, std, w).drin) return; /* Standardwochen + fixe Tage, Standardarbeit geht vor (2026-12-05) */ const dm = a.dauer_min ?? std?.dauer_min;
+    out.push({ name: std ? std.name : a.titel, min: dm, pw: a.plan_wert ?? std?.plan_wert ?? null, ablauf: String((std?.ablauf || '') + (a.beschrieb ? '\n' + a.beschrieb : '')).split('\n').map(s => s.trim()).filter(Boolean), notiz: a.notiz || '' }); });
   return out;
+}
+// Eingeplanter Pflege-Einsatz: Planungswert + Erfahrungswert des Besuchs (2026-12-07)
+const pfBC = { pf: null, m: new Map() }; // Zwischenspeicher pro geladenem PF (Balken werden oft neu gezeichnet)
+function pfBesuch(it){
+  try {
+  if(!it?.pkk || !PF?.kk) return null;
+  const y = it.pj || isoKwJahr(Math.floor(it.s + 1e-9)), w = it.pkw || kw(Math.floor(it.s + 1e-9)), key = `${it.pkk}|${y}|${w}|${it.pb || ''}`;
+  if(pfBC.pf !== PF){ pfBC.pf = PF; pfBC.m.clear(); } if(pfBC.m.has(key)) return pfBC.m.get(key);
+  const kk = PF.kk.find(k => k.id === it.pkk); if(!kk) return null;
+  const l = pflegeArbeiten(kk, y, w, it.pb || null); if(!l.length){ pfBC.m.set(key, null); return null; }
+  let pq = 0, g = 0, a = 0, min = 0; l.forEach(x => { const m = x.min ?? 60; min += m; if(x.pw === 'genau') g += m; else if(x.pw) pq += +x.pw; else a += m; });
+  const p = { q: !g, len: pq + (a ? planAuto(a) : 0) + g / 60 / 12 };
+  const t = `Geplant ${planTxtP(p)} · Erfahrung ${fmtN(min / 60)} Std.`; pfBC.m.set(key, t); return t;
+  } catch(e){ return null; }
 }
 function pflegeHTML(kid, nurKk, d0, b){
   if(!PF || !PF.ku[kid]) return '';
@@ -5521,7 +5536,7 @@ function openPanel(id, isNew){
   $('side').innerHTML = `<aside class="sidepanel">
     <div class="sd-head"><div${offen ? ' class="offenhd" title="Auftrag zu planen, wandert mit"' : ' style="min-width:0"'}><h3>${esc(it.kind === 'absenz' ? (it.title || 'Absenz') : titleOf(it))}${auftrag && ed && !kundeNeu ? `<button class="kedit" id="pKEdit" title="Kunde oder Titel ändern" aria-label="Kunde oder Titel ändern">${I('edit')}</button>` : ''}</h3>${k && kOrt(k) ? `<div class="small muted">${I('pin').replace('class="i"', 'class="i" style="width:12px;height:12px;vertical-align:-2px"')} ${esc(kOrt(k))}</div>` : ''}</div>${punkte}${allKnopf}${it.serie || it.wdh ? `<span class="icon-btn on sdrep" id="pWdh" title="Wiederkehrender Termin" aria-label="Wiederkehrender Termin">${I('repeat')}</span>` : ''}<button class="icon-btn" id="pX" aria-label="Schliessen">${I('x')}</button></div>
     ${kchips || (bpKnopf ? `<div class="kchips">${bpKnopf}</div>` : "")}    ${kundeNeu && istTeamZeile(it.mid) ? `<div class="kneu"><input type="text" id="pTitel" value="${esc(it.title)}" placeholder="Titel, z. B. Firmenausflug, Schulung"></div>` : kundeNeu ? `<div class="kneu"><input type="text" id="pKunde" value="${esc(KUNDEN[it.kid] ? kLabel(KUNDEN[it.kid]) : '')}" placeholder="Kunde suchen"><input type="text" id="pTitel" value="${esc(it.title)}" placeholder="${it.kid ? 'Zusatz, z. B. Hecke schneiden' : 'oder Titel, z. B. Werkhof, Besichtigung'}"></div>` : ''}
-    ${zeile}${kopie}${zust}${zeitZ}
+    ${zeile}${it.pkk && pfBesuch(it) ? `<div class="small muted">${esc(pfBesuch(it))}</div>` : ''}${kopie}${zust}${zeitZ}
     ${fixe}
     ${it.kind === 'absenz' ? `<div class="abs-chips">${ABST.map(t => `<button data-pabs="${esc(t.name)}" class="${t.name === it.title ? 'on' : ''}" ${dis}><i style="background:${absStyle(t.name).bg}"></i>${esc(t.name)}</button>`).join('')}</div>` : ''}
     ${it.kind === 'termin' && it.ityp ? `<div class="abs-chips">${ITYP.map(t => `<button data-pityp="${t.id}" class="${t.id === it.ityp ? 'on' : ''}" ${dis}><i style="background:${t.farbe}"></i>${esc(t.name)}</button>`).join('')}</div>${internGeschwister(it).length ? `<div class="small muted">Gilt auch für ${internGeschwister(it).map(x => esc(first(P[x.mid]?.name || ''))).join(', ')}</div>` : ''}` : ''}
