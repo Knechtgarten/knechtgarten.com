@@ -1,7 +1,7 @@
 // ============================================================================
 // drive-ablage (Drive-Umbau Etappe 6, 2026-12-07) – Kundenablage «01_Kundendaten / Projekte» über das Firmenkonto (wie fotos)
 // { aktion: 'laufend', kunde_id? }  → «1 Laufende Projekte» abgleichen: Verknüpfung auf den Kundenordner, solange der Kunde
-//                                     ein offenes Projekt hat oder kunde.drive_laufend gesetzt ist. Ohne kunde_id: alle (nur Admin).
+//                                     ein offenes Projekt hat; kunde.drive_laufend true/false übersteuert von Hand (null = automatisch). Ohne kunde_id: alle (nur Admin).
 //                                     Mit kunde_id ohne Anmeldung erlaubt (Aufruf aus dem DB-Trigger), gleicht nur mit der Datenbank ab.
 // { aktion: 'archivieren', kunde_id } → Dateien direkt in 01-Offerten, 02-Rechnungen, 03-Pläne in deren Unterordner «Archiv» (angemeldet)
 // ============================================================================
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
         const { data: ko } = await admin.from('kunde_ordner').select('drive_id').eq('kunde_id', kid); (ko || []).forEach((x: any) => gepruefteOrdner.add(x.drive_id));
         const { count } = await admin.from('projekt').select('id', { count: 'exact', head: true }).eq('kunde_id', kid).is('archiviert_am', null);
         const { data: k } = await admin.from('kunde').select('drive_laufend').eq('id', kid).maybeSingle();
-        if (!k || (!count && !k.drive_laufend)) continue;
+        if (!k || !(k.drive_laufend ?? count > 0)) continue; // null = automatisch (offenes Projekt), true/false = von Hand
         const o = await kundenordner(kid); if (!o) continue;
         const name = o.name || (await gapi(`files/${o.drive_id}?supportsAllDrives=true&fields=name`)).name;
         soll.set(o.drive_id, { id: o.drive_id, name });
