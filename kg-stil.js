@@ -653,7 +653,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   if(SEITENRECHT[seite]){ if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rechteBeobachten); else rechteBeobachten(); }
 
   // Tool-Menü: «Meine Tools» (tool_menue.an = true, gross, Reihenfolge per Ziehen) und «Weitere Tools» (an = false, klein,
-  // nach Häufigkeit oder frei). Ohne Zeile: bei «Meine Tools», Einstellungen bei «Weitere». Startseite oben rechts statt Kachel.
+  // nach Häufigkeit oder frei). Ohne Zeile: nur KG.MEINE_STANDARD bei «Meine Tools», Rest bei «Weitere». Startseite oben rechts statt Kachel.
   // Schalter «nach Häufigkeit»: Zeile '_weitere_haeufig' (an), ohne Zeile = an. Häufigkeit = tool_menue.aufrufe (RPC tool_aufruf).
   // Grüner Punkt am Tool-Icon (heute nur QR-Bestellung): nur für Zuständige und nur wenn etwas offen ist (RPC qr_bestellung_punkt).
   let PUNKTE = new Set(), punktLaden = null;
@@ -663,12 +663,13 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     const { data: { session } } = await KG._sb.auth.getSession(); if(!session) return PUNKTE;
     const { data } = await KG._sb.rpc('qr_bestellung_punkt'); PUNKTE = new Set(data ? ['qrbest'] : []);
   } catch(e){} return PUNKTE; })());
+  KG.MEINE_STANDARD = ['kunden', 'pend', 'plan'];   // ohne Zeile (neue Logins): nur diese bei «Meine Tools», Rest unten (2026-12-08)
   const HAEUFIG = '_weitere_haeufig';
   let alleWeitere = false;
   function menuListen(s){
     const M = new Map((s.menue || []).map(m => [m.app_key, m]));
     const tools = TOOLS.filter(t => t.k !== 'home' && t.k !== 'verw' && sichtbar(t, s));   // Einstellungen: Zahnrad in der Leiste
-    const istMeine = t => M.has(t.k) ? M.get(t.k).an : t.k !== 'verw';
+    const istMeine = t => M.has(t.k) ? M.get(t.k).an : KG.MEINE_STANDARD.includes(t.k);
     const pos = t => M.has(t.k) ? M.get(t.k).sortierung : 1000 + TOOLS.indexOf(t), zahl = t => (M.get(t.k) || {}).aufrufe || 0;
     const haeufig = M.has(HAEUFIG) ? M.get(HAEUFIG).an : true;
     const meine = tools.filter(istMeine).sort((a, b) => pos(a) - pos(b));
