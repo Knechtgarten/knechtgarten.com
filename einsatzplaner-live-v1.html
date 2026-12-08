@@ -888,6 +888,8 @@ table.bp td{padding:4px;border-top:1px solid var(--soft);white-space:nowrap;}
 .leiste .lb button .i{width:15px;height:15px;}
 .leiste .lb button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .leiste .lb button.on{background:var(--primary);color:#fff;border-color:var(--primary);}
+.leiste .lb .ldz{display:flex;align-items:center;gap:4px;} .leiste .lb .ldz > span{width:46px;flex:none;color:var(--muted);font-weight:600;}
+.leiste .lb .ldz > button{flex:1;justify-content:center;padding:5px 2px;font-weight:600;font-size:12px;}
 /* Auftrag + Haken «allein» in einer Zeile (Entscheid 2026-11-27) */
 .leiste .lb .lauf{display:flex;gap:6px;align-items:stretch;} .leiste .lb .lauf > button[data-art]{flex:1;min-width:0;}
 .leiste .lb .lauf > button.lhk{flex:none;font-weight:600;font-size:12px;color:var(--muted);padding:6px 8px;gap:5px;} .leiste .lb .lauf > button.lhk i{width:12px;height:12px;border:1.5px solid currentColor;border-radius:3px;box-sizing:border-box;display:inline-block;}
@@ -2031,9 +2033,13 @@ function compute(){
     L.miss = L.free.filter(k => !c.has(k) && !A.has(k) && k >= TODAY * 2); L.vorarb = true; });
   computeRU(); computeProv(); computeWagenFehlt(); computeSvc(); // Wagen fehlt braucht die Pflege-Vorschläge
 }
+// Viertel-, Halb- und Dreivierteltage (2026-12-08): Raster intern 06–09–12–15–18 = bei uns Start 7:00 · 9:15 · 13:00 · 15:00 (Ende 9:15 · 12:00 · 15:00 · 17:00)
+const QZEIT = { 0: '7:00', .25: '9:15', .5: '13:00', .75: '15:00' }, QENDE = { .25: '9:15', .5: '12:00', .75: '15:00', 1: '17:00' }, QDAUER = { .25: '¼ Tag', .5: '½ Tag', .75: '¾ Tag' };
+const DAUERN = [[.75, [0, .25]], [.5, [0, .5]], [.25, [0, .25, .5, .75]]]; // Dauer, mögliche Startzeiten
+const qLab = (a, b) => { const r = x => Math.round(x * 4) / 4; if(Math.abs(r(a) - a) > 1e-6 || Math.abs(r(b) - b) > 1e-6 || !QZEIT[r(a)] || !QENDE[r(b)] || !QDAUER[r(b) - r(a)]) return null; return `${QDAUER[r(b) - r(a)]} ${QZEIT[r(a)]}–${QENDE[r(b)]}`; };
 const spanLabel = it => {
   const d0 = Math.floor(it.s + 1e-9), d1 = Math.ceil(it.e - 1e-9) - 1;
-  if(d0 === d1){ const a = it.s - d0, b = it.e - d0; const t = a === 0 && b === 1 ? 'ganzer Tag' : a === 0 && b === .5 ? 'Vormittag' : a === .5 && b === 1 ? 'Nachmittag' : `${hOf(it.s, d0)}–${hOf(it.e, d0)}`; return `${dLab(d0)} · ${t}`; }
+  if(d0 === d1){ const a = it.s - d0, b = it.e - d0; const t = a === 0 && b === 1 ? 'ganzer Tag' : a === 0 && b === .5 ? 'Vormittag' : a === .5 && b === 1 ? 'Nachmittag' : (qLab(a, b) || `${hOf(it.s, d0)}–${hOf(it.e, d0)}`); return `${dLab(d0)} · ${t}`; }
   return `${dLab(d0)}${it.s - d0 > 0 ? ' ' + hOf(it.s, d0) : ''} – ${dLab(d1)}${it.e - d1 < 1 ? ' ' + hOf(it.e, d1) : ''}`;
 };
 
@@ -2359,7 +2365,8 @@ function personRow(p, W, bgx, offen = false){
     let tip = it.kind === 'absenz' ? (it.text || '').trim() : `${titleOf(it)}\n${p.name}${plTxt}${it.e - it.s > 1 + 1e-6 ? `\n${fmtN(L.n)} Arbeitstage` : ''}${it.allein ? '\nArbeitet allein' : ''}${wunschTxt(it) ? '\nWunsch-Tage: ' + wunschTxt(it) : ''}${it.ok === false ? '\nZu planen' : ''}${isRep ? '\nWiederkehrend' : ''}${it.fix ? `\nStart fix${it.fixg ? ': ' + it.fixg : ''}` : ''}${abw ? `\nGeplant ${tageTxt(it.soll)}, aktuell ${tageTxt(L.n)}` : ''}`;
     // Beschriftung läuft über Wochenenden weiter
     // Woche bis Jahr: Balken füllen ganze Halbtage (Vormittag/Nachmittag nur 1 px auseinander), damit mehr Text Platz hat
-    const voll = zoom !== 'tag' && !L.mini, sV = voll ? L.segs.map(([a, b]) => [Math.floor(a * 2 + 1e-9) / 2, Math.ceil(b * 2 - 1e-9) / 2]) : L.segs, rd = voll ? .5 : 1;
+    const qq = (it.kind === 'absenz' || it.ityp || istTeamZeile(it.mid)) && (zoom === 'woche' || SN() === .25) ? 4 : 2; // Absenz/Intern: Vierteltage sichtbar (2026-12-08)
+    const voll = zoom !== 'tag' && !L.mini, sV = voll ? L.segs.map(([a, b]) => [Math.floor(a * qq + 1e-9) / qq, Math.ceil(b * qq - 1e-9) / qq]) : L.segs, rd = voll ? .5 : 1;
     // Jahr (ohne Wochenenden): über das Wochenende laufende Stücke zu einem Balken verschmelzen
     // Tagesansicht: ganze Tage (gespeichert ab 06:00) erst ab 07:00 zeigen, bündig mit den Pflege-Terminen
     if(zoom === 'tag') for(let i = 0; i < sV.length; i++) if(sV[i][0] - Math.floor(sV[i][0]) < 1e-6 && sV[i][1] - sV[i][0] > 1 / 12) sV[i] = [sV[i][0] + 1 / 12, sV[i][1]];
@@ -2778,6 +2785,10 @@ function openMark(m, rect){
   pop.querySelectorAll('[data-mkt]').forEach(b => b.onclick = () => { teil = b.dataset.mkt; pop.querySelectorAll('[data-mkt]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   const ok = pop.querySelector('#mkOk'); if(ok) ok.onclick = async () => { if(!art){ toast('Bitte ein Icon wählen.', null, true); return; }
     const row = { person_id: m.person_id, tag: m.tag, teil, art, lieferant: art === 'liefer' && mkLief(m.person_id) ? lief : null, text: pop.querySelector('#mkT').value.trim() || null }; closePop();
+    if(!neu && m.serie_id && ['teil', 'art', 'lieferant', 'text'].some(k => (row[k] || null) !== (m[k] || null))){ // Serie: nur diesen / folgende / alle ändern (2026-12-08)
+      const w = await serieWahl(m.serie_id, fromIso(m.tag), true); if(!w) return;
+      if(w !== 'nur'){ const neuW = { teil, art, lieferant: row.lieferant, text: row.text }; let q = sb.from('planer_markierung').update(neuW).eq('serie_id', m.serie_id); if(w === 'folgende') q = q.gte('tag', m.tag);
+        const { data, error } = await q.select(); if(error) return fehler(error, 'Markierung'); const ids = new Set((data || []).map(x => x.id)); MARK = MARK.filter(x => !ids.has(x.id)).concat(data || []); renderRows(); toast(`${ids.size} Einträge der Serie geändert`); return; } }
     const { data, error } = neu ? await sb.from('planer_markierung').insert({ ...row, erstellt_von: ME }).select().single() : await sb.from('planer_markierung').update(row).eq('id', m.id).select().single();
     if(error) return fehler(error, 'Markierung'); MARK = MARK.filter(x => x.id !== data.id).concat([data]); renderRows(); };
   const del = pop.querySelector('#mkDel'); if(del) del.onclick = async () => { closePop(); if(m.serie_id){ if(!await serieVorLoeschen(m.serie_id, fromIso(m.tag))) return; const { error } = await sb.from('planer_markierung').delete().eq('id', m.id); if(error) return fehler(error); MARK = MARK.filter(x => x.id !== m.id); renderRows(); return; } bestaetige('Markierung löschen?', `<div>${esc(MARKART[m.art] || '')} · ${esc(dLab(fromIso(m.tag)))}</div>`, 'Löschen', async () => {
@@ -2842,7 +2853,7 @@ function serieTage(f){ // Tage (Index) laut Regel, ohne Ausnahmen
     out.push(d); }
   return out; }
 // Serien-Leiste im Werkzeugfeld (statt Fenster). Wer = die links markierten Zeilen (Klick ins leere Feld neben dem Namen).
-const SF = { art: 'abs', abs: 'Schule', mk: 'aemtli', text: '', kunde: '', teil: 'ganz', regel: 'woche', n: 1, tage: [0], nth: 1, mwd: 0, von: isoDate(TODAY), bis: isoDate(TODAY + 180), ausFeier: true, aus: '', vert: 'alle' }; // Feiertage immer ausgelassen
+const SF = { art: 'abs', abs: 'Schule', mk: 'aemtli', text: '', kunde: '', teil: 'ganz', regel: 'woche', n: 1, tage: [0], nth: 1, mwd: 0, von: isoDate(TODAY), bis: isoDate(TODAY + 180), ausFeier: true, aus: '', vert: 'alle', zeit: '0,1' }; // Feiertage immer ausgelassen
 const SKI = { text: '', serien: [], i: 0, hinweis: '', rec: null, laeuft: false, dateien: [] }; // KI-Eingabe (Text oder Mikrofon, dazu Bilder/PDFs)
 // Anhänge fürs KI-Feld: Plus-Knopf, Reinziehen oder Ctrl+V. Bilder werden verkleinert (max. 2000 px), PDF bis 8 MB.
 async function skiDateien(liste){
@@ -2878,7 +2889,8 @@ function sbarInner(){
       ${f.regel === 'woche' ? `<span class="seg" data-sf="tage">${WDK.slice(0, 6).map((l, i) => `<button data-v="${i}" aria-pressed="${f.tage.includes(i)}">${l}</button>`).join('')}</span>` : ''}
       ${f.regel === 'monat' ? `<div class="srow">am ${seg('nth', [[1, '1.'], [2, '2.'], [3, '3.'], [4, '4.'], [-1, 'letzten']])} ${seg('mwd', WDK.slice(0, 5).map((l, i) => [i, l]))}</div>` : ''}
       ${f.regel === 'liste' ? `<span class="tchip saus" title="${esc(f.daten.map(x => dLab(fromIso(x))).join(', '))}">${f.daten.length} bestimmte Daten (von der KI)<button data-sdatx="1" aria-label="Daten entfernen">${I('x')}</button></span>` : ''}
-      ${seg('teil', [['ganz', 'Ganzer Tag'], ['vm', 'Vormittag'], ['nm', 'Nachmittag']])}
+      ${f.art === 'mk' ? seg('teil', [['ganz', 'Ganzer Tag'], ['vm', 'Vormittag'], ['nm', 'Nachmittag']])
+        : `<select data-sin="zeit" title="Dauer und Startzeit"><option value="0,1">Ganzer Tag</option>${DAUERN.map(([len, st]) => st.map(x => `<option value="${x},${x + len}"${f.zeit === `${x},${x + len}` ? ' selected' : ''}>${QDAUER[len]} ab ${QZEIT[x]}</option>`).join('')).join('')}</select>`}
       <div class="srow sdat"><input type="date" data-sin="von" value="${f.von}" title="Von"><span>bis</span><input type="date" data-sin="bis" value="${f.bis}" title="Bis"></div>
       ${f.aus ? `<span class="tchip saus" title="Ausnahmen (von der KI)">Ohne: ${esc(f.aus)}<button data-sausx="1" aria-label="Ausnahmen entfernen">${I('x')}</button></span>` : ''}</div>
     <div class="sbx smitte"><!-- Serien für Aufträge entfernt (2026-11-28): wiederkehrende Arbeiten kommen aus dem Pflege-Tool -->
@@ -2909,7 +2921,7 @@ addEventListener('pointerdown', e => { if(SF.werOffen && !e.target.closest('#swd
 function sbarUebernimm(s){ if(!s) return; const f = SF, ok = (v, l) => l.includes(v);
   if(ok(s.art, ['abs', 'mk'])) f.art = s.art; if(ok(s.abs, ABS_TYPEN())) f.abs = s.abs; if(MARKART[s.mk]) f.mk = s.mk;
   f.text = String(s.text || ''); f.kunde = s.kunde ? (KLIST.find(x => x.lab.toLowerCase().includes(String(s.kunde).toLowerCase()))?.lab || String(s.kunde)) : '';
-  if(Array.isArray(s.wer)) MARKS = s.wer.filter(id => P[id]); if(ok(s.vert, ['alle', 'wechsel'])) f.vert = s.vert; if(ok(s.teil, ['ganz', 'vm', 'nm'])) f.teil = s.teil;
+  if(Array.isArray(s.wer)) MARKS = s.wer.filter(id => P[id]); if(ok(s.vert, ['alle', 'wechsel'])) f.vert = s.vert; if(ok(s.teil, ['ganz', 'vm', 'nm'])){ f.teil = s.teil; f.zeit = { ganz: '0,1', vm: '0,0.5', nm: '0.5,1' }[s.teil]; }
   if(ok(s.regel, ['woche', 'monat', 'taeglich', 'liste'])) f.regel = s.regel; f.n = Math.max(1, +s.n || 1); if(Array.isArray(s.tage) && s.tage.length) f.tage = s.tage.map(Number).filter(x => x >= 0 && x <= 5);
   if([1, 2, 3, 4, -1].includes(+s.nth)) f.nth = +s.nth; if(+s.mwd >= 0 && +s.mwd <= 4) f.mwd = +s.mwd;
   if(/^\d{4}-\d\d-\d\d$/.test(s.von)) f.von = s.von; if(/^\d{4}-\d\d-\d\d$/.test(s.bis)) f.bis = s.bis;
@@ -2963,7 +2975,7 @@ async function serieAnlegen(f, wer){
   tage.forEach((t, i) => (f.vert === 'wechsel' && wer.length > 1 ? [wer[i % wer.length]] : wer).forEach(mid => {
     if(f.art === 'mk'){ if(!mkArten(mid).includes(f.mk)){ falsch++; return; } marks.push({ person_id: mid, tag: isoDate(t), teil, art: f.mk, text: f.text.trim() || null, erstellt_von: ME, serie_id: sid }); return; }
     if(istAllg(mid)){ falsch++; return; }
-    const s = t + (teil === 'nm' ? .5 : 0), e = t + (teil === 'vm' ? .5 : 1);
+    const [za, zb] = String(f.zeit || '0,1').split(',').map(Number), s = t + za, e = t + zb; // Absenz: Dauer + Startzeit (¼ … ganz, 2026-12-08)
     // belegte Tage auslassen (2026-11-28): Ferien/Absenz/Betriebsferien gehen vor, auf einen Termin kommt nichts drauf
     const kol = ALL.find(i => i.mid === mid && i.s < e - 1e-6 && i.e > s + 1e-6); if(kol || (FER_GRAU || []).some(([a, b]) => t >= a && t < b)){ if(!kol || kol.kind === 'absenz') belegtAbs++; else belegtT++; return; }
     const row = itemToRow(f.art === 'abs' ? { mid, kind: 'absenz', s, e, title: f.abs, ok: true } : { mid, kind: 'termin', s, e, kid: k?.id || null, title: f.text.trim(), pl, ok: f.art !== 'off', allein: !!f.allein });
@@ -2977,11 +2989,11 @@ async function serieAnlegen(f, wer){
 }
 const serieFrage = sid => bestaetige('Ganze Serie löschen?', `<div>${EINS.filter(o => o.serie === sid).length + MARK.filter(o => o.serie_id === sid).length} Einträge dieser Serie werden gelöscht.</div>`, 'Löschen', () => serieLoeschen(sid));
 // Einzelnen Serien-Eintrag löschen (2026-12-07): fragen nur diesen / diesen und alle folgenden / ganze Serie. Vergangene bleiben bei «folgende» stehen.
-function serieWahl(was, tag){ return new Promise(res => {
+function serieWahl(was, tag, aendern){ return new Promise(res => { const vb = aendern ? 'ändern' : 'löschen'; // aendern: gleiche Frage beim Ändern (2026-12-08)
   const sid = was, n = EINS.filter(o => o.serie === sid).length + MARK.filter(o => o.serie_id === sid).length, nf = EINS.filter(o => o.serie === sid && o.s >= tag - 1e-6).length + MARK.filter(o => o.serie_id === sid && fromIso(o.tag) >= tag).length;
   const d = document.createElement('div'); d.className = 'dlg';
-  d.innerHTML = `<div class="in" style="max-width:400px" role="dialog" aria-modal="true" aria-label="Serien-Eintrag löschen"><b style="font-size:15px">Eintrag einer Serie löschen</b><div class="small muted">${esc(dLab(tag))} gehört zu einer Serie mit ${n} Einträgen.</div>
-    <div style="display:flex;flex-direction:column;gap:6px"><button class="btn btn-ghost" data-w="nur" style="justify-content:flex-start">Nur diesen löschen</button><button class="btn btn-ghost" data-w="folgende" style="justify-content:flex-start">Diesen und alle folgenden löschen (${nf})</button><button class="btn btn-ghost" data-w="alle" style="justify-content:flex-start;color:var(--danger)">Ganze Serie löschen (${n})</button></div>
+  d.innerHTML = `<div class="in" style="max-width:400px" role="dialog" aria-modal="true" aria-label="Serien-Eintrag ${vb}"><b style="font-size:15px">Eintrag einer Serie ${vb}</b><div class="small muted">${esc(dLab(tag))} gehört zu einer Serie mit ${n} Einträgen.</div>
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="btn btn-ghost" data-w="nur" style="justify-content:flex-start">Nur diesen ${vb}</button><button class="btn btn-ghost" data-w="folgende" style="justify-content:flex-start">Diesen und alle folgenden ${vb} (${nf})</button><button class="btn btn-ghost" data-w="alle" style="justify-content:flex-start${aendern ? '' : ';color:var(--danger)'}">Ganze Serie ${vb} (${n})</button></div>
     <div style="display:flex;justify-content:flex-end"><button class="btn btn-ghost" data-w="">Abbrechen</button></div></div>`;
   document.body.appendChild(d); const zu = w => { d.remove(); res(w || null); };
   d.querySelectorAll('[data-w]').forEach(b => b.onclick = () => zu(b.dataset.w)); d.onclick = e => { if(e.target === d) zu(null); }; d.onkeydown = e => { if(e.key === 'Escape') zu(null); };
@@ -4363,7 +4375,9 @@ function drawNeuLeiste(){
   const arten = L.lane?.dataset?.off === '1' ? [['offen', 'Neuer Eintrag']] : [['termin', 'Auftrag'], ['hilfe', 'Mithilfe'], ['absenz', 'Absenz'], ...(ITYP.length ? [['intern', 'Intern']] : [])]; // «Allein» nur noch als Haken beim Auftrag (2026-11-27)
   const btn = (attr, lab, on) => `<button ${attr} class="${on ? 'on' : ''}">${lab}</button>`; // Tasten 1–4 / V funktionieren weiter, werden aber nicht angezeigt
   let kopf = '', list;
-  if(L.step === 'absenz'){ kopf = 'Art der Absenz'; list = ABS_TYPEN().map((t, i) => btn(`data-abs="${esc(t)}"`, `<span>${esc(t)}</span>`, false)).join(''); }
+  if(L.step === 'dauer'){ kopf = esc(L.dTitel); list = btn('data-dz="0,1"', '<span>Ganzer Tag</span>', true) // Dauer + Startzeit in einem Klick (2026-12-08)
+    + DAUERN.map(([len, st]) => `<div class="ldz"><span>${QDAUER[len]}</span>${st.map(x => `<button data-dz="${x},${x + len}" title="${QZEIT[x]}–${QENDE[x + len]}">${QZEIT[x]}</button>`).join('')}</div>`).join(''); }
+  else if(L.step === 'absenz'){ kopf = 'Art der Absenz'; list = ABS_TYPEN().map((t, i) => btn(`data-abs="${esc(t)}"`, `<span>${esc(t)}</span>`, false)).join(''); }
   else if(L.step === 'intern'){ kopf = 'Intern'; list = ITYP.map(t => btn(`data-ityp="${t.id}"`, `<i class="ityi" style="background:${t.farbe}"></i><span>${esc(t.name)}</span>`, false)).join(''); } /* nur diese Person (2026-11-30) */
   else if(L.step === 'hilfe'){ kopf = 'Mithilfe bei';
     // Zwei Spalten: links Bau (violett), rechts Pflege (gelb/orange), darunter alle übrigen Farben (braun, blau …)
@@ -4382,12 +4396,14 @@ function drawNeuLeiste(){
   // Kopf (2026-11-28): Titel «Neuer Eintrag» statt Datum/Person (steht als Tooltip); Zeile «offen»: kein Titel, Knopf heisst «Neuer Eintrag»
   const lhTip = esc(spanLabel({ s: L.a, e: L.b }) + ' · ' + (P[L.mid]?.name || '')), lt = kopf || (L.step === 'art' && L.lane?.dataset?.off !== '1' ? 'Neuer Eintrag' : '');
   L.el.innerHTML = `${lt ? `<div class="lh" title="${lhTip}"><b class="lt">${lt}</b></div>` : ''}<div class="lb" title="${lt ? '' : lhTip}">${list}</div>`;
-  L.el.querySelectorAll('[data-art]').forEach(x => x.onclick = () => waehleArt(x.dataset.art));
+  L.el.querySelectorAll('[data-art]').forEach(x => x.onclick = () => istTeamZeile(L.mid) && x.dataset.art === 'termin' ? mitDauer('Team-Anlass', () => waehleArt('termin')) : waehleArt(x.dataset.art));
+  L.el.querySelectorAll('[data-dz]').forEach(x => x.onclick = () => { const [a, b] = x.dataset.dz.split(',').map(Number), d = Math.floor(L.a + 1e-9); L.a = d + a; L.b = d + b;
+    const gh = L.lane.querySelector('.ghost'); if(gh){ gh.style.left = X(L.a) + 'px'; gh.style.width = XW(L.a, L.b) + 'px'; } L.weiter(); });
   L.el.querySelectorAll('[data-alleinhk]').forEach(x => x.onclick = e => { e.stopPropagation(); L.allein = !L.allein; x.classList.toggle('an', L.allein); });
   L.el.querySelectorAll('[data-allein]').forEach(x => x.onclick = () => { const { mid, a, b } = L; closeNeuLeiste(); alleinVorab(mid, a, b, x.dataset.allein); });
-  L.el.querySelectorAll('[data-abs]').forEach(x => x.onclick = () => legeAn('absenz', { title: x.dataset.abs }));
+  L.el.querySelectorAll('[data-abs]').forEach(x => x.onclick = () => mitDauer(x.dataset.abs, () => legeAn('absenz', { title: x.dataset.abs })));
   L.el.querySelectorAll('[data-ityp]').forEach(x => x.onclick = () => { const t = ITYP.find(y => y.id === x.dataset.ityp); if(!t) return;
-    if(istTeamZeile(L.mid)) internFuerWen(t); else legeAn('intern', { title: t.name, ityp: t.id }); });
+    mitDauer(t.name, () => istTeamZeile(L.mid) ? internFuerWen(t) : legeAn('intern', { title: t.name, ityp: t.id })); });
   L.el.classList.toggle('mh', L.step === 'hilfe');
   L.el.querySelectorAll('[data-mh]').forEach(x => x.onclick = () => { const o = L.baus[+x.dataset.mh]; legeAn('hilfe', { mp: o.pid }); });
   const pb = L.el.querySelector('[data-paste]'); if(pb) pb.onclick = fuegeKopieEin;
@@ -4420,6 +4436,10 @@ function mithilfeWahl(mid, a, b){
     return { pid: p.id, x, sp: sp(p), hell: 0.299 * (d >> 16) + 0.587 * ((d >> 8) & 255) + 0.114 * (d & 255), n: farbTon(p.farbe) >= 0 && farbTon(p.farbe) < 60 ? 0 : 1 }; });
   // pro Spalte von dunkel nach hell (wie die Farbpalette); unten links braun, rechts blau / übrige
   const ord = { bau: 0, pflege: 1, rest: 2 }; out.sort((u, v) => ord[u.sp] - ord[v.sp] || u.hell - v.hell); return out; }
+// Ganzer Tag angeklickt: erst Dauer + Startzeit wählen (¾ / ½ / ¼), sonst (gezogene Spanne, Tagesansicht) direkt
+function mitDauer(titel, fn){ const L = neuL; if(!L) return; const d = Math.floor(L.a + 1e-9);
+  if(Math.abs(L.a - d) > 1e-6 || Math.abs(L.b - d - 1) > 1e-6){ fn(); return; }
+  L.step = 'dauer'; L.dTitel = titel; L.weiter = fn; drawNeuLeiste(); }
 function waehleArt(art){
   const L = neuL; if(!L) return;
   if(art === 'termin' || art === 'offen'){ legeAn(art); return; }
@@ -4488,8 +4508,8 @@ addEventListener('keydown', e => {
   if((e.key === 'v' || e.key === 'V') && neuL.step === 'art' && COPY){ e.preventDefault(); fuegeKopieEin(); return; }
   if(/^[1-9]$/.test(e.key)){ e.preventDefault(); const n = +e.key - 1;
     if(neuL.step === 'art'){ const k = (neuL.lane?.dataset?.off === '1' ? ['offen'] : ['termin', 'hilfe', 'absenz', 'intern'])[n]; if(k) waehleArt(k); }
-    else if(neuL.step === 'intern'){ const t = ITYP[n]; if(t) legeAn('intern', { title: t.name, ityp: t.id }); }
-    else if(neuL.step === 'absenz'){ const t = ABS_TYPEN()[n]; if(t) legeAn('absenz', { title: t }); }
+    else if(neuL.step === 'intern'){ const t = ITYP[n]; if(t) mitDauer(t.name, () => legeAn('intern', { title: t.name, ityp: t.id })); }
+    else if(neuL.step === 'absenz'){ const t = ABS_TYPEN()[n]; if(t) mitDauer(t, () => legeAn('absenz', { title: t })); }
     else if(neuL.step === 'hilfe'){ const o = neuL.baus[n]; if(o) legeAn('hilfe', { mp: o.pid }); } }
 });
 addEventListener('pointerdown', e => { if(neuL && !e.target.closest('.leiste')) closeNeuLeiste(); }, true);
@@ -5980,7 +6000,7 @@ function mInfo(d){
 function mCard(it, d){
   const st = barStyle(it), k = KUNDEN[it.kid] || (it.kind === 'hilfe' ? KUNDEN[byId(it.link)?.kid] : null);
   const a = Math.max(it.s, d), b = Math.min(it.e, d + 1);
-  const zeit = a - d === 0 && b - d === 1 ? 'ganzer Tag' : a - d === 0 && b - d === .5 ? 'Vormittag' : a - d === .5 && b - d === 1 ? 'Nachmittag' : `${hOf(a, d)}–${hOf(b, d)}`;
+  const zeit = a - d === 0 && b - d === 1 ? 'ganzer Tag' : a - d === 0 && b - d === .5 ? 'Vormittag' : a - d === .5 && b - d === 1 ? 'Nachmittag' : (qLab(a - d, b - d) || `${hOf(a, d)}–${hOf(b, d)}`);
   const multi = it.e - it.s > 1 + 1e-6; const L = LAY[it.id];
   const tag = multi && L && it.kind !== 'hilfe' ? ` · Tag ${[...new Set(L.free.map(k => k >> 1))].indexOf(d) + 1} von ${fmtN(L.n)}` : '';
   const mit = it.kind !== 'hilfe' && it.kind !== 'absenz' ? ALL.filter(h => h.kind === 'hilfe' && (h.link === it.id || (h.mp === it.mid && h.s < it.e && it.s < h.e)) && h.s < d + 1 && h.e > d).map(h => first(P[h.mid]?.name)) : [];
