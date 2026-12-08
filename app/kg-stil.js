@@ -382,6 +382,11 @@ header.app .wrap{min-height:46px;}
 .kg-toolmenu .kg-alle:hover{background:#EEF3F7;}
 .kg-toolmenu .kg-leer{grid-column:1/-1;color:#8B9097;font-size:12.5px;padding:12px;text-align:center;border:1px dashed #E1E5E9;border-radius:10px;}
 .kg-toolmenu .kg-zieht{opacity:.35;} .kg-toolmenu .kg-ziel{outline:2px dashed #323E4E;outline-offset:-2px;background:#EEF3F7;}
+/* Beim Ziehen: beide Ablageflächen gestrichelt, die andere Fläche mit «Hier ablegen» (2026-12-08) */
+.kg-ziehmodus .kg-meine,.kg-ziehmodus .kg-weitere{outline:2px dashed #C9D2DC;outline-offset:-2px;background:#F5F7F9;}
+.kg-ziehmodus .kg-meine.kg-ziel,.kg-ziehmodus .kg-weitere.kg-ziel{outline-color:#323E4E;background:#D6E7F4;}
+.kg-ziehmodus.kg-von-meine .kg-weitere::after,.kg-ziehmodus.kg-von-weitere .kg-meine::after{content:'Hier ablegen';grid-column:1/-1;text-align:center;font-size:12.5px;font-weight:600;color:#4C5C70;padding:10px 0;pointer-events:none;}
+.kg-ziehmodus .kg-leer{display:none;}
 .kg-toolmenu .kg-ml{box-shadow:inset 3px 0 0 #323E4E;} .kg-toolmenu .kg-mr{box-shadow:inset -3px 0 0 #323E4E;}
 @media (max-width:600px){.kg-toolmenu .kg-weitere{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (hover:hover) and (pointer:fine){.kg-toolmenu [draggable="true"]{cursor:grab;}}
@@ -686,9 +691,9 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
       || '<div class="kg-leer">Hierher ziehen, was du selten brauchst</div>';
     const ext = s.extern.length ? `<div class="kg-sep"></div><details class="kg-links"><summary class="kg-h">Links</summary><div class="kg-ext">${s.extern.map(m =>
       `<a href="${esc(m.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${EXT}</svg>${esc(m.kurzname || m.name)}</a>`).join('')}</div></details>` : '';
-    return `<div class="kg-mk"><span class="kg-h">Meine Tools</span>${home ? `<a class="kg-start" href="${home.url}">${SVG(TI.home)}Startseite</a>` : ''}</div>
+    return `<div class="kg-mk" data-zu="meine"><span class="kg-h">Meine Tools</span>${home ? `<a class="kg-start" href="${home.url}">${SVG(TI.home)}Startseite</a>` : ''}</div>
       <div class="kg-meine" data-bereich="meine">${gross}</div><div class="kg-sep"></div>
-      <div class="kg-mk"><span class="kg-h">Weitere Tools</span><label class="kg-schalter" title="An: was du oft öffnest, steht oben. Aus: Reihenfolge selber ziehen."><input type="checkbox" data-haeufig${L.haeufig ? ' checked' : ''}>nach Häufigkeit</label></div>
+      <div class="kg-mk" data-zu="weitere"><span class="kg-h">Weitere Tools</span><label class="kg-schalter" title="An: was du oft öffnest, steht oben. Aus: Reihenfolge selber ziehen."><input type="checkbox" data-haeufig${L.haeufig ? ' checked' : ''}>nach Häufigkeit</label></div>
       <div class="kg-weitere" data-bereich="weitere">${klein}</div>
       ${L.weitere.length > 8 ? `<button type="button" class="kg-alle" data-alle>${alleWeitere ? 'Weniger anzeigen' : `Alle anzeigen (${L.weitere.length})`}</button>` : ''}${ext}`;
   }
@@ -709,17 +714,19 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     const zielPos = (e, box, liste) => { const el = e.target.closest('[data-tk]'); if(!el || el.dataset.tk === gezogen) return { idx: liste.length };
       const r = el.getBoundingClientRect(), nach = box.dataset.bereich === 'meine' ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2 || e.clientX > r.left + r.width * .75;
       return { idx: liste.indexOf(el.dataset.tk) + (nach ? 1 : 0), el, nach }; };
+    const boxVon = e => { const b = e.target.closest('[data-bereich]'); if(b) return b; const z = e.target.closest('[data-zu]'); if(z) return menu.querySelector(`[data-bereich="${z.dataset.zu}"]`);
+      return e.target.closest('.kg-sep, [data-alle]') ? menu.querySelector('[data-bereich="weitere"]') : null; };
     const aus = () => menu.querySelectorAll('.kg-ziel,.kg-ml,.kg-mr').forEach(x => x.classList.remove('kg-ziel', 'kg-ml', 'kg-mr'));
-    menu.addEventListener('dragstart', e => { const el = e.target.closest('[data-tk]'); if(!el) return; gezogen = el.dataset.tk; el.classList.add('kg-zieht'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', gezogen); } catch(_){} });
-    menu.addEventListener('dragend', () => { gezogen = null; aus(); menu.querySelectorAll('.kg-zieht').forEach(x => x.classList.remove('kg-zieht')); });
+    menu.addEventListener('dragstart', e => { const el = e.target.closest('[data-tk]'); if(!el) return; gezogen = el.dataset.tk; el.classList.add('kg-zieht'); menu.classList.add('kg-ziehmodus', el.closest('[data-bereich]')?.dataset.bereich === 'meine' ? 'kg-von-meine' : 'kg-von-weitere'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', gezogen); } catch(_){} });
+    menu.addEventListener('dragend', () => { gezogen = null; aus(); menu.classList.remove('kg-ziehmodus', 'kg-von-meine', 'kg-von-weitere'); menu.querySelectorAll('.kg-zieht').forEach(x => x.classList.remove('kg-zieht')); });
     {
-      menu.addEventListener('dragover', e => { const box = e.target.closest('[data-bereich]'); if(!gezogen || !box) return; e.preventDefault(); aus(); box.classList.add('kg-ziel');
+      menu.addEventListener('dragover', e => { const box = boxVon(e); if(!gezogen || !box) return; e.preventDefault(); aus(); box.classList.add('kg-ziel');
         const l = L(), frei = box.dataset.bereich === 'meine' || !l.haeufig; if(frei){ const z = zielPos(e, box, (box.dataset.bereich === 'meine' ? l.meine : l.weitere).map(t => t.k)); if(z.el) z.el.classList.add(z.nach ? 'kg-mr' : 'kg-ml'); } });
-      menu.addEventListener('drop', e => { const box = e.target.closest('[data-bereich]'); if(!gezogen || !box) return; e.preventDefault(); const k = gezogen, l = L();
+      menu.addEventListener('drop', e => { const box = boxVon(e); if(!gezogen || !box) return; e.preventDefault(); const k = gezogen, l = L();
         const meine = l.meine.map(t => t.k), weitere = l.weitere.map(t => t.k), ziel = box.dataset.bereich === 'meine' ? meine : weitere, frei = ziel === meine || !l.haeufig;
         let { idx } = frei ? zielPos(e, box, ziel) : { idx: ziel.length };
         const von = meine.includes(k) ? meine : weitere, alt = von.indexOf(k); von.splice(alt, 1); if(von === ziel && alt < idx) idx--; ziel.splice(Math.max(0, idx), 0, k);
-        gezogen = null; speichern(meine, weitere); });
+        gezogen = null; aus(); menu.classList.remove('kg-ziehmodus', 'kg-von-meine', 'kg-von-weitere'); speichern(meine, weitere); });
     }
     menu.addEventListener('change', e => { if(e.target.matches('[data-haeufig]')){ const l = L(); speichern(l.meine.map(t => t.k), l.weitere.map(t => t.k), e.target.checked); } });
     menu.addEventListener('click', e => { if(e.target.closest('[data-alle]')){ e.stopPropagation(); alleWeitere = !alleWeitere; neu(); } });
