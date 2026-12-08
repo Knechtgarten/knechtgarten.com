@@ -4514,8 +4514,8 @@ async function legeAn(art, extra = {}){
 // Anlass/Intern nur in freie Zeit (2026-12-08): geplante Aufträge, Mithilfe oder andere Termine = Fehler, zuerst freiräumen.
 // Absenzen (Ferien, Frei …) sind kein Konflikt: diese Personen nehmen nicht teil. «zu planen» zählt nicht.
 const anlassLeute = () => PERSONEN.filter(p => p.aktiv && !p.archiviert_am && !p.ist_ablage && mkKat(p.id) === 'p' && !istAllg(p.id) && !/planungshilfe/i.test(GRUPPEN.find(g => g.id === p.gruppe_id)?.name || '')).map(p => p.id);
-function anlassKonflikte(ids, s, e){ const ms = new Set(ids), hs = new Set(); for(let k = Math.floor(s * 2 + 1e-6); k < Math.ceil(e * 2 - 1e-6); k++) hs.add(k);
-  return ALL.filter(it => ms.has(it.mid) && it.kind !== 'absenz' && !istOffen(it) && it.s < e - 1e-6 && it.e > s + 1e-6 && (!LAY[it.id]?.free || LAY[it.id].free.some(k => hs.has(k)))); }
+function anlassKonflikte(ids, s, e, ohne = []){ const ms = new Set(ids), hs = new Set(), oh = new Set(ohne); for(let k = Math.floor(s * 2 + 1e-6); k < Math.ceil(e * 2 - 1e-6); k++) hs.add(k);
+  return ALL.filter(it => ms.has(it.mid) && !oh.has(it.id) && it.kind !== 'absenz' && !istOffen(it) && it.s < e - 1e-6 && it.e > s + 1e-6 && (!LAY[it.id]?.free || LAY[it.id].free.some(k => hs.has(k)))); }
 const anlassAbwesend = (mid, s, e) => ALL.some(it => it.mid === mid && it.kind === 'absenz' && it.s < e - 1e-6 && it.e > s + 1e-6) || (FER_GRAU || []).some(([a, b]) => s < b && e > a);
 const konfliktText = it => `${first(P[it.mid]?.name || '?')} · ${labOf(it)}`;
 function konfliktMeldung(titel, liste){ const d = document.createElement('div'); d.className = 'dlg'; const n = liste.length;
@@ -5135,6 +5135,9 @@ function bindWindow(){
         if(it.text) await vnotSpeichern(pv, { n: it.text });
         await neuLaden(); toast(`${labOf(it)}: wieder Pflege-Vorschlag`); return; }
       const vorher = { s: d.s0, e: d.e0, mid: d.mid0, ok: d.ok0, fw: d.fw0, soll: it.soll, ...(d.pz0 ? { pz: d.pz0 } : {}), ...(d.at0 ? { at: d.at0 } : {}) };
+      // Team-Anlass / Intern auf belegte Zeit gezogen: gesperrt, zurück an den alten Platz (2026-12-08)
+      if(it.kind === 'termin' && (it.ityp || istTeamZeile(it.mid)) && !P[it.mid]?.ist_ablage){ const ohne = [it.id, ...internGeschwister(it).map(x => x.id)];
+        const kf = anlassKonflikte(istTeamZeile(it.mid) ? anlassLeute() : [it.mid], it.s, it.e, ohne); if(kf.length){ Object.assign(it, vorher); renderRows(); konfliktMeldung(`${titleOf(it)}: verschieben nicht möglich`, kf.map(konfliktText)); return; } }
       // In eine Ablage-Zeile hineingelegt (aus einer anderen Zeile): keine Prüfung, kein Kürzen, kein Nachziehen – der Termin bleibt
       // unverändert. Innerhalb der Ablage (ziehen, verschieben, verlängern) gelten die normalen Regeln.
       const inAblage = !!P[it.mid]?.ist_ablage && !P[d.mid0]?.ist_ablage;
@@ -5147,7 +5150,8 @@ function bindWindow(){
       const ok = await speichere(it, { beginn: fromU(it.s), ende: fromU(it.e, true), person_id: it.mid, abgemacht: it.ok !== false, fixe_woche: !!it.fw, uebereinander: false, weicht: false, ...(it.soll !== vorher.soll ? { soll_tage: it.soll ?? null } : {}), ...(d.pz0 && d.mode === 'l' ? { pausen: it.pz } : {}), ...(d.at0 && d.mode === 'l' ? { allein_tage: it.at } : {}) });
       it.ueber = false; it.weicht = false;
       if(!ok){ Object.assign(it, vorher); renderRows(); return; }
-      if(it.mid === d.mid0 && (it.s !== d.s0 || it.e !== d.e0) && internGeschwister(it).length && (await internFrage(it, 'verschieben')) === 'alle'){ for(const x of internGeschwister(it)){ x.s = it.s; x.e = it.e; await speichere(x, { beginn: fromU(x.s), ende: fromU(x.e, true) }); } renderRows(); } /* verbundene Intern-Balken mitziehen */
+      if(it.mid === d.mid0 && (it.s !== d.s0 || it.e !== d.e0) && internGeschwister(it).length && (await internFrage(it, 'verschieben')) === 'alle'){ const sib = internGeschwister(it), kf = anlassKonflikte(sib.map(x => x.mid), it.s, it.e, [it.id, ...sib.map(x => x.id)]);
+        if(kf.length){ konfliktMeldung('Die anderen bleiben am alten Platz', kf.map(konfliktText)); renderRows(); } else for(const x of sib){ x.s = it.s; x.e = it.e; await speichere(x, { beginn: fromU(x.s), ende: fromU(x.e, true) }); } renderRows(); } /* verbundene Intern-Balken mitziehen */
       tageFixNachholen(); // neu lang geworden = fixe Arbeitstage
       if(!inAblage) await vorabUebernehmen(it); // auf vorgemerktes «Allein» gezogen
       const teile = it.kind === 'hilfe' && !inAblage ? (compute(), await hilfeTeilen(it)) : []; // Mithilfe über Wochenende, Frei, andere Einträge: in Stücke
