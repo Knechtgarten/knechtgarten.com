@@ -3004,7 +3004,7 @@ function sbarEingabe(e){ const el = e.target; if(el.dataset.ski){ SKI.text = el.
   SF[k] = el.type === 'checkbox' ? el.checked : k === 'n' ? Math.max(1, +el.value || 1) : el.value; if(e.type === 'change') drawSbar(); }
 async function serieAnlegen(f, wer){
   const tage = serieTage(f); if(!tage.length){ toast('Keine Tage in diesem Zeitraum.', null, true); return; } if(!wer.length){ toast('Bitte links die Namen anklicken (leeres Feld neben dem Namen).', null, true); return; }
-  const sid = crypto.randomUUID(), teil = f.teil, eins = [], marks = [], nein = new Set(), igTag = {}, ityp = f.art === 'int' ? ITYP.find(x => x.id === f.int) : null; let falsch = 0, belegtAbs = 0, belegtT = 0;
+  const sid = crypto.randomUUID(), teil = f.teil, eins = [], marks = [], nein = new Set(), igTag = {}, konfl = [], ityp = f.art === 'int' ? ITYP.find(x => x.id === f.int) : null; let falsch = 0, belegtAbs = 0, belegtT = 0;
   if(f.art === 'int' && !ityp){ toast('Bitte eine Intern-Art wählen.', null, true); return; }
   const auftrag = f.art === 'auf' || f.art === 'off', k = auftrag ? (KLIST.find(x => x.lab === f.kunde.trim()) || null) : null;
   if(auftrag && !k && !f.text.trim()){ toast('Bitte Kunde oder Titel angeben.', null, true); return; }
@@ -3014,9 +3014,11 @@ async function serieAnlegen(f, wer){
     if(f.art === 'mk'){ marks.push({ person_id: mid, tag: isoDate(t), teil, art: f.mk, text: f.text.trim() || null, erstellt_von: ME, serie_id: sid }); return; }
     const [za, zb] = String(f.zeit || '0,1').split(',').map(Number), s = t + za, e = t + zb; // Absenz: Dauer + Startzeit (¼ … ganz, 2026-12-08)
     // belegte Tage auslassen (2026-11-28): Ferien/Absenz/Betriebsferien gehen vor, auf einen Termin kommt nichts drauf
+    if(f.art === 'int'){ const kk = anlassKonflikte([mid], s, e); if(kk.length){ kk.forEach(x => konfl.push(`${dLab(t)}: ${konfliktText(x)}`)); return; } }
     const kol = ALL.find(i => i.mid === mid && i.s < e - 1e-6 && i.e > s + 1e-6 && (f.art !== 'int' || i.kind === 'absenz')); /* Intern geht über Aufträge drüber (wie «Für wen?»), nur nicht über Absenzen */ if(kol || (FER_GRAU || []).some(([a, b]) => t >= a && t < b)){ if(!kol || kol.kind === 'absenz') belegtAbs++; else belegtT++; return; }
     const row = itemToRow(f.art === 'int' ? { mid, kind: 'termin', s, e, title: ityp.name, ok: true, fw: false, frei: true, ityp: ityp.id, ig: igTag[t] ||= crypto.randomUUID() } : f.art === 'abs' ? { mid, kind: 'absenz', s, e, title: f.abs, ok: true } : { mid, kind: 'termin', s, e, kid: k?.id || null, title: f.text.trim(), pl, ok: f.art !== 'off', allein: !!f.allein });
     row.erstellt_von = ME; row.serie_id = sid; eins.push(row); }));
+  if(konfl.length){ konfliktMeldung('Serie nicht möglich', konfl); return; }
   const n = eins.length + marks.length; if(!n){ toast(belegtAbs + belegtT ? 'Kein Eintrag möglich: alle Tage schon belegt (Ferien, Frei oder Termine).' : 'Kein Eintrag möglich. ' + serieNichtText(f, [...nein]), null, true); return; }
   toast(`Serie wird angelegt (${n} Einträge) …`);
   if(eins.length){ const { data, error } = await sb.from('planer_einsatz').insert(eins).select('*, planer_datei(id,art,name,storage_pfad)'); if(error) return fehler(error, 'Serie');
@@ -4498,6 +4500,7 @@ async function fuegeKopieEin(){
 }
 async function legeAn(art, extra = {}){
   const L = neuL; if(!L) return; closeNeuLeiste();
+  if((istTeamZeile(L.mid) && art === 'termin') || art === 'intern'){ const k = anlassKonflikte(istTeamZeile(L.mid) ? anlassLeute() : [L.mid], L.a, L.b); if(k.length){ konfliktMeldung(`${art === 'intern' ? extra.title || 'Intern' : 'Team-Anlass'} nicht möglich`, k.map(konfliktText)); return; } }
   const kurz = L.b - L.a < .5 - 1e-6;
   const kind = art === 'absenz' ? 'absenz' : art === 'hilfe' ? 'hilfe' : (art === 'intern' || kurz || istTeamZeile(L.mid) ? 'termin' : 'baustelle'); // Team-Anlass und Intern = Termin ohne Kunde
   const mePl = myPerson(); const pl = kind === 'baustelle' ? (P[L.mid]?.ist_projektleiter ? L.mid : (mePl?.ist_projektleiter ? mePl.id : null)) : null;
@@ -4507,6 +4510,18 @@ async function legeAn(art, extra = {}){
   if(neu && art === 'intern') toast(`${extra.title} eingetragen`);
   if(neu && (kind === 'absenz' || kind === 'hilfe')) toast(`${kind === 'absenz' ? extra.title : labOf(neu)} eingetragen${neu._teile?.length ? ` · ${neu._teile.length + 1} Stücke` : ''}`, () => kind === 'hilfe' ? hilfeWeg(neu) : loescheEinsatz(neu));
 }
+// Anlass/Intern nur in freie Zeit (2026-12-08): geplante Aufträge, Mithilfe oder andere Termine = Fehler, zuerst freiräumen.
+// Absenzen (Ferien, Frei …) sind kein Konflikt: diese Personen nehmen nicht teil. «zu planen» zählt nicht.
+const anlassLeute = () => PERSONEN.filter(p => p.aktiv && !p.archiviert_am && !p.ist_ablage && mkKat(p.id) === 'p' && !istAllg(p.id) && !/planungshilfe/i.test(GRUPPEN.find(g => g.id === p.gruppe_id)?.name || '')).map(p => p.id);
+function anlassKonflikte(ids, s, e){ const ms = new Set(ids), hs = new Set(); for(let k = Math.floor(s * 2 + 1e-6); k < Math.ceil(e * 2 - 1e-6); k++) hs.add(k);
+  return ALL.filter(it => ms.has(it.mid) && it.kind !== 'absenz' && !istOffen(it) && it.s < e - 1e-6 && it.e > s + 1e-6 && (!LAY[it.id]?.free || LAY[it.id].free.some(k => hs.has(k)))); }
+const anlassAbwesend = (mid, s, e) => ALL.some(it => it.mid === mid && it.kind === 'absenz' && it.s < e - 1e-6 && it.e > s + 1e-6) || (FER_GRAU || []).some(([a, b]) => s < b && e > a);
+const konfliktText = it => `${first(P[it.mid]?.name || '?')} · ${labOf(it)}`;
+function konfliktMeldung(titel, liste){ const d = document.createElement('div'); d.className = 'dlg'; const n = liste.length;
+  d.innerHTML = `<div class="in" style="max-width:440px" role="dialog" aria-modal="true" aria-label="${esc(titel)}"><b style="font-size:15px">${esc(titel)}</b><div class="small muted">In dieser Zeit ist noch etwas geplant. Zuerst freiräumen. Wer Ferien oder frei hat, nimmt einfach nicht teil.</div>
+    <div style="display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto;font-size:13px">${liste.slice(0, 40).map(x => `<span>${esc(x)}</span>`).join('')}${n > 40 ? `<span class="muted">… und ${n - 40} weitere</span>` : ''}</div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" data-w="1">OK</button></div></div>`;
+  document.body.appendChild(d); const zu = () => d.remove(); d.querySelector('[data-w]').onclick = zu; d.onclick = e => { if(e.target === d) zu(); }; d.onkeydown = e => { if(e.key === 'Escape') zu(); }; d.querySelector('[data-w]').focus(); }
 // Team-Zeile › Intern-Typ: «Für wen?» – Alle = Team-Anlass (Rahmen durch alle Zeilen), sonst Gruppen/Personen:
 // je Person ein eigener Balken, alle mit derselben intern_gruppe verbunden (verschieben/löschen fragt «alle?») (2026-11-30)
 function internFuerWen(t){
@@ -4524,12 +4539,14 @@ function internFuerWen(t){
   const zaehle = () => { const n = gewaehlt().length, k = pop.querySelector('[data-fok]'); k.disabled = !n; k.textContent = `Für ${n} Person${n === 1 ? '' : 'en'} eintragen`; };
   pop.querySelectorAll('[data-fg]').forEach(c => c.onchange = () => { pop.querySelectorAll(`[data-fpg="${c.dataset.fg}"]`).forEach(x => { x.checked = c.checked; }); zaehle(); });
   pop.querySelectorAll('[data-fp]').forEach(c => c.onchange = zaehle);
-  pop.querySelector('[data-falle]').onclick = async () => { closePop(); const neu = await neuerEinsatz({ mid, kind: 'termin', s: a, e: b, title: t.name, ok: true, fw: false, frei: true, ityp: t.id }, false); if(neu) toast(`${t.name}: für alle eingetragen`); };
-  pop.querySelector('[data-fok]').onclick = async () => { const ids = gewaehlt(); if(!ids.length) return; closePop();
+  pop.querySelector('[data-falle]').onclick = async () => { closePop(); const kf = anlassKonflikte(anlassLeute(), a, b); if(kf.length){ konfliktMeldung(`${t.name} nicht möglich`, kf.map(konfliktText)); return; } const neu = await neuerEinsatz({ mid, kind: 'termin', s: a, e: b, title: t.name, ok: true, fw: false, frei: true, ityp: t.id }, false); if(neu) toast(`${t.name}: für alle eingetragen`); };
+  pop.querySelector('[data-fok]').onclick = async () => { let ids = gewaehlt(); if(!ids.length) return; closePop();
+    const kf = anlassKonflikte(ids, a, b); if(kf.length){ konfliktMeldung(`${t.name} nicht möglich`, kf.map(konfliktText)); return; }
+    const weg = ids.filter(id => anlassAbwesend(id, a, b)); ids = ids.filter(id => !weg.includes(id)); if(!ids.length){ toast('Alle Gewählten sind abwesend – nichts eingetragen.', null, true); return; }
     const ig = crypto.randomUUID(), rows = ids.map(pid => { const row = itemToRow({ mid: pid, kind: 'termin', s: a, e: b, title: t.name, ok: true, fw: false, frei: true, ityp: t.id, ig }); row.erstellt_von = ME; return row; });
     const { data, error } = await sb.from('planer_einsatz').insert(rows).select('*, planer_datei(id,art,name,storage_pfad)');
     if(error){ fehler(error, 'Intern eintragen'); return; }
-    EINS.push(...(data || []).map(rowToItem)); renderRows(); toast(`${t.name}: ${ids.length} Person${ids.length === 1 ? '' : 'en'} eingetragen`); };
+    EINS.push(...(data || []).map(rowToItem)); renderRows(); toast(`${t.name}: ${ids.length} Person${ids.length === 1 ? '' : 'en'} eingetragen${weg.length ? ` (ohne ${weg.map(id => first(P[id]?.name || '?')).join(', ')}: abwesend)` : ''}`); };
 }
 // Verbundene Intern-Balken (gleiche intern_gruppe): «Nur diese Person» oder «Alle n» – Promise mit 'eine' | 'alle' | null
 const internGeschwister = it => it && it.ig ? EINS.filter(x => x.ig === it.ig && x.id !== it.id) : [];
