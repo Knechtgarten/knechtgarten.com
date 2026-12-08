@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=124"></script>
-<script src="/kg-zeit.js?v=5"></script>
+<script src="/kg-zeit.js?v=6"></script>
 <title>Zeit – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#323E4E">
@@ -58,6 +58,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 .abschl{margin:10px 12px 0;background:var(--card);border:2px solid var(--gruen);border-radius:14px;padding:12px 14px;font-size:14px}
 .abschl b{font-size:15px}
 .abschl .pri{margin-top:10px;width:100%}
+.abschl .vk{display:flex;gap:8px;margin-top:10px}.abschl .vk .pri{margin-top:0;flex:1}
+.abschl small{color:var(--grau);font-size:13px}
+.frei{margin:8px 12px 0;font-size:13.5px;color:var(--grau);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
+.frei button{border:1.5px solid var(--line);background:var(--card);border-radius:16px;padding:4px 12px;font-weight:600;color:var(--ink)}
+.frei .fx{border:0;background:none;padding:0 4px;color:var(--grau)}
+.leer.zu{color:var(--grau)}
 .hinw{margin:10px 12px 0;font-size:13px;color:var(--grau);text-align:center}
 .mtab{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
 .mtab td{padding:7px 4px;border-top:1px solid #EEF1F4}
@@ -106,7 +112,7 @@ button,input,select,textarea{font:inherit;color:inherit}
     <div class="wer"><h1 id="titel">Zeit</h1><select id="pers" class="hidden" aria-label="Person"></select></div>
     <div class="tabs"><button class="tab on" data-v="woche">Woche</button><button class="tab" data-v="monat">Mein Monat</button></div>
   </header>
-  <div id="abschl"></div>
+  <div id="abschl"></div><div id="visum"></div><div class="frei" id="frei"></div>
   <div class="stand" id="stand"></div>
   <div id="inhalt"><div class="lade">Lädt …</div></div>
 </div>
@@ -129,19 +135,20 @@ S.m = q.get('d') ? Z.pd(q.get('d')) : new Date(); S.m = new Date(S.m.getFullYear
 function toast(t, f){ const el = $('toast'); el.textContent = t; el.classList.toggle('f', !!f); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), f ? 4500 : 2400); }
 const fehler = (e, wo) => { console.error(wo, e); toast(`${wo}: ${e?.message || e}`, true); };
 const gesperrt = s => (D?.absch.get(B) || []).some(a => a.jahr === +s.slice(0, 4));
-const darfAendern = s => !gesperrt(s) && (BUERO || B === UID);
+const darfAendern = s => !gesperrt(s) && (BUERO || (B === UID && Z.offenFuerMA(D, B, s)));   // Mitarbeitende: 8 Tage zurück, sonst Büro freischalten
+const zuAlt = s => !BUERO && !Z.offenFuerMA(D, B, s);
 
 // ---------- Laden ----------
 async function lade(){
   const a = S.v === 'woche' ? Z.ds(S.w) : Z.ds(S.m), e = S.v === 'woche' ? Z.ds(Z.add(S.w, 6)) : Z.ds(new Date(S.m.getFullYear(), S.m.getMonth() + 1, 0));
   const heute = Z.heute(), jende = heute.slice(0, 4) + '-12-31', bis = e > jende ? e : jende;
-  D = await Z.lade(sb, [B], a < heute ? a : heute, bis);
+  const v0 = [a, heute, Z.VISUM_AB].sort()[0]; D = await Z.lade(sb, [B], v0, bis);
   V = Z.verlauf(D, B, bis);
 }
 async function zeige(){
   $('inhalt').innerHTML = '<div class="lade">Lädt …</div>';
   try { await lade(); } catch(e){ $('inhalt').innerHTML = '<div class="lade">Konnte nicht laden.</div>'; return fehler(e, 'Laden'); }
-  standZeigen(); abschlussZeigen();
+  standZeigen(); abschlussZeigen(); visumZeigen(); freiZeigen();
   if(S.v === 'woche') woche(); else monat();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.v === S.v));
   const u = new URL(location.href); u.searchParams.set('v', S.v); u.searchParams.set('d', Z.ds(S.v === 'woche' ? S.w : S.m)); if(BUERO && B !== UID) u.searchParams.set('b', B); else u.searchParams.delete('b'); history.replaceState(null, '', u);
@@ -161,12 +168,39 @@ function abschlussZeigen(){
     ${B === UID ? `<button class="pri" data-best="${a.jahr}">Stimmt so</button>` : '<br><span style="color:var(--grau)">Noch nicht bestätigt.</span>'}</div>`;
   el.querySelector('[data-best]')?.addEventListener('click', async ev => { const { error } = await sb.rpc('zeit_bestaetigen', { p_jahr: +ev.target.dataset.best }); if(error) return fehler(error, 'Bestätigen'); toast('Danke, bestätigt'); zeige(); });
 }
+// Monatsvisum (2026-12-08): ältester offener Monat; gespeichert werden Zeitpunkt und Gerät
+function visumZeigen(){
+  const el = $('visum'), o = Z.visumOffen(D, B, V); if(!o){ el.innerHTML = ''; return; }
+  const M = Z.monat(D, B, V, o.y, o.m), ich = B === UID;
+  el.innerHTML = `<div class="abschl"><b>${MON[o.m]} ${o.y} visieren</b><br>Gearbeitet <b>${Z.hm(M.ist)}</b> · Monat <b>${Z.hm(M.diff + M.korr, true) || '0:00'}</b><br>Saldo Ende Monat <b>${Z.hm(M.saldo1, true) || '0:00'}</b> · Ferien Rest <b>${Z.tg(M.ferien1)} T</b>
+    ${o.nochmals ? '<br><small>Nach deinem Visum wurde noch etwas geändert. Bitte nochmals prüfen.</small>' : ''}${M.fehlt ? `<br><small style="color:var(--rot)">${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} nicht erfasst.</small>` : ''}
+    ${ich ? `<div class="vk"><button class="sek" data-vmon="${o.monat}">Ansehen</button><button class="pri" data-visum="${o.monat}">Stimmt, visieren</button></div>` : '<br><small>Noch nicht visiert.</small>'}</div>`;
+  el.querySelector('[data-vmon]')?.addEventListener('click', () => { S.v = 'monat'; S.m = new Date(o.y, o.m, 1); zeige(); });
+  el.querySelector('[data-visum]')?.addEventListener('click', async ev => { ev.target.disabled = true;
+    const { error } = await sb.rpc('zeit_visieren', { p_monat: o.monat, p_geraet: navigator.userAgent, p_saldo: Math.round(M.saldo1), p_ferien: Math.round(M.ferien1 * 100) / 100, p_ist: Math.round(M.ist) });
+    if(error){ ev.target.disabled = false; return fehler(error, 'Visieren'); } toast(`${MON[o.m]} visiert, danke`); zeige(); });
+}
+// Büro: Zeitraum für Mitarbeitende freischalten (3 Tage gültig)
+function freiZeigen(){
+  const el = $('frei'), fr = (D.frei.get(B) || []).filter(f => new Date(f.gueltig_bis) >= new Date());
+  const txt = fr.map(f => `<span>Freigeschaltet ${Z.datum(f.von)}–${Z.datum(f.bis)} bis ${Z.tagTxt(Z.ds(new Date(f.gueltig_bis)))}${BUERO ? `<button class="fx" data-frx="${f.id}" aria-label="Freigabe aufheben">${I('x', 14)}</button>` : ''}</span>`).join('');
+  el.innerHTML = txt + (BUERO && B !== UID ? `<button data-frneu>${I('lock', 14)} Freischalten …</button>` : '');
+  el.querySelectorAll('[data-frx]').forEach(b => b.onclick = async () => { const { error } = await sb.from('zeit_freigabe').delete().eq('id', b.dataset.frx); if(error) return fehler(error, 'Freigabe'); zeige(); });
+  el.querySelector('[data-frneu]')?.addEventListener('click', () => { const sh = $('sh'), h = Z.heute();
+    sh.innerHTML = `<div class="grip"></div><div class="shk"><h2>Freischalten</h2><button class="ib" id="zu" aria-label="Schliessen">${I('x')}</button></div>
+      <p class="info">${esc(Z.name(D.benutzer.get(B)))} kann diese Tage während 3 Tagen nachtragen oder ändern.</p>
+      <div style="display:flex;gap:8px"><label style="flex:1">Von<input class="fi" type="date" id="frv" value="${Z.addS(h, -30)}"></label><label style="flex:1">Bis<input class="fi" type="date" id="frb" value="${Z.addS(h, -Z.SPERRE_TAGE - 1)}"></label></div>
+      <div class="shf"><button class="pri" id="frok">Freischalten</button></div>`;
+    $('ov').classList.add('on'); $('zu').onclick = zu;
+    $('frok').onclick = async () => { const von = $('frv').value, bis = $('frb').value; if(!von || !bis || bis < von) return toast('Datum prüfen', true);
+      const { error } = await sb.from('zeit_freigabe').insert({ benutzer_id: B, von, bis }); if(error) return fehler(error, 'Freischalten'); zu(); toast('Freigeschaltet für 3 Tage'); zeige(); }; });
+}
 const chips = t => (t.fei ? `<span class="chip fei">${esc(t.fei)}</span>` : '') + t.abs.map(x => `<span class="chip">${esc(x.name)}${x.anteil < 1 ? ' ' + (x.anteil === .5 ? '½' : x.anteil === .25 ? '¼' : '¾') : ''}</span>`).join('');
 function tagZeile(t){
   const r = t.r, heute = t.d === Z.heute(), d = Z.pd(t.d), voll = t.abs.reduce((s, x) => s + x.anteil, 0) >= 1;
   const frei = !r && !t.soll && !t.abs.length;
   const mitte = r ? `${r.beginn.slice(0, 5)} – ${r.ende.slice(0, 5)}<small>Pausen ${Z.hm((r.znueni_min || 0) + (r.mittag_min || 0))}${r.notiz ? ' · ' + esc(r.notiz) : ''}</small>`
-    : t.aus ? '<span class="leer">Nicht angestellt</span>' : t.fei ? '' : voll ? '' : frei ? '<span class="leer">Frei</span>' : t.d > Z.heute() ? '<span class="leer">–</span>' : `<span class="leer">${t.fehlt ? 'Noch nicht erfasst' : 'Erfassen'}</span>`;
+    : t.aus ? '<span class="leer">Nicht angestellt</span>' : t.fei ? '' : voll ? '' : frei ? '<span class="leer">Frei</span>' : t.d > Z.heute() ? '<span class="leer">–</span>' : zuAlt(t.d) ? `<span class="leer zu">${t.fehlt ? 'Nicht erfasst · ' : ''}gesperrt</span>` : `<span class="leer">${t.fehlt ? 'Noch nicht erfasst' : 'Erfassen'}</span>`;
   const re = r ? `<b>${Z.hm(t.ist)}</b><small>${t.diff ? Z.hm(t.diff, true) : ''}</small>` : t.gut ? `<b style="color:var(--grau)">${Z.hm(t.gut)}</b>` : '';
   return `<button class="tag${heute ? ' heute' : ''}${t.fehlt ? ' fehlt' : ''}${frei && !heute ? ' frei' : ''}" data-tag="${t.d}">
     <span class="dt"><b>${Z.WT[d.getDay()]} ${d.getDate()}.</b><small>${MON[d.getMonth()].slice(0, 3)}.</small></span>
@@ -201,6 +235,7 @@ function monat(){
       <div><span>Ferien bezogen · Rest</span><b>${Z.tg(M.fer)} T · ${Z.tg(M.ferien1)} T</b></div>
       ${M.fehlt ? `<div style="color:var(--rot)"><span>Nicht erfasst</span><b>${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''}</b></div>` : ''}
     </div>
+    ${(() => { const v = Z.letztesVisum(D, B, M.a); return v ? `<p class="hinw">Visiert am ${Z.datum(String(v.am).slice(0, 10))}, ${new Date(v.am).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</p>` : ''; })()}
     <div class="mbox"><table class="mtab"><tbody>${M.tage.filter(t => !t.aus).map(zeile).join('')}</tbody></table></div>
     <div class="knopf"><button class="sek" id="stempel">${I('drucken', 18)}Stempelkarte (PDF)</button></div>`;
   $('stempel').onclick = () => Z.drucken(Z.stempelkarte(D, B, V, S.m.getFullYear(), S.m.getMonth()));
@@ -220,7 +255,7 @@ function oeffne(s){
   sh.innerHTML = `<div class="grip"></div><div class="shk"><h2>${Z.WT[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</h2>
       ${r && ok ? `<button class="ib" id="del" aria-label="Löschen">${I('trash')}</button>` : ''}<button class="ib" id="zu" aria-label="Schliessen">${I('x')}</button></div>
     ${t.fei || t.abs.length ? `<div>${chips(t)}</div>` : ''}
-    ${!ok ? `<p class="info rot">${gesperrt(s) ? `Das Jahr ${s.slice(0, 4)} ist abgeschlossen.` : 'Nur ansehen.'}</p>` : ''}
+    ${!ok ? `<p class="info rot">${gesperrt(s) ? `Das Jahr ${s.slice(0, 4)} ist abgeschlossen.` : zuAlt(s) ? `Gesperrt: Tage, die mehr als ${Z.SPERRE_TAGE} Tage zurückliegen, schaltet das Büro frei.` : 'Nur ansehen.'}</p>` : ''}
     <div class="raeder">${rad('b', 'Beginn', ZEITEN, w.b, Z.tt)}${rad('e', 'Ende', ZEITEN, w.e, Z.tt)}${rad('z', 'Znüni', ZNUENI, w.z, Z.hm)}${rad('m', 'Mittag', MITTAG, w.m, Z.hm)}</div>
     <div class="ergeb" id="erg"><span>Arbeitszeit${t.soll ? ' · Soll ' + Z.hm(t.soll) : ''}</span><b></b></div>
     <input class="fi" id="notiz" placeholder="Notiz (optional)" value="${esc(r?.notiz || '')}" maxlength="200">
