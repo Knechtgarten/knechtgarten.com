@@ -4,7 +4,9 @@
      ferien = Soll erfüllt + Ferientage, bezahlt = Soll erfüllt, kompensation = nichts (Saldo sinkt), unbezahlt = Soll fällt weg.
    Saldo läuft ab dem letzten Anker: Startsaldo (zeit_korrektur art 'start') oder Jahresabschluss (zeit_abschluss, gilt ab 1.1. Folgejahr).
    Ferien: am Anker der Rest des Jahres anteilig, jeden 1.1. der volle Jahresanspruch (Wochen × 5 × Pensum, 5 Wo., ab dem Jahr mit 50 J. 6 Wo.).
-   Nach dem Austritt wird nichts mehr gerechnet. 2026-12-07 */
+   Nach dem Austritt wird nichts mehr gerechnet. 2026-12-07
+   Ergänzt 2026-12-08: Lohnart Stundenlohn (kein Soll, keine Ferien), Karenztage bei Krankheit (erste 1–2 Arbeitstage eines Krankheitsfalls = Minus),
+   6. Ferienwoche ab dem Geburtstag (tageweise), neue Leute ab Eintritt (ab 2027), Sperre 8 Tage + Freigabe, Monatsvisum. */
 (function(){
   const Z = window.KGZeit = {};
   const pad = n => String(n).padStart(2, '0');
@@ -12,12 +14,12 @@
   const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   const WKEY = [null, 'min_mo', 'min_di', 'min_mi', 'min_do', 'min_fr', 'min_sa'];
   Z.MON = MON; Z.WT = WT; Z.WKEY = WKEY; Z.STD = 504;   // Tagessoll bei 100 % (Minuten), aus Einstellungen › Zeit (app_einstellung 'zeit'), Standard 42 Std. / 5 Tage
-  Z.CFG = { wochenstunden: 42, arbeitstage: 5, ferien_wochen: 5, ferien_wochen_alt: 6, ferien_alter: 50 };
+  Z.CFG = { wochenstunden: 42, arbeitstage: 5, ferien_wochen: 5, ferien_wochen_alt: 6, ferien_alter: 50, karenz_tage: 0 };
   let cfgGeladen = null;
   Z.ladeCfg = (sb, neu) => { if(cfgGeladen && !neu) return cfgGeladen;
     cfgGeladen = sb.from('app_einstellung').select('wert').eq('schluessel', 'zeit').maybeSingle().then(({ data }) => {
       let w = {}; try { w = data && data.wert ? (typeof data.wert === 'string' ? JSON.parse(data.wert) : data.wert) : {}; } catch(e){}
-      Z.CFG = Object.assign({ wochenstunden: 42, arbeitstage: 5, ferien_wochen: 5, ferien_wochen_alt: 6, ferien_alter: 50 }, w);
+      Z.CFG = Object.assign({ wochenstunden: 42, arbeitstage: 5, ferien_wochen: 5, ferien_wochen_alt: 6, ferien_alter: 50, karenz_tage: 0 }, w);
       Z.STD = Math.round(Z.CFG.wochenstunden * 60 / (Z.CFG.arbeitstage || 5)); return Z.CFG; }).catch(() => Z.CFG);
     return cfgGeladen; };
   Z.arbeitstag = wd => wd >= 1 && wd <= Math.min(6, Z.CFG.arbeitstage || 5);   // 1 = Montag
@@ -44,19 +46,21 @@
   // Daten für Personen (benutzer-IDs) laden; Tage ab dem frühesten Anker bis «bis»
   Z.lade = async (sb, ids, von, bis) => {
     ids = [...new Set(ids.filter(Boolean))];
-    const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), von, bis };
+    const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), frei: new Map(), visum: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), von, bis };
     if(!ids.length) return D;
     await Z.ladeCfg(sb);
-    const [b, an, ko, ab, ty, fe, pp] = await Promise.all([
+    const [b, an, ko, ab, ty, fe, pp, fr, vi] = await Promise.all([
       alle(() => sb.from('benutzer').select('id,anzeigename,email,geburtsdatum,eintritt,austritt,aktiv,pensum').in('id', ids)),
       alle(() => sb.from('zeit_anstellung').select('*').in('benutzer_id', ids).order('ab')),
       alle(() => sb.from('zeit_korrektur').select('*').in('benutzer_id', ids).order('datum').order('erstellt_am')),
       alle(() => sb.from('zeit_abschluss').select('*').in('benutzer_id', ids).order('jahr')),
       alle(() => sb.from('planer_absenz_typ').select('name,zeit_wirkung,grauton,gestreift')),
       alle(() => sb.from('planer_feiertag').select('datum,name')),
-      alle(() => sb.from('planer_person').select('id,benutzer_id,name').in('benutzer_id', ids))]);
+      alle(() => sb.from('planer_person').select('id,benutzer_id,name').in('benutzer_id', ids)),
+      alle(() => sb.from('zeit_freigabe').select('*').in('benutzer_id', ids).gte('gueltig_bis', new Date().toISOString())).catch(() => []),
+      alle(() => sb.from('zeit_visum').select('*').in('benutzer_id', ids).order('am')).catch(() => [])]);
     const grp = (rows, k) => { const m = new Map(ids.map(i => [i, []])); rows.forEach(r => m.get(r[k])?.push(r)); return m; };
-    b.forEach(x => D.benutzer.set(x.id, x)); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id');
+    b.forEach(x => D.benutzer.set(x.id, x)); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id'); D.frei = grp(fr, 'benutzer_id'); D.visum = grp(vi, 'benutzer_id');
     ty.forEach(t => D.typen.set(t.name.toLowerCase(), t)); fe.forEach(f => D.feier.set(String(f.datum).slice(0, 10), f.name));
     pp.forEach(p => { if(!D.pers.has(p.benutzer_id)) D.pers.set(p.benutzer_id, []); D.pers.get(p.benutzer_id).push(p.id); });
     let v0 = von; ids.forEach(id => { const a = Z.anker(D, id, bis); if(a.datum && a.datum < v0) v0 = a.datum; }); D.ab = v0;
@@ -82,18 +86,28 @@
     return { datum: (b && b.eintritt) || (an && an.ab) || null, saldo: 0, ferien: 0, art: 'ohne' };
   };
   Z.anstAm = (D, id, s) => { let a = null; (D.anst.get(id) || []).forEach(x => { if(x.ab <= s) a = x; }); return a; };
-  Z.ferienWochen = (D, id, s, a) => { if(a && a.ferien_wochen != null) return +a.ferien_wochen; const g = D.benutzer.get(id)?.geburtsdatum; return g && +s.slice(0, 4) - +String(g).slice(0, 4) >= Z.CFG.ferien_alter ? +Z.CFG.ferien_wochen_alt : +Z.CFG.ferien_wochen; };
+  Z.ferienWochen = (D, id, s, a) => { if(a && a.ferien_wochen != null) return +a.ferien_wochen; const g = D.benutzer.get(id)?.geburtsdatum; if(!g) return +Z.CFG.ferien_wochen;
+    const gs = String(g).slice(0, 10), stich = (+gs.slice(0, 4) + +Z.CFG.ferien_alter) + gs.slice(4); return s >= stich ? +Z.CFG.ferien_wochen_alt : +Z.CFG.ferien_wochen; };   // ab dem Geburtstag (tageweise)
+  Z.stunde = a => !!a && a.lohnart === 'stunde';   // Stundenlohn: kein Soll, keine Ferien (im Lohn als Zuschlag)
   Z.angestellt = (D, id, s) => { const b = D.benutzer.get(id); return !(b && ((b.eintritt && s < b.eintritt) || (b.austritt && s > b.austritt))); };
   // Ferienanspruch (Tage) für die Tage von a bis e (inklusive), anteilig
   Z.anspruch = (D, id, a, e) => { let sum = 0;
-    for(let s = a; s <= e; s = Z.addS(s, 1)){ if(!Z.angestellt(D, id, s)) continue; const an = Z.anstAm(D, id, s), y = +s.slice(0, 4), n = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365;
+    for(let s = a; s <= e; s = Z.addS(s, 1)){ if(!Z.angestellt(D, id, s)) continue; const an = Z.anstAm(D, id, s); if(Z.stunde(an)) continue; const y = +s.slice(0, 4), n = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365;
       sum += Z.ferienWochen(D, id, s, an) * 5 * (an ? +an.pensum : 100) / 100 / n; }
     return sum; };
+  // Karenztage: die ersten N Arbeitstage eines Krankheitsfalls (zusammenhängende «Krank»-Tage, Wochenende/Feiertag unterbrechen nicht)
+  Z.karenz = (D, id) => { D._kar = D._kar || new Map(); if(D._kar.has(id)) return D._kar.get(id);
+    const K = new Set(), out = new Set(), wt = s => Z.arbeitstag(Z.pd(s).getDay()) && !D.feier.has(s);
+    (D.abs.get(id) || []).forEach(x => { if(!/^krank/i.test(String(x.titel))) return; for(let d = Z.ds(x.s); d <= Z.ds(new Date(+x.e - 1)); d = Z.addS(d, 1)) K.add(d); });
+    let n = 0; [...K].sort().forEach(d => { if(!wt(d)) return; let p = Z.addS(d, -1), i = 0; while(i < 10 && !wt(p)){ p = Z.addS(p, -1); i++; }
+      n = K.has(p) ? n + 1 : 1; const a = Z.anstAm(D, id, d), max = a && a.karenz_tage != null ? +a.karenz_tage : +(Z.CFG.karenz_tage || 0); if(n <= max) out.add(d); });
+    D._kar.set(id, out); return out; };
   // Abwesenheiten an einem Tag (Anteil 0–1 vom Planer-Tag 06–18 Uhr)
   Z.absTag = (D, id, s) => { const d0 = Z.pd(s); d0.setHours(6, 0, 0, 0); const d1 = new Date(d0); d1.setHours(18, 0, 0, 0); const out = []; let summe = 0;
     (D.abs.get(id) || []).forEach(x => { const ov = Math.min(+x.e, +d1) - Math.max(+x.s, +d0); if(ov <= 0) return;
       let an = Math.min(1, Math.round(ov / 432e5 * 4) / 4) || .25; an = Math.min(an, 1 - summe); if(an <= 0) return; summe += an;
-      const t = D.typen.get(String(x.titel).toLowerCase()) || D.typen.get(String(x.titel).toLowerCase().split(/[\s(]/)[0]); out.push({ name: x.titel, anteil: an, w: t ? t.zeit_wirkung : 'bezahlt' }); });
+      const t = D.typen.get(String(x.titel).toLowerCase()) || D.typen.get(String(x.titel).toLowerCase().split(/[\s(]/)[0]); const kar = /^krank/i.test(String(x.titel)) && Z.karenz(D, id).has(s);
+      out.push({ name: kar ? x.titel + ' (Karenztag)' : x.titel, anteil: an, w: kar ? 'kompensation' : t ? t.zeit_wirkung : 'bezahlt', karenz: kar }); });
     return out; };
   // Ein Tag: Soll, Ist, Gutschrift (Abwesenheit), Differenz, Ferientage, fehlt
   Z.tag = (D, id, s, start) => {
@@ -101,13 +115,13 @@
     const o = { d: s, r, fei, ist: Z.ist(r), soll: 0, basis: 0, gut: 0, fer: 0, diff: 0, abs: [], fehlt: false, aus: !Z.angestellt(D, id, s) };
     if(o.aus) return o;
     const a = Z.anstAm(D, id, s), wd = Z.pd(s).getDay(), k = WKEY[wd];
-    o.basis = !k ? 0 : a ? (+a[k] || 0) : (Z.arbeitstag(wd) ? Z.STD : 0);
+    o.basis = !k || Z.stunde(a) ? 0 : a ? (+a[k] || 0) : (Z.arbeitstag(wd) ? Z.STD : 0);
     o.soll = fei ? 0 : o.basis; const s0 = o.soll;
     o.abs = Z.absTag(D, id, s);
     const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / (Z.CFG.arbeitstage || 5) : Z.STD;
-    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') o.gut += m; });
+    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') o.gut += m; else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
-    const offen = Math.max(0, o.soll - o.gut);
+    const offen = Math.max(0, o.soll - o.gut - (o.komp || 0));   // Frei/Karenztag = nicht «fehlt», aber Minus
     if(r || s < heute) o.diff = o.ist + o.gut - o.soll; else o.diff = 0;
     o.fehlt = !r && offen > 0 && s < heute && !!start && s >= start;
     return o;
@@ -117,7 +131,7 @@
     const A = Z.anker(D, id, bis), map = new Map(), b = D.benutzer.get(id);
     // Ohne Startsaldo/Abschluss: gerechnet wird erst ab dem ersten erfassten Tag (nicht ab Eintritt, sonst lauter Minus)
     let start = A.art !== 'ohne' ? A.datum : null;
-    if(!start){ start = [...(D.tage.get(id) || new Map()).keys()].sort()[0] || null; A.datum = start; }
+    if(!start){ const ein = b && b.eintritt; start = ein && ein >= '2027-01-01' && ein <= bis ? ein : ([...(D.tage.get(id) || new Map()).keys()].sort()[0] || null); A.datum = start; }   // neu ab 2027: ab Eintritt
     const res = { anker: A, start, tage: map, saldo: A.saldo, ferien: A.ferien, aus: b && b.austritt || null };
     if(!A.datum) return res;
     const ende = b && b.austritt && b.austritt < bis ? b.austritt : bis;
@@ -145,6 +159,21 @@
     const nach = Z.stand(V, e);
     return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
   };
+  // Mitarbeitende: nur 8 Tage zurück, ausser das Büro hat freigeschaltet
+  Z.SPERRE_TAGE = 8;
+  Z.offenFuerMA = (D, id, s) => s >= Z.addS(Z.heute(), -Z.SPERRE_TAGE) || (D.frei.get(id) || []).some(f => new Date(f.gueltig_bis) >= new Date() && s >= f.von && s <= f.bis);
+  // Monatsvisum: ältester abgelaufener Monat ohne (gültiges) Visum; geändert nach dem Visum = nochmals visieren
+  Z.VISUM_AB = '2026-12-01';
+  Z.letztesVisum = (D, id, mon) => (D.visum.get(id) || []).filter(v => v.monat === mon).slice(-1)[0] || null;
+  Z.visumOffen = (D, id, V) => { if(!V.start) return null; const h = Z.heute(), b = D.benutzer.get(id);
+    let m = (V.start > Z.VISUM_AB ? V.start : Z.VISUM_AB).slice(0, 7) + '-01';
+    while(m < h.slice(0, 7) + '-01'){ const e = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
+      if(!(b && b.austritt && b.austritt < m)){ const v = Z.letztesVisum(D, id, m);
+        const geaendert = [...(D.tage.get(id) || new Map()).values()].some(r => r.tag >= m && r.tag <= e && v && r.geaendert_am && new Date(r.geaendert_am) > new Date(v.am))
+          || (D.korr.get(id) || []).some(k => k.datum >= m && k.datum <= e && v && new Date(k.erstellt_am) > new Date(v.am));
+        if(!v || geaendert) return { monat: m, y: +m.slice(0, 4), m: +m.slice(5, 7) - 1, nochmals: !!v }; }
+      m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1)); }
+    return null; };
   Z.abk = n => { const t = String(n || ''); return /^ferien/i.test(t) ? 'F' : /^krank/i.test(t) ? 'K' : /^unfall/i.test(t) ? 'U' : /^frei/i.test(t) ? 'Fr' : /^schul/i.test(t) ? 'S' : /^milit/i.test(t) ? 'M' : t.slice(0, 2); };
 
   // Stempelkarte (Monat) als druckbares Blatt → im Druckfenster «Als PDF speichern»

@@ -9,7 +9,7 @@
 <script src="/kg-kundenordner.js?v=11"></script>
 <script src="/kg-karte.js?v=4"></script>
 <script src="/kg-kunde.js?v=7"></script>
-<script src="/kg-zeit.js?v=5"></script>
+<script src="/kg-zeit.js?v=6"></script>
 <script src="/kg-etikette.js?v=6"></script>
 <title>Kontakte – Kunden und Lieferanten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -3013,6 +3013,12 @@ const MA_ZEIT = () => IST_ADMIN || !!(window.KG && KG.darf && KG.darf('zeit', 'v
 let ZC = null;   // { b, D, V, form: { art, id } }
 const zPm = v => { let t = String(v ?? '').trim().replace('−', '-'); if(!t) return 0; const neg = t.startsWith('-'); t = t.replace(/^[+-]/, '');
   const m = t.includes(':') ? (+t.split(':')[0] || 0) * 60 + (+t.split(':')[1] || 0) : Math.round(parseFloat(t.replace(',', '.')) * 60); return isNaN(m) ? null : neg ? -m : m; };
+// Startsaldo wie TimeRocket/Anzeige: «15 T 7:54» = 15 × Tagessoll + 7:54 (2026-12-08)
+const zTS = v => { let t = String(v ?? '').trim().replace('−', '-').toLowerCase(); if(!t) return 0; const neg = t.startsWith('-'); t = t.replace(/^[+-]\s*/, ''); let tage = 0;
+  const m = t.match(/^(\d+(?:[.,]\d+)?)\s*t(?:ag|age)?(?![a-z])\s*(.*)$/); if(m){ tage = parseFloat(m[1].replace(',', '.')); t = m[2].trim(); }
+  const std = t ? zPm(t) : 0; if(std === null || isNaN(tage)) return null; const r = Math.round(tage * KGZeit.STD + std); return neg ? -r : r; };
+const zTSTxt = min => { if(!min) return ''; const a = Math.abs(Math.round(min)), T = KGZeit.STD; return (min < 0 ? '−' : '') + `${Math.floor(a / T)} T ${KGZeit.hm(a % T)}`; };
+const zTF = v => /^[+\-−]?\s*\d+([.,]\d+)?$/.test(String(v ?? '').trim()) ? Math.round(zZahl(v) * KGZeit.STD) : zTS(v);   // Ferien: reine Zahl = Tage
 const zZahl = v => { const n = parseFloat(String(v ?? '').trim().replace('−', '-').replace(',', '.')); return isNaN(n) ? 0 : n; };
 async function maZeitZeigen(b, form){
   const el = $('maZeit'); if(!el || !window.KGZeit) return; const Z = KGZeit, heute = Z.heute();
@@ -3030,10 +3036,11 @@ function zRender(){
   const fIn = (n, l, v, typ = 'text', ph = '') => `<label>${l}<input type="${typ}" name="${n}" value="${escHtml(v ?? '')}" placeholder="${escHtml(ph)}" ${MA_PW}></label>`;
   const formHtml = art => { if(!form || form.art !== art) return ''; const x = form.id ? (art === 'anst' ? an : ko).find(r => r.id === form.id) : null; let h = '';
     if(art === 'anst'){ const p = x ? +x.pensum : 100, w = k => x ? Z.hm(+x[k]) : (Z.arbeitstag(Z.WKEY.indexOf(k)) ? Z.hm(Math.round(Z.STD * p / 100)) : '0:00');
-      h = `<div class="mag">${fIn('ab', 'Gilt ab', x ? x.ab : heute, 'date')}${fIn('pensum', 'Pensum %', p, 'number')}${fIn('ferien_wochen', 'Ferien Wochen', x && x.ferien_wochen != null ? Z.tg(+x.ferien_wochen) : '', 'text', 'automatisch')}
-        <div class="ztage">${Z.WKEY.slice(1).map((k, i) => fIn(k, Z.WT[i + 1], w(k))).join('')}</div>${fIn('notiz', 'Notiz', x ? x.notiz : '').replace('<label>', '<label class="voll">')}</div>`; }
-    else if(art === 'start') h = `<div class="mag">${fIn('datum', 'Per Datum', x ? x.datum : `${j + 1}-01-01`, 'date')}${fIn('std', 'Saldo Std.', x ? Z.hm(x.std_min, true) : '', 'text', '+12:30')}${fIn('fer', 'Ferien-Vortrag T', x ? Z.tg(+x.ferien_tage) : '', 'text', '3,5')}
-        ${fIn('notiz', 'Notiz', x ? x.notiz : 'Übernahme TimeRocket').replace('<label>', '<label class="voll">')}<span class="kkleer voll">Ferien-Vortrag = Resttage aus dem Vorjahr. Der Anspruch ab diesem Datum kommt automatisch dazu.</span></div>`;
+      h = `<div class="mag">${fIn('ab', 'Gilt ab', x ? x.ab : heute, 'date')}<label>Lohn<select name="lohnart" ${MA_PW}><option value="monat">Monatslohn</option><option value="stunde"${x && x.lohnart === 'stunde' ? ' selected' : ''}>Stundenlohn</option></select></label>${fIn('pensum', 'Pensum %', p, 'number')}${fIn('ferien_wochen', 'Ferien Wochen', x && x.ferien_wochen != null ? Z.tg(+x.ferien_wochen) : '', 'text', 'automatisch')}
+        <label>Karenztage Krankheit<select name="karenz_tage" ${MA_PW}><option value="">Standard (${+(Z.CFG.karenz_tage || 0)})</option>${[0, 1, 2, 3].map(n => `<option value="${n}"${x && x.karenz_tage != null && +x.karenz_tage === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <div class="ztage">${Z.WKEY.slice(1).map((k, i) => fIn(k, Z.WT[i + 1], w(k))).join('')}</div><span class="kkleer voll">Stundenlohn: kein Soll und kein Ferienanspruch (Ferien sind im Lohn), jede Stunde zählt als Plus.</span>${fIn('notiz', 'Notiz', x ? x.notiz : '').replace('<label>', '<label class="voll">')}</div>`; }
+    else if(art === 'start') h = `<div class="mag">${fIn('datum', 'Per Datum', x ? x.datum : `${j + 1}-01-01`, 'date')}${fIn('std', 'Saldo (Tage + Std.)', x ? zTSTxt(x.std_min) : '', 'text', '15 T 7:54')}${fIn('fer', 'Ferien (Tage + Std.)', x ? zTSTxt(+x.ferien_tage * Z.STD) : '', 'text', '12 T 4:12')}<span class="kkleer voll" data-zvor></span>
+        ${fIn('notiz', 'Notiz', x ? x.notiz : 'Übernahme TimeRocket').replace('<label>', '<label class="voll">')}<span class="kkleer voll">So eingeben, wie TimeRocket es zeigt: «15 T 7:54» (1 Tag = ${Z.hm(Z.STD)} Std.). Ferien = Resttage aus dem Vorjahr, der Anspruch ab diesem Datum kommt automatisch dazu.</span></div>`;
     else h = `<div class="mag">${fIn('datum', 'Datum', heute, 'date')}${fIn('std', '± Std.', '', 'text', '+1:30 / −2:00')}${fIn('fer', '± Ferientage', '', 'text', '−1')}${fIn('notiz', 'Notiz (Pflicht)', '').replace('<label>', '<label class="voll">')}</div>`;
     return `<div class="zform" data-zform="${art}">${h}<div class="zfk"><button type="button" class="btn btn-ghost" data-zak="abbr">Abbrechen</button><button type="button" class="btn btn-primary" data-zak="spei:${art}">Speichern</button></div></div>`; };
   const korrZ = k => `<div class="zz kg-zeile"><span><b>${Z.datum(k.datum)}</b> ${k.std_min ? Z.hm(k.std_min, true) + ' Std.' : ''}${k.std_min && +k.ferien_tage ? ' · ' : ''}${+k.ferien_tage ? (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) + ' T' : ''}<br><small>${escHtml(k.notiz)}${wer(k.erstellt_von) ? ' · ' + escHtml(wer(k.erstellt_von)) : ''}</small></span>
@@ -3041,7 +3048,7 @@ function zRender(){
   let h = `<div class="zsaldo">${aus ? `Ausgetreten am ${Z.datum(b.austritt)} · Rest ` : 'Saldo heute '}<b>${V.anker.datum ? Z.hm(st.saldo, true) || '0:00' : '–'}</b> · Ferien <b>${Z.tg(st.ferien)} T</b></div>`;
   if(aus) h += `<div class="zklein">Nach dem Austritt wird nichts mehr gerechnet. Rest auszahlen oder mit einer Korrektur ausgleichen.</div>`;
   h += `<div class="zab"><span class="malbl">Pensum</span><button type="button" class="kklink" data-zak="neu:anst">+ Neu</button></div>` + formHtml('anst');
-  h += an.length ? an.slice().reverse().map(a => form && form.id === a.id ? '' : `<div class="zz kg-zeile"><span><b>${+a.pensum} %</b> ab ${Z.datum(a.ab)}<br><small>${tageTxt(a) || 'keine Tage'}${a.ferien_wochen != null ? ' · ' + Z.tg(+a.ferien_wochen) + ' Wo. Ferien' : ''}${a.notiz ? ' · ' + escHtml(a.notiz) : ''}</small></span>
+  h += an.length ? an.slice().reverse().map(a => form && form.id === a.id ? '' : `<div class="zz kg-zeile"><span><b>${a.lohnart === 'stunde' ? 'Stundenlohn' : +a.pensum + ' %'}</b> ab ${Z.datum(a.ab)}<br><small>${a.lohnart === 'stunde' ? 'kein Soll, keine Ferien' : tageTxt(a) || 'keine Tage'}${a.karenz_tage != null ? ' · Karenz ' + a.karenz_tage + ' T' : ''}${a.ferien_wochen != null ? ' · ' + Z.tg(+a.ferien_wochen) + ' Wo. Ferien' : ''}${a.notiz ? ' · ' + escHtml(a.notiz) : ''}</small></span>
       <span class="zk">${ib('ed:anst:' + a.id, 'edit', 'Bearbeiten')}${ib('weg:anst:' + a.id, 'trash', 'Löschen', true)}</span></div>`).join('') : leerT(`Noch nicht erfasst – gerechnet wird mit 100 % (${Z.hm(Z.STD)} ${Z.CFG.arbeitstage >= 6 ? 'Mo–Sa' : 'Mo–Fr'}, <a href="zeit-einstellungen-live-v1.html">Einstellungen</a>).`);
   h += `<div class="zklein">Ferienanspruch ${j}: ${Z.tg(Z.anspruch(D, b.id, j + '-01-01', j + '-12-31'))} T (${Z.tg(Z.ferienWochen(D, b.id, heute, aktA))} Wochen${aktA && +aktA.pensum !== 100 ? ' × ' + (+aktA.pensum) + ' %' : ''}${aktA && aktA.ferien_wochen != null ? ', fest' : ''})</div>`;
   const sts = ko.filter(k => k.art === 'start');
@@ -3060,6 +3067,9 @@ function zRender(){
 }
 document.addEventListener('change', e => { const i = e.target.closest?.('.zform[data-zform="anst"] input[name="pensum"]'); if(!i) return; const p = zZahl(i.value), fm = i.closest('.zform');
   KGZeit.WKEY.slice(1).forEach((k, i) => { const x = fm.querySelector(`[name="${k}"]`); if(x) x.value = KGZeit.hm(KGZeit.arbeitstag(i + 1) ? Math.round(KGZeit.STD * p / 100) : 0); }); });
+document.addEventListener('input', e => { const fm = e.target.closest?.('.zform[data-zform="start"]'); if(!fm) return; const el = fm.querySelector('[data-zvor]'); if(!el) return;
+  const s = zTS(fm.querySelector('[name="std"]').value), f = zTF(fm.querySelector('[name="fer"]').value);
+  el.textContent = [s === null ? 'Saldo: Eingabe prüfen' : s ? `Saldo = ${KGZeit.hm(s, true)} Std.` : '', f === null ? 'Ferien: Eingabe prüfen' : f ? `Ferien = ${KGZeit.tg(f / KGZeit.STD)} Tage` : ''].filter(Boolean).join(' · '); });
 document.addEventListener('change', e => { const i = e.target.closest?.('#maWrap [data-mab="eintritt"],#maWrap [data-mab="austritt"]'); if(i && ZC) setTimeout(() => maZeitZeigen(ZC.b), 700); });
 document.addEventListener('click', async e => {
   const k = e.target.closest?.('#maZeit [data-zak]'); if(!k || !ZC) return; e.preventDefault(); e.stopPropagation();
@@ -3083,9 +3093,10 @@ document.addEventListener('click', async e => {
   if(a === 'spei'){ const fm = k.closest('.zform'), v = n => fm.querySelector(`[name="${n}"]`)?.value.trim() ?? '';
     let r, tab = 'zeit_korrektur', fid = ZC.form && ZC.form.id;
     if(t === 'anst'){ tab = 'zeit_anstellung'; if(!v('ab')) return showToast('Bitte «Gilt ab» wählen.', true);
-      r = { benutzer_id: b.id, ab: v('ab'), pensum: zZahl(v('pensum')), ferien_wochen: v('ferien_wochen') ? zZahl(v('ferien_wochen')) : null, notiz: v('notiz') || null };
+      r = { benutzer_id: b.id, ab: v('ab'), lohnart: v('lohnart') || 'monat', karenz_tage: v('karenz_tage') === '' ? null : +v('karenz_tage'), pensum: zZahl(v('pensum')), ferien_wochen: v('ferien_wochen') ? zZahl(v('ferien_wochen')) : null, notiz: v('notiz') || null };
       for(const key of Z.WKEY.slice(1)){ const m = zPm(v(key)); if(m === null || m < 0 || m > 900) return showToast(`${key.slice(4)}: Zeit als h:mm eingeben (z. B. 8:24).`, true); r[key] = m; } }
-    else { const std = zPm(v('std')); if(std === null) return showToast('Stunden als h:mm eingeben (z. B. +1:30).', true);
+    else { const std = t === 'start' ? zTS(v('std')) : zPm(v('std')); if(std === null) return showToast(t === 'start' ? 'Saldo als «15 T 7:54» oder «133:54» eingeben.' : 'Stunden als h:mm eingeben (z. B. +1:30).', true);
+      if(t === 'start'){ const fm2 = zTF(v('fer')); if(fm2 === null) return showToast('Ferien als «12 T 4:12» oder «12,5 T» eingeben.', true); fm.querySelector('[name="fer"]').value = String(Math.round(fm2 / Z.STD * 100) / 100); }
       if(!v('datum')) return showToast('Bitte ein Datum wählen.', true); if(!v('notiz')) return showToast('Bitte eine Notiz eingeben.', true);
       if(gesp(v('datum'))) return showToast('Das Jahr ist abgeschlossen.', true);
       r = { benutzer_id: b.id, datum: v('datum'), art: t === 'start' ? 'start' : 'korrektur', std_min: std, ferien_tage: zZahl(v('fer')), notiz: v('notiz') };
