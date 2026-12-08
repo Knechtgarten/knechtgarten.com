@@ -887,6 +887,8 @@ async function loadKunden(){
   // Direktlink ?kunde=<id> (z. B. aus dem Offertentool oder einer Verknüpfung): Kunde aufgeklappt zeigen
   const dl = new URLSearchParams(location.search).get('kunde'), dk = dl && KUNDEN.find(k => k.id === dl);
   if(dk){ chipKontakt = { id: dk.id, name: anzeigename(dk) }; geoeffneterKunde = dk.id; springeZu = dk.id; if(typeof ksChips === 'function') ksChips(); ladeOffertenFuerKunde(dk.id).then(() => renderKundenTable()); }
+  else { const st = history.state?.kd; /* zurück von einer anderen Seite (z. B. Pflegekarte): letzte Ansicht mit Filtern wieder herstellen */
+    if(st && (st.modus !== 'pf' || MIT_PF) && (st.modus === 'pf' || MIT_ADR)){ kdNavZurueck = true; try { modus = st.modus; bereich = st.bereich; geoeffneterKunde = st.k; buchstabe = st.bu; springeZu = st.k; kdNavFilter(st); } finally { kdNavZurueck = false; } } }
   renderKundenTable();
 }
 // Objekte und Verknüpfungen aller Kunden (für die Übersicht «Adresse & Kontakt»)
@@ -988,12 +990,16 @@ async function ladeKontaktDaten(){
 }
 // ---------------------------------------------------------------------------
 // Browser «Zurück»: Bereich (Kunden, Lieferanten, Pflege, Projekte …), Buchstabe und aufgeklappter Kontakt sind Schritte im Verlauf
-const kdNavStand = () => ({ modus, bereich, k: geoeffneterKunde || null, bu: buchstabe || null });
+// Filter (Pflege-Kategorie, Region …, Suche) reisen im selben Schritt mit, ohne neuen Schritt zu machen (2026-12-08):
+// zurück aus der Pflegekarte landet man wieder in derselben gefilterten Liste
+const kdNavStand = () => ({ modus, bereich, k: geoeffneterKunde || null, bu: buchstabe || null, f: { ...pff, reg: [...pff.reg] }, q: suchtext, sch: [...schnell], anl: kAnl, fa: filterAuf });
+function kdNavFilter(st){ if(!st) return; if(st.f){ Object.assign(pff, st.f); pff.reg = new Set(st.f.reg || []); } if(st.sch) schnell = new Set(st.sch);
+  if(st.q != null){ suchtext = st.q; const i = document.getElementById('kundenSearchInput'); if(i) i.value = st.q; } if(st.anl != null) kAnl = st.anl; if(st.fa != null) filterAuf = st.fa; }
 let kdNavZurueck = false;
 function kdNavMerken(){
   if(kdNavZurueck || !KUNDEN.length) return;   // erst wenn die Kontakte geladen sind
   const st = kdNavStand(), alt = history.state?.kd;
-  if(alt && alt.modus === st.modus && alt.bereich === st.bereich && alt.k === st.k && alt.bu === st.bu) return;
+  if(alt && alt.modus === st.modus && alt.bereich === st.bereich && alt.k === st.k && alt.bu === st.bu){ history.replaceState({ ...(history.state || {}), kd: st }, ''); return; }
   if(!alt) history.replaceState({ ...(history.state || {}), kd: st }, ''); else history.pushState({ kd: st }, '');
 }
 { const _r = renderKundenTable; renderKundenTable = function(){ const r = _r.apply(this, arguments); kdNavMerken(); return r; }; }
@@ -1001,7 +1007,7 @@ window.addEventListener('popstate', async ev => {
   const st = ev.state?.kd; if(!st) return;
   kdNavZurueck = true;
   try{
-    modus = st.modus; bereich = st.bereich; geoeffneterKunde = st.k; buchstabe = st.bu; seite = 0; springeZu = st.k;
+    modus = st.modus; bereich = st.bereich; geoeffneterKunde = st.k; buchstabe = st.bu; seite = 0; springeZu = st.k; kdNavFilter(st);
     renderKundenTable();
     if(st.k && !OFFERTEN_PRO_KUNDE[st.k] && KUNDEN.some(k => k.id === st.k)){ await ladeOffertenFuerKunde(st.k); if(geoeffneterKunde === st.k) renderKundenTable(); }
   } finally { kdNavZurueck = false; }
