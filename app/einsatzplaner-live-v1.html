@@ -5,7 +5,7 @@
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=126"></script>
 <script src="/kg-verlauf.js?v=4"></script>
-<script src="/kg-zeit.js?v=9"></script>
+<script src="/kg-zeit.js?v=10"></script>
 <title>Einsatzplaner – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -134,6 +134,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary)
 .zrow .lane{position:relative;height:24px;} .zrow .nm{cursor:pointer;} .zrow .nm:hover .n{text-decoration:underline;}
 .zrow .nm .z{margin-left:auto;font-variant-numeric:tabular-nums;}
 .zrow .nm .zv{margin-left:auto;display:inline-flex;color:#D3D7DC;} .zrow .nm .zv.ok{color:#2A7570;} .zrow .nm .zv .i{width:13px;height:13px;} .zrow .nm .zv + .z{margin-left:6px;}
+.zc.u50{outline:1.5px dashed #8B9097;outline-offset:-1.5px;} .zc.u50:not([style*="background"]){background:rgba(139,144,151,.14);}
 .zc{position:absolute;top:3px;bottom:3px;z-index:2;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;color:#323E4E;font-variant-numeric:tabular-nums;border-radius:3px;overflow:hidden;white-space:nowrap;cursor:pointer;}
 .zc:hover{box-shadow:inset 0 0 0 1px #8B9097;}
 /* Monatsliste (Personal, 2026-12-09) */
@@ -1693,7 +1694,7 @@ async function ladeAlles(){
       fetchAll(() => sb.from('planer_einsatz_info').select('*').gte('tag', isoDate(0)).lte('tag', isoDate(NDAYS))),
       fetchAll(() => sb.from('planer_sperre').select('*').lt('beginn', bis).gt('ende', von), [])
     ]);
-    SPERRE = (spr || []).map(x => ({ id: x.id, mid: x.person_id, s: toU(x.beginn), e: toU(x.ende) }));
+    SPERRE = (spr || []).map(x => ({ id: x.id, mid: x.person_id, s: toU(x.beginn), e: toU(x.ende), art: x.art || 'klein' }));
     MAG = au; PZ = pz; ABST = at; VNOT = {}; vn.forEach(x => VNOT[`${x.kunde_kategorie_id}_${x.jahr}_${x.kw}_${x.buendel ?? ""}`] = { n: x.notiz || "", pl: x.projektleiter_id, z: x.zeile ?? null, a: x.start == null ? null : +x.start });
     MARK = mk || []; INFO = new Map((ei || []).map(x => [x.einsatz_id + '|' + x.tag, x])); RES = r; ladeTypen(wx, we); RESE = z.map(x => ({ id: x.id, rid: x.ressource_id || (x.typ_eintrag_id ? 'T:' + x.typ_eintrag_id : null), typ: x.typ_eintrag_id || null, wunsch: x.wunsch_ressource_id || null, txt: x.freitext || null, art: x.art, eid: x.einsatz_id, mid: x.person_id, s: x.beginn ? toU(x.beginn) : null, e: x.ende ? toU(x.ende) : null, fest: !!x.fest, ab: x.ab_slot || 0, bv: x.bis_vor_ende_slot || 0, pz: x.pausen || [] }));
     GRUPPEN = g; { const phId = g.find(x => /planungshilfe/i.test(x.name))?.id; PERSONEN = p.filter(x => !x.ist_ablage && x.zusatz !== 'fz-magazin' && !(phId && x.gruppe_id === phId && /^ablage/i.test(x.name))); FZMAG = p.find(x => x.zusatz === 'fz-magazin') || null; } /* Zeile «Magazin» nur in Fahrzeuge › Planen (2026-11-29) */ /* alte Zeilen «Ablage1–8» der früheren Planungshilfe nirgends mehr zeigen (2026-11-28) */ ABL = p.filter(x => x.ist_ablage && x.aktiv); P = {}; p.forEach(x => P[x.id] = x); // Ablage-Personen nur für die Ablage-Zeilen
@@ -2628,15 +2629,20 @@ function sperreRahmen(t){
   if(zoom === 'jahr' || !SPERRE.length) return; const g = t.querySelector('.grid'); if(!g) return; const gr = g.getBoundingClientRect();
   g.insertAdjacentHTML('beforeend', SPERRE.map(r => { const row = g.querySelector(`:scope > .row[data-mid="${r.mid}"]`), lane = row?.querySelector('.lane'); if(!lane) return '';
     const lr = lane.getBoundingClientRect();
-    return `<div class="sperre" style="top:${lr.top - gr.top + 1}px;height:${lr.height - 2}px;left:${lr.left - gr.left + X(r.s) + 1}px;width:${Math.max(6, XW(r.s, r.e) - 2)}px"><span>Res. Kleinaufträge</span></div>`; }).join(''));
+    return `<div class="sperre" style="top:${lr.top - gr.top + 1}px;height:${lr.height - 2}px;left:${lr.left - gr.left + X(r.s) + 1}px;width:${Math.max(6, XW(r.s, r.e) - 2)}px"><span>${sperreName(r)}</span></div>`; }).join(''));
 }
-async function sperreNeu(){ const L = neuL; if(!L) return; const { mid, a, b } = L; closeNeuLeiste();
-  const { data, error } = await sb.from('planer_sperre').insert({ person_id: mid, beginn: fromU(a), ende: fromU(b, true) }).select().single();
-  if(error){ fehler(error, 'Reservieren'); return; }
-  SPERRE.push({ id: data.id, mid: data.person_id, s: toU(data.beginn), e: toU(data.ende) }); renderRows(); toast('Reserviert für Kleinaufträge'); }
-function sperreWeg(sp){ bestaetige('Reservierung löschen?', '<div>Der graue Rahmen «Res. Kleinaufträge» wird entfernt. Eingeplante Aufträge bleiben.</div>', 'Löschen', async () => {
+/* Rahmen-Arten (2026-12-09): klein = Res. Kleinaufträge, unfall50 = Unfall 50 % (Aufträge dürfen drüber, Zeit: halbe Gutschrift) */
+const sperreName = r => r && r.art === 'unfall50' ? 'Unfall 50 %' : 'Res. Kleinaufträge';
+async function sperreNeu(art = 'klein', von){ const L = von || neuL; if(!L) return; const { mid, a, b } = L; if(!von) closeNeuLeiste();
+  if(art === 'unfall50' && SPERRE.some(x => x.mid === mid && x.art === art && x.s < b - 1e-6 && x.e > a + 1e-6)){ toast('Dort ist schon Unfall 50 %'); return null; }
+  const { data, error } = await sb.from('planer_sperre').insert({ person_id: mid, beginn: fromU(a), ende: fromU(b, true), art }).select().single();
+  if(error){ fehler(error, 'Speichern'); return null; }
+  SPERRE.push({ id: data.id, mid: data.person_id, s: toU(data.beginn), e: toU(data.ende), art }); renderRows(); toast(art === 'unfall50' ? 'Unfall 50 % eingetragen' : 'Reserviert für Kleinaufträge');
+  if(art === 'unfall50' && ZD) zeitLaden(true); return data; }
+function sperreWeg(sp){ const n = sperreName(sp);
+  bestaetige(`${n} löschen?`, `<div>Der graue Rahmen «${n}» wird entfernt. Eingeplante Aufträge bleiben.</div>`, 'Löschen', async () => {
   const { error } = await sb.from('planer_sperre').delete().eq('id', sp.id); if(error){ fehler(error, 'Löschen'); return; }
-  SPERRE = SPERRE.filter(x => x.id !== sp.id); renderRows(); }); }
+  SPERRE = SPERRE.filter(x => x.id !== sp.id); renderRows(); if(sp.art === 'unfall50' && ZD) zeitLaden(true); }); }
 // Schild nur zeigen, wenn die Maus im Rahmen ist (der Rahmen selber lässt Klicks durch)
 addEventListener('pointermove', e => { const t = tlEl(); if(!t) return; const rs = t.querySelectorAll('.resrahmen'); if(!rs.length) return;
   rs.forEach(r => { const b = r.getBoundingClientRect(), drin = e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom; if(drin !== r.classList.contains('zeig')) r.classList.toggle('zeig', drin); if(drin){ const sp = r.firstElementChild; if(sp) sp.style.left = Math.max(4, Math.min(e.clientX - b.left + 12, b.width - 20)) + 'px'; } }); }, { passive: true }); /* Name des Pflegeslots beim Mauszeiger, auch in der 2-Monats-Ansicht lesbar (2026-12-05) */
@@ -2728,17 +2734,17 @@ function personalRows(W, bgx){
   const Z = KGZeit, heute = Z.heute(), act = PERSONEN.filter(p => p.aktiv && p.benutzer_id && ZD.V.has(p.benutzer_id)); let h = '';
   const zeile = p => { const id = p.benutzer_id, V = ZD.V.get(id), st = Z.stand(V, heute); let c = '';
     for(let d = 0; d < NDAYS; d++){ const w = wdW(d); if(w < 4) continue; const s = isoDate(d), t = V.tage.get(s) || Z.tag(ZD.D, id, s, V.start); if(t.aus) continue;
-      const ab = t.abs[0], r = t.r; if(!r && !ab && !t.fehlt) continue;
+      const ab = t.abs[0], r = t.r; if(!r && !ab && !t.fehlt && !t.u50) continue;
       const a = ab ? absStyle(ab.name) : null, voll = t.abs.reduce((x, y) => x + y.anteil, 0) >= 1, flach = a && a.bg.startsWith('repeating') ? '#C9CED4' : a ? a.bg : '';
       const lang = n => w >= 62 ? n : w >= 14 ? Z.abk(n) : '';   // genug Platz (Monat) = ausgeschrieben
       const fixT = r && r.fix ? Z.FIX[r.fix] + (r.beginn ? (Z.tm(r.beginn) >= 720 ? ' Vm.' : ' Nm.') : '') : '';
-      const txt = r && r.abwesend ? (w >= 62 ? 'Abwesend' : w >= 14 ? 'Abw' : '') : r ? (fixT && w >= 62 ? fixT + ' · ' + Z.hm(t.ist) : w >= 22 ? Z.hm(t.ist) : String(Math.round(t.ist / 60))) : ab ? lang(ab.name) : '';
+      const txt = r && r.abwesend ? (w >= 62 ? 'Abwesend' : w >= 14 ? 'Abw' : '') : r ? (fixT && w >= 62 ? fixT + ' · ' + Z.hm(t.ist) : w >= 22 ? Z.hm(t.ist) : String(Math.round(t.ist / 60))) : ab ? lang(ab.name) : t.u50 ? (w >= 62 ? 'Unfall 50 %' : w >= 22 ? 'U50' : '') : '';
       const halb = !r && ab && !voll && ab.anteil < 1, bw = halb ? Math.max(6, Math.round(w * ab.anteil)) : w, bl = halb && ab.pm ? w - bw : 0;
       /* «Abwesend» vom Handy (2026-12-09): grau, ohne Grund rot beschriftet */
       const sty = r && r.abwesend ? `background:#EEF1F4;color:${r.notiz ? '#323E4E' : '#C0392B'};` : r ? (ab ? `--zab:${flach};` : '') : ab ? `background:${a.bg};color:${a.fg};` : '';
-      const tip = [Z.tagTxt(s), r && r.abwesend ? 'Abwesend' + (r.notiz ? '' : ', Grund fehlt') : r ? Z.zeitTxt(r) + (r.beginn ? `, Pausen ${Z.hm((r.znueni_min || 0) + (r.mittag_min || 0))}` : '') : t.fehlt ? 'Nicht erfasst' : '',
+      const tip = [Z.tagTxt(s), t.u50 ? 'Unfall 50 %' : '', r && r.abwesend ? 'Abwesend' + (r.notiz ? '' : ', Grund fehlt') : r ? Z.zeitTxt(r) + (r.beginn ? `, Pausen ${Z.hm((r.znueni_min || 0) + (r.mittag_min || 0))}` : '') : t.fehlt ? 'Nicht erfasst' : '',
         ...t.abs.map(x => x.name + (x.anteil < 1 ? ` (${Z.tg(x.anteil)} Tag)` : '')), r ? `Ist ${Z.hm(t.ist)} · Soll ${Z.hm(t.soll)}${t.diff ? ' · ' + Z.hm(t.diff, true) : ''}` : '', r && r.notiz ? (r.abwesend ? 'Grund: ' : '') + r.notiz : ''].filter(Boolean).join('\n');
-      c += `<div class="zc${t.fehlt ? ' fehlt' : ''}${r && ab ? ' teil' : ''}" data-zb="${id}" data-zp="${p.id}" data-zt="${s}" style="left:${X(d) + bl}px;width:${bw}px;${sty}" title="${esc(tip)}">${halb ? (bw >= 62 ? ab.name : bw >= 14 ? Z.abk(ab.name) : '') : txt}</div>`; }
+      c += `<div class="zc${t.fehlt ? ' fehlt' : ''}${r && ab ? ' teil' : ''}${t.u50 && !halb ? ' u50' : ''}" data-zb="${id}" data-zp="${p.id}" data-zt="${s}" style="left:${X(d) + bl}px;width:${bw}px;${sty}" title="${esc(tip)}">${halb ? (bw >= 62 ? ab.name : bw >= 14 ? Z.abk(ab.name) : '') : txt}</div>`; }
     return `<div class="row zrow"><div class="nm" data-zname="${id}" title="Monat und Stempelkarte öffnen (Saldo heute ${Z.hm(st.saldo, true) || '0:00'}, Ferien ${Z.tg(st.ferien)} T)"><span class="dot" style="background:${p.farbe || '#8B9097'}"></span><span class="n">${esc(p.name)}</span>${(() => { if(!V.anker.datum) return ''; const h = new Date(), vm = KGZeit.ds(new Date(h.getFullYear(), h.getMonth() - 1, 1)); if(vm < KGZeit.VISUM_AB) return '';
       const v = KGZeit.letztesVisum(ZD.D, id, vm), mn = KGZeit.MON[+vm.slice(5, 7) - 1]; /* Monatsvisum Vormonat (2026-12-08) */
       return v ? `<span class="zv ok" title="${mn} visiert am ${KGZeit.datum(String(v.am).slice(0, 10))}">${I('check')}</span>` : `<span class="zv" title="${mn} noch nicht visiert">${I('check')}</span>`; })()}<span class="z">${V.anker.datum ? Z.hm(st.saldo, true) || '0:00' : ''}</span>${V.anker.datum ? `<span class="zf" title="Ferien-Rest">${Z.tg(st.ferien)} T</span>` : ''}</div><div class="lane" data-zb="${id}" data-zp="${p.id}" style="width:${W}px;${bgx}">${feierHTML()}${c}</div></div>`; };
@@ -2756,13 +2762,15 @@ document.addEventListener('click', e => { if(layer !== 'personal' || VIEW !== 'p
 function zMenu(pid, bid, di){
   if(di < 0 || di >= NDAYS) return; const p = P[pid]; if(!p) return;
   const dS = isoDate(di), abs = ALL.filter(it => it.mid === pid && it.kind === 'absenz' && it.s < di + 1 - 1e-6 && it.e > di + 1e-6);
+  const u5 = SPERRE.filter(x => x.mid === pid && x.art === 'unfall50' && x.s < di + 1 - 1e-6 && x.e > di + 1e-6);
   const F = { typ: null, um: 'ganz' }, d = document.createElement('div'); d.className = 'dlg';
   const dt = u => KGZeit.tagTxt(isoDate(Math.floor(u + 1e-9))), rng = it => { const a = Math.floor(it.s + 1e-9), b = Math.ceil(it.e - 1e-9) - 1; return a === b ? dt(a) + (it.e - it.s < 1 - 1e-6 ? (it.s - a > .25 ? ' Nachmittag' : ' Vormittag') : '') : dt(a) + ' – ' + dt(b); };
   d.innerHTML = `<div class="in" style="max-width:400px" role="dialog" aria-modal="true" aria-label="Absenz">
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px;flex:1">${esc(p.name)} · ${esc(KGZeit.tagTxt(dS))}</b><button class="kg-ibtn" data-zmzu aria-label="Schliessen">${KG.icon('x', 14)}</button></div>
+    ${u5.map(x => `<div class="zm-da"><span><b>Unfall 50 %</b> · ${esc(rng(x))}</span>${canEdit(pid) ? `<button class="kg-ibtn danger" data-zmu5="${x.id}" aria-label="Unfall 50 % löschen">${KG.icon('trash', 14)}</button>` : ''}</div>`).join('')}
     ${abs.map(it => `<div class="zm-da"><span><b>${esc(it.title || 'Absenz')}</b> · ${esc(rng(it))}</span>${canEdit(pid) ? `<button class="kg-ibtn danger" data-zmweg="${it.id}" aria-label="Absenz löschen">${KG.icon('trash', 14)}</button>` : ''}</div>`).join('')}
     ${canEdit(pid) && !abs.some(it => it.e - it.s >= 1 - 1e-6 || (it.s <= di + 1e-6 && it.e >= di + 1 - 1e-6)) ? `<div class="small muted">Absenz eintragen</div>
-    <div class="zm-abs">${ABS_TYPEN().map(t => `<button type="button" data-zmt="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <div class="zm-abs">${ABS_TYPEN().map(t => `<button type="button" data-zmt="${esc(t)}">${esc(t)}</button>` + (/^unfall$/i.test(t) && !u5.length ? '<button type="button" data-zmt="Unfall 50 %" title="Grauer Rahmen: Aufträge dürfen drüber, Zeit zählt halb">Unfall 50 %</button>' : '')).join('')}</div>
     <div class="zm-um"><button type="button" data-zmu="ganz">Ganzer Tag</button><button type="button" data-zmu="vm"${abs.length ? ' disabled' : ''}>Vormittag</button><button type="button" data-zmu="nm"${abs.length ? ' disabled' : ''}>Nachmittag</button></div>
     <label class="small" style="display:flex;align-items:center;gap:8px" id="zmBisL">bis und mit <input type="date" id="zmBis" value="${dS}" min="${dS}" style="flex:1"></label>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-primary" data-zmok>Eintragen</button></div>` : ''}
@@ -2776,12 +2784,14 @@ function zMenu(pid, bid, di){
   d.querySelectorAll('[data-zmu]').forEach(b => b.onclick = () => { F.um = b.dataset.zmu; neuZeigen(); });
   if(abs.length) F.um = abs[0].s - di > .25 ? 'vm' : 'nm';   // halber Tag schon belegt: nur die andere Hälfte
   neuZeigen();
+  d.querySelectorAll('[data-zmu5]').forEach(b => b.onclick = () => { const x = SPERRE.find(y => y.id === b.dataset.zmu5); if(x){ zu(); sperreWeg(x); } });
   d.querySelectorAll('[data-zmweg]').forEach(b => b.onclick = () => { const it = byId(b.dataset.zmweg); if(!it) return; zu();
     bestaetige('Absenz löschen?', `<div class="small">${esc(p.name)}: ${esc(it.title || 'Absenz')} · ${esc(rng(it))}</div>`, 'Löschen', async () => { await loescheEinsatz(it); zeitLaden(true); }); });
   const ok = d.querySelector('[data-zmok]'); if(ok) ok.onclick = async () => {
     if(!F.typ) return toast('Art der Absenz wählen');
     const bis = F.um === 'ganz' ? Math.max(di, dayIdx(KGZeit.pd(d.querySelector('#zmBis').value || dS))) : di;
     const s = di + (F.um === 'nm' ? .5 : 0), e = F.um === 'vm' ? di + .5 : bis + 1;
+    if(F.typ === 'Unfall 50 %'){ ok.disabled = true; const r = await sperreNeu('unfall50', { mid: pid, a: s, b: e }); if(!r){ ok.disabled = false; return; } zu(); return; }
     if(ALL.some(it => it.mid === pid && it.kind === 'absenz' && it.s < e - 1e-6 && it.e > s + 1e-6)) return toast('Dort ist schon eine Absenz – zuerst löschen');
     ok.disabled = true; const neu = await neuerEinsatz({ mid: pid, kind: 'absenz', s, e, title: F.typ, link: null, mp: null, ok: true, fw: false, pl: null, allein: false, frei: false, ityp: null }, false);
     if(!neu){ ok.disabled = false; return; } zu(); toast(`${F.typ} eingetragen`); zeitLaden(true); };
@@ -4545,7 +4555,8 @@ function drawNeuLeiste(){
   let kopf = '', list;
   if(L.step === 'dauer'){ kopf = esc(L.dTitel); list = btn('data-dz="0,1"', '<span>Ganzer Tag</span>', true) // Dauer + Startzeit in einem Klick (2026-12-08)
     + DAUERN.map(([len, st]) => `<div class="ldz"><span>${QDAUER[len]}</span>${st.map(x => `<button data-dz="${x},${x + len}" title="${QZEIT[x]}–${QENDE[x + len]}">${QZEIT[x]}</button>`).join('')}</div>`).join(''); }
-  else if(L.step === 'absenz'){ kopf = 'Art der Absenz'; list = ABS_TYPEN().map((t, i) => btn(`data-abs="${esc(t)}"`, `<span>${esc(t)}</span>`, false)).join(''); }
+  else if(L.step === 'absenz'){ kopf = 'Art der Absenz'; const u5 = mkKat(L.mid) === 'p' && !istTeamZeile(L.mid) && !P[L.mid]?.ist_ablage;
+    list = ABS_TYPEN().map((t, i) => btn(`data-abs="${esc(t)}"`, `<span>${esc(t)}</span>`, false) + (u5 && /^unfall$/i.test(t) ? btn('data-u50', '<span>Unfall 50 %</span>', false) : '')).join(''); }
   else if(L.step === 'intern'){ kopf = 'Intern'; list = ITYP.map(t => btn(`data-ityp="${t.id}"`, `<i class="ityi" style="background:${t.farbe}"></i><span>${esc(t.name)}</span>`, false)).join(''); } /* nur diese Person (2026-11-30) */
   else if(L.step === 'hilfe'){ kopf = 'Mithilfe bei';
     // Zwei Spalten: links Bau (violett), rechts Pflege (gelb/orange), darunter alle übrigen Farben (braun, blau …)
@@ -4559,7 +4570,7 @@ function drawNeuLeiste(){
     + arten.map(([k, l], i) => k === 'allein' ? alleinZeile() : k === 'termin' ? `<div class="lauf">${btn(`data-art="${k}"`, `<span>${l}</span>`, L.def === k)}<button type="button" class="lhk${L.allein ? ' an' : ''}" data-alleinhk title="Auftrag gleich als «allein» anlegen (kein Personal nötig)"><i></i>allein</button></div>` : btn(`data-art="${k}"`, `<span>${l}</span>`, L.def === k)).join('')
     + (L.extra ? '<div class="sep"></div>' + btn('data-extra', `${I(L.extra.ic || 'x')}<span>${esc(L.extra.lab)}</span>`, false) : '');
   if(L.step === 'art' && canEdit(L.mid) && mkErlaubt(L.mid)) list += (list ? '<div class="sep"></div>' : '') + '<div class="lmk">' + (L.host ? mkKnoepfe(L.mid).replace(/<button[^>]*data-wagen[^>]*>.*?<\/button>/, '') : mkKnoepfe(L.mid)) + '</div>'; // Markierungen direkt als Icons; Lieferwagen bei einem Auftrag unten bei dessen Knöpfen
-  if(L.step === 'art' && L.sperre && canEdit(L.mid)){ const tb = `<button class="kg-ibtn danger" data-sperrex title="Res. Kleinaufträge löschen" aria-label="Res. Kleinaufträge löschen" style="margin-left:auto">${I('trash')}</button>`; /* Res. Kleinaufträge: Löschen als Abfalleimer unten rechts (2026-12-09) */
+  if(L.step === 'art' && L.sperre && canEdit(L.mid)){ const sn = sperreName(L.sperre) + ' löschen', tb = `<button class="kg-ibtn danger" data-sperrex title="${sn}" aria-label="${sn}" style="margin-left:auto">${I('trash')}</button>`; /* Res. Kleinaufträge: Löschen als Abfalleimer unten rechts (2026-12-09) */
     list = list.endsWith('</div>') && list.lastIndexOf('<div class="lmk">') > list.lastIndexOf('<div class="sep">') ? list.slice(0, -6) + tb + '</div>' : list + (list ? '<div class="sep"></div>' : '') + '<div class="lmk">' + tb + '</div>'; }
   if(L.step === 'art' && L.host){ const h = L.host, hb = (k, ic, l, cls = '') => `<button class="kg-ibtn${cls}" data-hcm="${k}" title="${l}" aria-label="${l}">${I(ic)}</button>`; // Rechtsklick in einen langen Auftrag: seine Knöpfe unten
     list += `<div class="sep"></div><div class="lmk lhost"><span class="small muted" title="${esc(labOf(h))}">${esc(labOf(h))}</span>${INFO_IM_TERMIN && !ZQ() && zoom !== 'jahr' ? hb('inf', 'info', infoAm(h, Math.floor(L.a + 1e-9)) ? 'Wichtige Info ändern' : 'Wichtige Info …') : ''}${mkKat(h.mid) === 'p' && canEditRes('fahrzeug') && RES.some(r => r.typ === 'fahrzeug') ? hb('wagen', 'truck', 'Lieferwagen') : ''}${mAuftrag(h) && canEditRes('maschine') ? hb('masch', 'digger', 'Maschinen planen') : ''}${hb('cpy', 'copy', 'Auftrag kopieren')}${h.serie ? hb('serx', 'trash', 'Ganze Serie löschen', ' danger') : ''}${hb('del', 'trash', 'Auftrag löschen', ' danger')}</div>`; }
@@ -4572,6 +4583,7 @@ function drawNeuLeiste(){
   L.el.querySelectorAll('[data-alleinhk]').forEach(x => x.onclick = e => { e.stopPropagation(); L.allein = !L.allein; x.classList.toggle('an', L.allein); });
   L.el.querySelectorAll('[data-allein]').forEach(x => x.onclick = () => { const { mid, a, b } = L; closeNeuLeiste(); alleinVorab(mid, a, b, x.dataset.allein); });
   L.el.querySelectorAll('[data-abs]').forEach(x => x.onclick = () => mitDauer(x.dataset.abs, () => legeAn('absenz', { title: x.dataset.abs })));
+  L.el.querySelectorAll('[data-u50]').forEach(x => x.onclick = () => mitDauer('Unfall 50 %', () => sperreNeu('unfall50')));
   L.el.querySelectorAll('[data-ityp]').forEach(x => x.onclick = () => { const t = ITYP.find(y => y.id === x.dataset.ityp); if(!t) return;
     mitDauer(t.name, () => istTeamZeile(L.mid) ? internFuerWen(t) : legeAn('intern', { title: t.name, ityp: t.id })); });
   L.el.classList.toggle('mh', L.step === 'hilfe');
