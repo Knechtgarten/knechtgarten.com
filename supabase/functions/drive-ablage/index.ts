@@ -6,6 +6,7 @@
 // { aktion: 'archivieren', kunde_id } → Dateien direkt in 01-Offerten, 02-Rechnungen, 03-Pläne in deren Unterordner «Archiv» (angemeldet)
 // { aktion: 'kundenordner', kunde_id } → Kunde ohne Kundenordner: gleichnamigen in A–Z/Archiv übernehmen, sonst in A–Z anlegen
 //                                     (DB-Trigger bei neuer Offerte, Häkchen bei neuem Kontakt; ohne Anmeldung, tut nur etwas, wenn noch kein Ordner da ist)
+// { aktion: 'struktur', id? | start?, max?, trocken? } → fehlende Standard-Unterordner in A–Z-Kundenordnern ergänzen (nur Admin, 2026-12-09)
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -137,6 +138,30 @@ Deno.serve(async (req) => {
       if (await kundenordner(kid)) return json({ schon: true }); // inzwischen von anderswo verknüpft
       const { error } = await admin.from('kunde_ordner').insert({ kunde_id: kid, jahr: null, drive_id: id, name }); if (error) throw error;
       return json({ id, name, neu, wo: neu ? '2 Kunden A–Z' : treffer[0].wo === AZ ? '2 Kunden A–Z' : '3 Kundenarchiv' });
+    }
+    // ------------------------------------------------------------------ struktur (2026-12-09, nur Admin)
+    // Fehlende Standard-Unterordner (STRUKTUR) in Kundenordnern von «2 Kunden A–Z» ergänzen – nur leere Ordner anlegen,
+    // nichts verschieben/löschen. { id } = ein Ordner, sonst alle in A–Z ab { start } (max { max }); { trocken: true } = nur zählen.
+    if (body.aktion === 'struktur') {
+      if (ich?.rolle !== 'admin') return json({ error: 'Nur Admin' }, 403);
+      const norm = (s: string) => s.trim().toLowerCase();
+      const alle = body.id ? [{ id: String(body.id), name: '' }] : (await kinder(AZ, ` and mimeType='${ORDNER}'`)).sort((a, b) => a.name.localeCompare(b.name));
+      const start = Number(body.start) || 0, max = Number(body.max) || 40, teil = alle.slice(start, start + max);
+      let neu = 0; const liste: string[] = [];
+      const eins = async (k: { id: string; name: string }) => {
+        const da = new Map((await kinder(k.id, ` and mimeType='${ORDNER}'`)).map((f) => [norm(f.name), f.id]));
+        const fehlt: string[] = [];
+        for (const [u, unter] of STRUKTUR) {
+          let uid = da.get(norm(u));
+          if (!uid) { fehlt.push(u); if (!body.trocken) uid = (await ordnerNeu(u, k.id)).id; neu++; }
+          if (!unter.length) continue;
+          const drin = uid && da.has(norm(u)) ? new Set((await kinder(uid, ` and mimeType='${ORDNER}'`)).map((f) => norm(f.name))) : new Set<string>();
+          for (const x of unter) if (!drin.has(norm(x))) { fehlt.push(`${u} › ${x}`); if (!body.trocken && uid) await ordnerNeu(x, uid); neu++; }
+        }
+        if (fehlt.length) liste.push(`${k.name || k.id}: ${fehlt.length}`);
+      };
+      for (let i = 0; i < teil.length; i += 4) await Promise.all(teil.slice(i, i + 4).map(eins));
+      return json({ total: alle.length, bearbeitet: teil.length, naechster: start + teil.length < alle.length ? start + teil.length : null, neu, trocken: !!body.trocken, liste });
     }
     return json({ error: 'aktion unbekannt' }, 400);
   } catch (e) { return json({ error: String((e as Error).message) }, 500); }
