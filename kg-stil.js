@@ -1052,8 +1052,8 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       const korr = M.korrL.map(k => `<div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl((k.auszahlung ? 'Auszahlung' : 'Korrektur Büro'), [k.std_min ? Z.hm(k.std_min, true) : '', +k.ferien_tage ? (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) + ' T Ferien' : ''].filter(Boolean).join(' · '))}<div style="font-size:12px;color:#5f646b">${esc(k.notiz)}</div></div>`).join('');
       const d = document.createElement('div'); d.id = 'kgMonFen';
       d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
-      d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${Z.MON[m]} bestätigen" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
-        <div style="font-size:18px;font-weight:600">${Z.MON[m]} ${y} bestätigen</div>
+      d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${Z.MON[m]} visieren" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
+        <div style="font-size:18px;font-weight:600">${Z.MON[m]} ${y} visieren</div>
         <div style="display:flex;flex-direction:column;gap:5px">${zl('Gearbeitet', Z.hm(M.ist) || '0:00', true)}${zl('Soll', Z.hm(M.soll) || '0:00')}${zl('Monat', Z.hm(M.diff, true) || '0:00')}${korr}
           <div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl('Saldo Ende ' + Z.MON[m], Z.hm(M.saldo1, true) || '0:00', true)}</div>${zl('Ferien übrig', Z.tg(M.ferien1) + ' T', true)}
           ${M.fehlt ? `<div style="color:#C0392B;font-size:12.5px">${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
@@ -1061,7 +1061,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
         <div id="kgMfE" style="display:none;flex-direction:column;gap:6px"><label style="font-size:13px">Was stimmt nicht?<textarea id="kgMfT" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:15px;border:1px solid #D9DEE3;border-radius:8px;padding:8px;margin-top:4px"></textarea></label>
           <button type="button" data-kgm="senden" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:12px;font:inherit;font-weight:600">Ans Büro senden</button></div>
         <div id="kgMfK" style="display:flex;flex-direction:column;gap:8px">
-          <button type="button" data-kgm="ok" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:13px;font:inherit;font-size:15px;font-weight:600">Bestätigen</button>
+          <button type="button" data-kgm="ok" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:13px;font:inherit;font-size:15px;font-weight:600">Visieren</button>
           <div style="display:flex;gap:8px"><button type="button" data-kgm="spaeter" style="flex:1;border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Später</button>
           <button type="button" data-kgm="nein" style="flex:1;border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Stimmt nicht</button></div></div>
         <div id="kgMfM" style="font-size:13px;color:#C0392B"></div></div>`;
@@ -1074,7 +1074,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
         else if(a === 'nein'){ d.querySelector('#kgMfK').style.display = 'none'; d.querySelector('#kgMfE').style.display = 'flex'; d.querySelector('#kgMfT').focus(); return; }
         else if(a === 'senden'){ const t = d.querySelector('#kgMfT').value.trim(); if(!t){ b.disabled = false; return msg('Bitte kurz schreiben, was nicht stimmt.'); } res = await c.rpc('zeit_einwand', { p_monat: mo, p_text: t }); }
         b.disabled = false; if(res && res.error) return msg(res.error.message);
-        if(a === 'ok'){ d.firstElementChild.innerHTML = `<div style="font-size:16px;font-weight:600">Danke, ${Z.MON[m]} ist bestätigt.</div>`; setTimeout(zu, 1600); return; }
+        if(a === 'ok'){ d.firstElementChild.innerHTML = `<div style="font-size:16px;font-weight:600">Danke, ${Z.MON[m]} ist visiert.</div>`; setTimeout(zu, 1600); return; }
         if(a === 'senden'){ d.firstElementChild.innerHTML = '<div style="font-size:16px;font-weight:600">Danke, das Büro schaut es an.</div>'; setTimeout(zu, 1800); return; }
         zu(); });
     } catch(e){ console.warn('Monatsfenster', e); }
