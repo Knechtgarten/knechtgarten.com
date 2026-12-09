@@ -822,8 +822,10 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
       const hr = head.getBoundingClientRect(); let ende = btn.getBoundingClientRect().right, grenze = ub.getBoundingClientRect().left || hr.right, nachSp = false;
       if(reiter) [...reiter.querySelectorAll('a,button,.navsp')].forEach(x => { if(x.classList.contains('navsp') || x.classList.contains('neu')){ nachSp = true; return; }
         if(!x.offsetParent) return; const r = x.getBoundingClientRect(); if(!r.width) return; if(nachSp) grenze = Math.min(grenze, r.left); else ende = Math.max(ende, r.right); });
-      sz.style.right = SCHNELL_R + 'px'; const x = hr.right - SCHNELL_R - sz.offsetWidth;
-      sz.style.visibility = (window.innerWidth < 900 || x < ende + 24 || hr.right - SCHNELL_R > grenze - 12) ? 'hidden' : 'visible';
+      /* normal fest SCHNELL_R vom Rand; hat es rechts mehr Knöpfe, rücken die Icons nach links statt zu verschwinden (2026-12-09) */
+      const rr = Math.max(SCHNELL_R, Math.ceil(hr.right - grenze + 12));
+      sz.style.right = rr + 'px'; const x = hr.right - rr - sz.offsetWidth;
+      sz.style.visibility = (window.innerWidth < 900 || x < ende + 24) ? 'hidden' : 'visible';
     };
     ladeSichtbarkeit().then(s => {
       const L = menuListen(s);
