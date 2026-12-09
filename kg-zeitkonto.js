@@ -75,6 +75,8 @@
 #kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:5px;font-size:11px;color:#6B7280}
 #kgZk .jahr{display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #EEF1F4;font-size:13.5px;cursor:pointer}
 #kgZk .jahr:hover{background:#FAFBFC}
+#kgZk .zk-mod{position:fixed;inset:0;background:rgba(35,43,53,.35);display:flex;align-items:center;justify-content:center;z-index:5}
+#kgZk .zk-modin{background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(35,43,53,.3);padding:18px 22px;width:min(520px,94vw)}
 #kgZk .zk-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#323E4E;color:#fff;font-size:13px;padding:9px 14px;border-radius:7px;z-index:1300;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 #kgZk .zk-toast.err{background:#B0452F}`;
     document.head.appendChild(st); }
@@ -83,11 +85,12 @@
 
   // ---------- Daten ----------
   async function laden(){ const Z = window.KGZeit, id = S.id, cy = +Z.heute().slice(0, 4), bis = `${cy}-12-31`;
-    const D = await Z.lade(sb(), [id], [Z.VISUM_AB, `${cy}-01-01`].sort()[0], bis); S.D = D; S.V = Z.verlauf(D, id, bis); S.jd = {}; S.planM = null;
+    const { data: st } = await sb().from('zeit_korrektur').select('datum').eq('benutzer_id', id).eq('art', 'start').order('datum').limit(1); S.start0 = st && st[0] ? String(st[0].datum).slice(0, 10) : null;
+    const D = await Z.lade(sb(), [id], [Z.VISUM_AB, `${cy - 1}-01-01`, S.start0 || '9999'].sort()[0], bis); S.D = D; S.V = Z.verlauf(D, id, bis); S.jd = {}; S.planM = null;
     if(!S.namen.has(id)) S.namen.set(id, Z.name(D.benutzer.get(id))); }
   // Daten für ein Jahr: vor einem Jahresabschluss eigener Verlauf (sonst rechnet der Hauptverlauf erst ab dem Abschluss)
-  async function jahrDaten(y){ const id = S.id; if(!(S.D.absch.get(id) || []).some(x => x.jahr >= y)) return { D: S.D, V: S.V };
-    if(!S.jd[y]){ const Z = window.KGZeit, D = await Z.lade(sb(), [id], `${y}-01-01`, `${y}-12-31`); S.jd[y] = { D, V: Z.verlauf(D, id, `${y}-12-31`) }; } return S.jd[y]; }
+  async function jahrDaten(y){ const id = S.id; if(!(S.D.absch.get(id) || []).some(x => x.jahr >= y) && S.D.von <= `${y}-01-01`) return { D: S.D, V: S.V };
+    if(!S.jd[y]){ const Z = window.KGZeit, D = await Z.lade(sb(), [id], [`${y}-01-01`, S.start0 || '9999'].sort()[0], `${y}-12-31`); S.jd[y] = { D, V: Z.verlauf(D, id, `${y}-12-31`) }; } return S.jd[y]; }
   async function planLaden(){ const Z = window.KGZeit, a = S.monat, e = Z.ds(new Date(+a.slice(0, 4), +a.slice(5, 7), 0)); S.plan = new Map(); S.planM = a;
     const pids = S.D.pers.get(S.id) || []; if(!pids.length) return;
     try { const { data } = await sb().from('planer_einsatz').select('beginn,ende,titel,art').in('person_id', pids).neq('art', 'absenz').lt('beginn', Z.addS(e, 1) + 'T00:00:00').gt('ende', a + 'T00:00:00');
@@ -97,6 +100,38 @@
   const gesperrt = d => { if(!d) return false; const m = String(d).slice(0, 7) + '-01'; return (S.D.visum.get(S.id) || []).some(v => v.monat >= m) || (S.D.absch.get(S.id) || []).some(x => x.jahr >= +String(d).slice(0, 4)); };
   const erstMonat = V => V.start ? [V.start, window.KGZeit.VISUM_AB].sort()[1].slice(0, 7) + '-01' : null;
   const monEnde = m => window.KGZeit.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
+  // Jahresabschluss prüfen (2026-12-10): alle Monate ab Start visiert? Saldo/Ferien am 31.12., Grenzen aus Einstellungen › Zeit (0 = keine)
+  function jahrPruef(D, id, y){ const Z = window.KGZeit, e = `${y}-12-31`, V = Z.verlauf(D, id, e), r = { V, offen: [], fehlt: 0, gestartet: false };
+    const erst = erstMonat(V), s = Z.stand(V, e); r.saldo = s.saldo; r.ferien = s.ferien;
+    r.gU = (Z.CFG.jahr_ueberzeit_h != null ? +Z.CFG.jahr_ueberzeit_h : 50) * 60; r.gF = Z.CFG.jahr_ferien_max != null ? +Z.CFG.jahr_ferien_max : 10;
+    r.ueber = r.gU && r.saldo > r.gU ? Math.round(r.saldo - r.gU) : 0; r.ferienHoch = !!r.gF && r.ferien > r.gF;
+    if(erst && erst <= `${y}-12-01`){ r.gestartet = true;
+      for(let m = erst > `${y}-01-01` ? erst : `${y}-01-01`; m <= `${y}-12-01`; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1))) if(Z.monStatus(D, id, V, m).s !== 'best') r.offen.push(m);
+      V.tage.forEach((q, d) => { if(d.startsWith(y + '-') && q.fehlt) r.fehlt++; }); }
+    return r; }
+  KG.zeitJahrPruef = (D, id, y) => jahrPruef(D, id, y);
+  const monKurz = ms => ms.map(m => window.KGZeit.MON[+m.slice(5, 7) - 1].slice(0, 3)).join(', ');
+  // Fenster «Jahr abschliessen»: zeigt Saldo, Ferien, offene Monate; Überzeit über der Grenze wahlweise gleich auszahlen (Korrektur mit heutigem Datum)
+  async function jahrDialog(y){ const Z = window.KGZeit, { D } = await jahrDaten(y), P = jahrPruef(D, S.id, y), d = document.getElementById('kgZk'); if(!d) return;
+    const m = document.createElement('div'); m.className = 'zk-mod';
+    m.innerHTML = `<div class="zk-modin"><h3 style="margin:0 0 10px;font-size:16px">${y} abschliessen · ${esc(S.namen.get(S.id) || '')}</h3>
+      <div style="display:grid;grid-template-columns:auto auto;gap:4px 18px;font-size:13.5px;margin-bottom:10px"><span class="zk-muted">Saldo 31.12.</span><b>${hh(P.saldo, true) || '0 h 00'}</b>
+        <span class="zk-muted">Ferien-Rest</span><b style="${P.ferienHoch ? 'color:#B0452F' : ''}">${Z.tg(P.ferien)} T${P.ferienHoch ? ` <span style="font-weight:500">(über ${Z.tg(P.gF)} T – Ferien einplanen)</span>` : ''}</b></div>
+      ${P.offen.length ? `<div style="color:#B0452F;font-size:13px;margin-bottom:10px">Noch nicht visiert: <b>${monKurz(P.offen)}</b>. Zuerst alle Monate visieren lassen, dann abschliessen.</div>` : ''}
+      ${!P.offen.length && P.fehlt ? `<div style="color:#9A6B00;font-size:13px;margin-bottom:10px">${P.fehlt} Arbeitstag${P.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
+      ${!P.offen.length && P.ueber ? `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px;background:#F5F7F9;border-radius:7px;padding:8px 10px"><input type="checkbox" name="j_ausz">
+        Überzeit über ${hh(P.gU)} auszahlen: <input name="j_std" value="${hh(P.ueber)}" ${PW} style="width:90px;text-align:right"> <span class="zk-muted">(gebucht heute, Saldo neu ${hh(P.gU, true)})</span></label>` : ''}
+      ${!P.offen.length ? `<div class="zk-muted" style="font-size:12px;margin-bottom:12px">Saldo und Ferien gehen aufs ${y + 1}. Danach kann ${y} nicht mehr geändert werden. ${esc(vorname())} bestätigt den Abschluss im Tool.</div>` : ''}
+      <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="zk-btn gh" data-zkmod="zu">${P.offen.length ? 'Schliessen' : 'Abbrechen'}</button>${P.offen.length ? '' : `<button type="button" class="zk-btn" data-zkmod="ok">${y} abschliessen</button>`}</div></div>`;
+    d.appendChild(m);
+    m.addEventListener('click', async ev => { ev.stopPropagation(); const b = ev.target.closest('[data-zkmod]'); if(ev.target === m || (b && b.dataset.zkmod === 'zu')) return m.remove(); if(!b) return;
+      const ausz = m.querySelector('[name="j_ausz"]')?.checked, amt = ausz ? pm(m.querySelector('[name="j_std"]').value) : 0;
+      if(ausz && !(amt > 0)) return toast('Betrag zum Auszahlen als «12 h 00» eingeben.', true);
+      b.disabled = true; const { error } = await sb().from('zeit_abschluss').insert({ benutzer_id: S.id, jahr: y, saldo_min: Math.round(P.saldo), ferien_rest: Math.round(P.ferien * 100) / 100 });
+      if(error){ b.disabled = false; return fehler(error); }
+      if(ausz){ const { error: e2 } = await sb().from('zeit_korrektur').insert({ benutzer_id: S.id, datum: Z.heute(), art: 'korrektur', std_min: -amt, ferien_tage: 0, notiz: `Auszahlung Überzeit Jahresabschluss ${y}`, auszahlung: true });
+        if(e2) toast('Abgeschlossen, Auszahlung aber nicht gebucht: ' + (e2.message || ''), true); }
+      m.remove(); S.dirty = true; S.jd = {}; toast(`${y} abgeschlossen${ausz ? `, ${hh(amt)} zur Auszahlung gebucht` : ''}.`); await neu(); }); }
   const vorname = () => String(S.namen.get(S.id) || '').split(' ')[0];
   function statusTxt(st, m){ const Z = window.KGZeit, d = x => Z.datum(String(x).slice(0, 10)).replace(/\.\d{4}$/, '.'), h = Z.heute();
     if(!st) return '';
@@ -250,7 +285,8 @@
         <td style="text-align:right">${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="visum:${m}">Zum Visieren</button> ` : ''}<button type="button" class="zk-lk" data-zka="oeffne:${m}">öffnen</button></td></tr>`; }).join('');
     const jab = a ? `<span style="color:#2F6B3E">✓ abgeschlossen</span> · Saldo ${hh(a.saldo_min, true) || '0 h 00'} · Ferien ${Z.tg(+a.ferien_rest)} T ${a.ma_am ? `· bestätigt ${Z.datum(String(a.ma_am).slice(0, 10))}` : '· wartet auf «Stimmt so» (Handy)'}
         <button type="button" class="zk-ib" data-zka="blatt:${y}" title="Jahresblatt drucken / PDF" aria-label="Jahresblatt">${ic('drucken', 12)}</button> <button type="button" class="zk-ib danger" data-zka="jweg:${a.id}" title="Abschluss aufheben" aria-label="Abschluss aufheben">${ic('trash', 12)}</button>`
-      : y < cy ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="jahrab:${y}">${y} abschliessen</button> <span class="zk-muted" style="font-size:12px">Saldo und Ferien gehen aufs ${y + 1}</span>` : `<span class="zk-muted">möglich ab 1.1.${y + 1}</span>`;
+      : y < cy ? (() => { const P = jahrPruef(D, id, y); return `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="jahrab:${y}">${y} abschliessen …</button> `
+          + (P.offen.length ? `<span style="color:#B0452F;font-size:12px">noch nicht visiert: ${monKurz(P.offen)}</span>` : `<span class="zk-muted" style="font-size:12px">bereit${P.ueber ? ` · Überzeit ${hh(P.ueber)} über der Grenze` : ''}${P.ferienHoch ? ' · <span style="color:#B0452F">viele Ferien übrig</span>' : ''}</span>`); })() : `<span class="zk-muted">möglich ab 1.1.${y + 1}</span>`;
     rows += `<tr style="background:#FAFBFC"><td style="padding-left:30px" class="zk-muted">Jahresabschluss</td><td colspan="9">${jab}</td></tr>`;
     S.jahrHtml[y] = `<table><colgroup><col style="width:150px"><col><col><col><col><col><col><col><col style="width:250px"><col style="width:170px"></colgroup>
       <thead><tr><th style="padding-left:30px">Monat</th><th class="r">Soll</th><th class="r">Gearbeitet</th><th class="r">Angerechnet</th><th class="r">Korrektur</th><th class="r">Monat ±</th><th class="r">Saldo Ende</th><th class="r">Ferien-Rest</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>`; }
@@ -316,9 +352,7 @@
     if(a === 'jahr'){ const y = +x; if(S.auf.has(y)) S.auf.delete(y); else { S.auf.add(y); zeichnen(); await jahrBauen(y); } return zeichnen(); }
     if(a === 'blatt'){ const y = +x, Dy = await Z.lade(sb(), [S.id], `${y}-01-01`, `${y}-12-31`), Vy = Z.verlauf(Dy, S.id, `${y}-12-31`); return Z.drucken(Z.jahresblatt(Dy, S.id, Vy, y, (Dy.absch.get(S.id) || []).find(q => q.jahr === y))); }
     if(a === 'jweg'){ if(!confirm('Jahresabschluss aufheben? Das Jahr ist danach wieder offen und die Bestätigung geht verloren.')) return; const { error } = await sb().from('zeit_abschluss').delete().eq('id', x); if(error) return fehler(error); S.dirty = true; return neu(); }
-    if(a === 'jahrab'){ const y = +x, { V: Vy } = await jahrDaten(y), Vz = Vy === S.V ? Z.verlauf(S.D, S.id, `${y}-12-31`) : Vy, s = Z.stand(Vz, `${y}-12-31`); let f = 0; Vz.tage.forEach((q, dd) => { if(dd.startsWith(y + '-') && q.fehlt) f++; });
-      if(!confirm(`Jahr ${y} für ${S.namen.get(S.id)} abschliessen?\n\nSaldo ${hh(s.saldo, true) || '0 h 00'} und Ferien ${Z.tg(s.ferien)} T gehen aufs ${y + 1}.${f ? `\n\nAchtung: ${f} Arbeitstage sind nicht erfasst.` : ''}\n\nDanach kann ${y} nicht mehr geändert werden.`)) return;
-      const { error } = await sb().from('zeit_abschluss').insert({ benutzer_id: S.id, jahr: y, saldo_min: Math.round(s.saldo), ferien_rest: Math.round(s.ferien * 100) / 100 }); if(error) return fehler(error); S.dirty = true; toast(`${y} abgeschlossen.`); return neu(); } }
+    if(a === 'jahrab') return jahrDialog(+x); }
   async function aenderung(e){ if(!S) return; const el = e.target; if(!el.closest || !el.closest('#kgZk')) return;
     if(el.name === 'st_datum' || el.name === 'st_std' || el.name === 'st_fer') return startSpeichern(el.closest('.zk-bk'));
     const f = el.dataset && el.dataset.zf; if(!f) return; const aid = el.dataset.zid, v = el.value;
@@ -328,7 +362,7 @@
       return anstSpeichern(aid, { lohnart: 'monat', pensum: +v, min_sa: 0, ...tageAus(+v), halbtage: null }); }
     if(f === 'ferien'){ const w = zahl(v); if(!(w >= 1 && w <= 10)) return toast('Ferien in Wochen pro Jahr, z. B. 5.', true); return anstSpeichern(aid, { ferien_wochen: w }); } }
   function taste(e){ if(!S || !document.getElementById('kgZk')) return;
-    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); if(S.edit || S.form || S.neuAnst){ S.edit = null; S.form = null; S.neuAnst = null; return zeichnen(); } return schliessen(); }
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); const mo = document.querySelector('#kgZk .zk-mod'); if(mo) return mo.remove(); if(S.edit || S.form || S.neuAnst){ S.edit = null; S.form = null; S.neuAnst = null; return zeichnen(); } return schliessen(); }
     if(e.key === 'Enter' && e.target.closest && e.target.closest('tr.ed') && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox'){ e.preventDefault(); e.target.closest('tr.ed').querySelector('[data-zka^="ksave"],[data-zka^="tsave"]')?.click(); } }
   async function person(id){ S.id = id; S.D = null; S.edit = null; S.form = null; S.neuAnst = null; S.auf = new Set([+window.KGZeit.heute().slice(0, 4)]); zeichnen(); await neu(); }
 

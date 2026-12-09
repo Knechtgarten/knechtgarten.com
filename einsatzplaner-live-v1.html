@@ -6,7 +6,7 @@
 <script src="/kg-stil.js?v=128"></script>
 <script src="/kg-verlauf.js?v=4"></script>
 <script src="/kg-zeit.js?v=17"></script>
-<script src="/kg-zeitkonto.js?v=2"></script>
+<script src="/kg-zeitkonto.js?v=3"></script>
 <title>Einsatzplaner – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -2845,6 +2845,7 @@ async function monatsliste(start){
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px;flex:1">Monatsliste</b>
       <button class="icon-btn" data-mln="-1" aria-label="Monat zurück">${I('back')}</button><b id="mlM" style="min-width:130px;text-align:center"></b><button class="icon-btn" data-mln="1" aria-label="Monat vor">${I('next')}</button>
       <button class="btn btn-primary" id="mlAlle" style="margin-left:10px;display:none">Alle zum Visieren</button>
+      <button class="btn btn-primary" id="mlJahr" style="margin-left:10px;display:none"></button>
       <button class="kg-ibtn" data-mlzu aria-label="Schliessen" style="margin-left:8px">${KG.icon('x', 14)}</button></div>
     <div id="mlI" style="overflow:auto;min-height:200px"><div class="leer">Wird geladen …</div></div></div>`;
   document.body.appendChild(d); const zu = () => d.remove();
@@ -2888,7 +2889,18 @@ async function monatsliste(start){
     box.querySelectorAll('[data-mlk]').forEach(b => b.onclick = ev => { ev.stopPropagation(); mlKorrektur(b.dataset.mlk, zeig); });
     const ab = d.querySelector('#mlAlle'); ab.style.display = !abschl || !alle.length ? 'none' : ''; ab.textContent = `Alle zum Visieren (${alle.length})`;
     ab.title = 'Personen mit «fehlt», «prüfen» oder «stimmt nicht» werden übersprungen';
-    ab.onclick = async () => { if(!confirm(`${Z.MON[m]} ${y} für ${alle.length} Personen zum Visieren geben? Sie visieren beim nächsten Öffnen des Tools.`)) return; fr(alle, `${alle.length} zum Visieren gegeben`); }; };
+    ab.onclick = async () => { if(!confirm(`${Z.MON[m]} ${y} für ${alle.length} Personen zum Visieren geben? Sie visieren beim nächsten Öffnen des Tools.`)) return; fr(alle, `${alle.length} zum Visieren gegeben`); };
+    // Jahresabschluss für alle (2026-12-10): im Dezember-Blatt ab 1.1. Folgejahr; nur wer alle Monate visiert hat, Rest wird übersprungen
+    const jb = d.querySelector('#mlJahr'), jOk = [], jSkip = [], jHin = [];
+    if(m === 11 && Z.heute() > e && KG.zeitJahrPruef) pers.forEach(p => { const id = p.benutzer_id; if((D.absch.get(id) || []).some(x => x.jahr === y)) return; const P = KG.zeitJahrPruef(D, id, y); if(!P.gestartet) return;
+      if(P.offen.length) return jSkip.push(`${p.name} (${P.offen.map(q => Z.MON[+q.slice(5, 7) - 1].slice(0, 3)).join(', ')})`);
+      jOk.push({ id, P }); if(P.ueber) jHin.push(`${p.name}: Überzeit ${Z.hm(P.ueber)} über der Grenze`); if(P.ferienHoch) jHin.push(`${p.name}: Ferien-Rest ${Z.tg(P.ferien)} T`); });
+    jb.style.display = jOk.length ? '' : 'none'; jb.textContent = `${y} abschliessen (${jOk.length})`;
+    jb.title = jSkip.length ? 'Übersprungen (nicht alle Monate visiert): ' + jSkip.join(' · ') : 'Alle Monate visiert';
+    jb.onclick = async () => { if(!confirm(`Jahr ${y} für ${jOk.length} Personen abschliessen? Saldo und Ferien gehen aufs ${y + 1}, ${y} ist danach fest.`
+        + (jSkip.length ? `\n\nÜbersprungen (nicht alle Monate visiert):\n${jSkip.join('\n')}` : '') + (jHin.length ? `\n\nZum Beachten (Auszahlung einzeln im Zeitkonto):\n${jHin.join('\n')}` : ''))) return;
+      jb.disabled = true; const { error } = await sb.from('zeit_abschluss').insert(jOk.map(o => ({ benutzer_id: o.id, jahr: y, saldo_min: Math.round(o.P.saldo), ferien_rest: Math.round(o.P.ferien * 100) / 100 }))); jb.disabled = false;
+      if(error) return fehler(error, 'Jahresabschluss'); toast(`${y} für ${jOk.length} Personen abgeschlossen`); zeitLaden(true); zeig(); }; };
   d.addEventListener('ml-neu', () => zeig());
   d.querySelectorAll('[data-mln]').forEach(b => b.onclick = () => { ym = new Date(ym.getFullYear(), ym.getMonth() + +b.dataset.mln, 1); zeig(); });
   zeig();
