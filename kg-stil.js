@@ -931,7 +931,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     (document.head || document.documentElement).appendChild(s);
   });
 
-  // Handy-Leiste unten: Start · Kontakte · Foto · Reservieren · Links. Hochziehen (oder Griff antippen) = zweite Reihe mit Apps und Dashlane.
+  // Handy-Leiste unten: Start · Kontakte · Foto · Reservieren · Zeit (seit 2026-12-09, Links in der zweiten Reihe). Hochziehen (oder Griff antippen) = zweite Reihe mit Apps und Dashlane.
   // Auf allen Seiten, nur auf schmalen Bildschirmen. Seiten mit eigener Leiste (Pflege-Handy) behalten ihre; der Handy-Start nutzt KG.handyLeisteIn.
   // Beim Tippen in ein Feld verschwindet sie. «Links» öffnet ein Blatt mit den externen Links (Logo-Kacheln, mit Stern zuerst).
   const hic = (p, g = 24) => `<svg viewBox="0 0 24 24" width="${g}" height="${g}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p || ''}</svg>`;
@@ -964,12 +964,12 @@ body.kg-tippt .kg-handyleiste{display:none !important}
   }
   function leisteHtml(akt){
     return `<button type="button" class="kg-hl-griff" aria-label="Mehr: Apps und Dashlane" aria-expanded="false"><i></i></button>
-      <div class="kg-hl-mehr"><a href="heute-live-v1.html#apps" data-hl="apps">${hic(P.raster)}Apps</a><a href="https://app.dashlane.com" target="_blank" rel="noopener" data-hl="dash">${hic(P.lock)}Dashlane</a><a href="kalender-live-v1.html" data-hl="kal" style="display:none">${hic(P.kalender)}Kalender</a><a href="zeit-live-v1.html" data-hl="zeit" style="display:none">${hic(TI.zeit)}Zeit</a></div>
+      <div class="kg-hl-mehr"><a href="heute-live-v1.html#apps" data-hl="apps">${hic(P.raster)}Apps</a><a href="https://app.dashlane.com" target="_blank" rel="noopener" data-hl="dash">${hic(P.lock)}Dashlane</a><a href="kalender-live-v1.html" data-hl="kal" style="display:none">${hic(P.kalender)}Kalender</a><a href="#" data-hl="links">${hic(EXT)}Links</a></div>
       <div class="kg-hl-haupt"><a href="heute-live-v1.html" data-hl="start"${akt === 'start' ? ' class="akt"' : ''}>${hic(P.home || TI.home)}Start</a>`
       + `<a href="kontakte-handy-live-v1.html" data-hl="kontakte"${akt === 'kontakte' ? ' class="akt"' : ''}>${hic(TI.kunden)}Kontakte</a>`
       + `<a class="kam${akt === 'foto' ? ' akt' : ''}" href="fotos-live-v1.html" data-hl="foto"><span>${hic(P.foto, 26)}</span>Foto</a>`
       + `<a href="reservieren-live-v1.html" data-hl="reservieren"${akt === 'reservieren' ? ' class="akt"' : ''}>${hic(P.anhaenger)}Reservieren</a>`
-      + `<a href="#" data-hl="links">${hic(EXT)}Links</a></div>`;
+      + `<a href="zeit-live-v1.html" data-hl="zeit"${akt === 'zeit' ? ' class="akt"' : ''}>${hic(TI.zeit)}Zeit</a></div>`;
   }
   // Blatt «Links»: externe Links der Gruppe als breite Kacheln (Logo ⅔, Name ⅓); mit Stern (Handy › Apps) zuerst
   async function linksBlatt(){
@@ -991,14 +991,14 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     n.addEventListener('touchend', e => { if(y0 === null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if(dy < -25) auf(true); else if(dy > 25) auf(false); }, { passive: true });
     n.querySelector('[data-hl="links"]').addEventListener('click', e => { e.preventDefault(); auf(false); linksBlatt(); });
     ladeSichtbarkeit().then(s => { const d = (s.extern || []).find(m => /dashlane/i.test(m.name + ' ' + m.url)); if(d && d.url) n.querySelector('[data-hl="dash"]').href = d.url; });
-    ladeSichtbarkeit().then(s => { const r = s.rechte; if(s.rolle === 'admin' || (r && (r.admin || (r.werte && r.werte.get('plan|einsaetze|bearbeiten') === 'E')))) n.querySelector('[data-hl="kal"]').style.display = ''; if(s.rolle === 'admin' || (r && (r.admin || (r.werte && r.werte.get('zeit|_tool|sichtbar') === 'J')))) n.querySelector('[data-hl="zeit"]').style.display = ''; }).catch(() => {});   // Handy-Kalender: Admin, Pflege, Pool-Service
+    ladeSichtbarkeit().then(s => { const r = s.rechte; if(s.rolle === 'admin' || (r && (r.admin || (r.werte && r.werte.get('plan|einsaetze|bearbeiten') === 'E')))) n.querySelector('[data-hl="kal"]').style.display = ''; }).catch(() => {});   // Handy-Kalender: Admin, Pflege, Pool-Service
   }
   // eigene Leiste einer Seite (Handy-Start) mit demselben Aufbau
   KG.handyLeisteIn = (n, akt) => { leisteCss(); n.classList.add('kg-handyleiste', 'kg-hl-immer'); n.innerHTML = leisteHtml(akt); leisteBinden(n); return n; };
   function handyLeiste(){
     if(!document.body || document.querySelector('nav.unten, .mh-tabbar, [data-kg-ohne-leiste]')) return;
     const s = location.pathname.split('/').pop().replace(/\.html$/, '');
-    const akt = /^(tool-d-kunden|pflege-kunden|kontakte-handy)/.test(s) ? 'kontakte' : /^fotos/.test(s) ? 'foto' : /^reservieren/.test(s) ? 'reservieren' : '';
+    const akt = /^(tool-d-kunden|pflege-kunden|kontakte-handy)/.test(s) ? 'kontakte' : /^fotos/.test(s) ? 'foto' : /^reservieren/.test(s) ? 'reservieren' : /^zeit-live/.test(s) ? 'zeit' : '';
     leisteCss();
     const n = document.createElement('nav'); n.className = 'kg-handyleiste'; n.setAttribute('aria-label', 'Hauptnavigation');
     n.innerHTML = leisteHtml(akt); leisteBinden(n);
