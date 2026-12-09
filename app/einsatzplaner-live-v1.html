@@ -614,6 +614,7 @@ body.kopiert, body.kopiert *{cursor:copy !important;}
 .row.azz .lane > .bar{top:19px!important;height:15px;}
 .row.azz .lane > .ferb.fer-betrieb{top:19px;}
 .azi{position:absolute;top:19px;height:15px;display:inline-flex;align-items:center;gap:2px;cursor:pointer;z-index:3;font-size:10px;color:#323E4E;}
+.einaus{position:absolute;box-sizing:border-box;z-index:0;pointer-events:none;border-radius:4px;border:1px solid rgba(35,43,53,.18);} /* vor Eintritt / nach Austritt (2026-12-10) */
 .sperre{position:absolute;box-sizing:border-box;z-index:0;pointer-events:none;border:1.5px dashed #8B9097;border-radius:4px;background:rgba(139,144,151,.14);overflow:hidden;} .sperre > span{position:absolute;left:6px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;color:#4C5C70;white-space:nowrap;} /* Reserviert Kleinaufträge (2026-12-09): grauer Rahmen hinter den Balken, Klicks gehen durch */
 .teamrahmen{position:absolute;box-sizing:border-box;z-index:3;pointer-events:none;background:rgba(50,62,78,.075);border-left:1px solid rgba(50,62,78,.2);border-right:1px solid rgba(50,62,78,.2);} /* Team-Tag: feiner Schleier + feine Kante (Variante E, 2026-11-28) */
 .bar.vgeaendert{outline:2.5px solid #D1DB5F;outline-offset:1px;} body.vorschau #tl .lane{background-color:#FAFBFC;} /* Verlauf-Vorschau (2026-11-28) */
@@ -1275,6 +1276,7 @@ const r48 = u => Math.round(u * 48) / 48;
 // ---------------------------------------------------------------------------
 let ABL = [], ABLAGE = !!lsGet('ablage', false); // Ablage-Zeilen unter jeder Gruppe (Knopf oben links, gemerkt im Browser)
 let INFO = new Map(); // wichtige Info pro Termin und Tag: «einsatz_id|JJJJ-MM-TT» -> Zeile
+let EINAUS = new Map();   // benutzer_id → { eintritt, austritt } (RPC planer_ein_austritt)
 let SPERRE = [], MARK = [], RES = [], RESE = [], GRUPPEN = [], PERSONEN = [], P = {}, EINS = [], FEIER = new Map(), KUNDEN = {}, KLIST = [], BENUTZER = [];
 // Seitenweise laden: immer mit fester Reihenfolge (Standard id), sonst fallen bei mehr als 1000 Zeilen einzelne heraus (z. B. gerade geänderte Termine)
 async function fetchAll(mk, sortier = ['id']){ let out = [], i = 0; for(;;){ let q = mk(); for(const s of sortier) q = q.order(s); const { data, error } = await q.range(i, i + 999); if(error) throw error; out = out.concat(data); if(data.length < 1000) break; i += 1000; } return out; }
@@ -1695,6 +1697,7 @@ async function ladeAlles(){
       fetchAll(() => sb.from('planer_sperre').select('*').lt('beginn', bis).gt('ende', von), [])
     ]);
     SPERRE = (spr || []).map(x => ({ id: x.id, mid: x.person_id, s: toU(x.beginn), e: toU(x.ende), art: x.art || 'klein' }));
+    sb.rpc('planer_ein_austritt').then(({ data }) => { const n = new Map((data || []).map(x => [x.benutzer_id, x])); const neu = JSON.stringify([...n]) !== JSON.stringify([...EINAUS]); EINAUS = n; if(neu) renderRows(); }).catch(() => {});
     MAG = au; PZ = pz; ABST = at; VNOT = {}; vn.forEach(x => VNOT[`${x.kunde_kategorie_id}_${x.jahr}_${x.kw}_${x.buendel ?? ""}`] = { n: x.notiz || "", pl: x.projektleiter_id, z: x.zeile ?? null, a: x.start == null ? null : +x.start });
     MARK = mk || []; INFO = new Map((ei || []).map(x => [x.einsatz_id + '|' + x.tag, x])); RES = r; ladeTypen(wx, we); RESE = z.map(x => ({ id: x.id, rid: x.ressource_id || (x.typ_eintrag_id ? 'T:' + x.typ_eintrag_id : null), typ: x.typ_eintrag_id || null, wunsch: x.wunsch_ressource_id || null, txt: x.freitext || null, art: x.art, eid: x.einsatz_id, mid: x.person_id, s: x.beginn ? toU(x.beginn) : null, e: x.ende ? toU(x.ende) : null, fest: !!x.fest, ab: x.ab_slot || 0, bv: x.bis_vor_ende_slot || 0, pz: x.pausen || [] }));
     GRUPPEN = g; { const phId = g.find(x => /planungshilfe/i.test(x.name))?.id; PERSONEN = p.filter(x => !x.ist_ablage && x.zusatz !== 'fz-magazin' && !(phId && x.gruppe_id === phId && /^ablage/i.test(x.name))); FZMAG = p.find(x => x.zusatz === 'fz-magazin') || null; } /* Zeile «Magazin» nur in Fahrzeuge › Planen (2026-11-29) */ /* alte Zeilen «Ablage1–8» der früheren Planungshilfe nirgends mehr zeigen (2026-11-28) */ ABL = p.filter(x => x.ist_ablage && x.aktiv); P = {}; p.forEach(x => P[x.id] = x); // Ablage-Personen nur für die Ablage-Zeilen
@@ -2625,6 +2628,16 @@ function resRahmen(t){
 }
 // Reserviert Kleinaufträge (2026-12-09): grauer Rahmen nur in der Hauptzeile der Person, reine Markierung ohne Logik.
 // Klick in den Rahmen öffnet wie immer «Neuer Eintrag» (dort unten «Res. Kleinaufträge löschen»).
+// Vor dem Eintritt und nach dem Austritt (Kachel «Anstellung & Zeit»): grauer Balken wie «Frei», ohne Text, nur Anzeige (2026-12-10)
+function einAusRahmen(t){
+  if(!EINAUS.size) return; const g = t.querySelector('.grid'); if(!g) return; const gr = g.getBoundingClientRect(), st = absStyle('Frei'), pd = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+  let h = ''; PERSONEN.forEach(p => { const ea = p.benutzer_id && EINAUS.get(p.benutzer_id); if(!ea) return;
+    const row = g.querySelector(`:scope > .row[data-mid="${p.id}"]`), lane = row?.querySelector('.lane'); if(!lane) return; const lr = lane.getBoundingClientRect(), stk = [];
+    if(ea.eintritt){ const b = Math.min(NDAYS, dayIdx(pd(ea.eintritt))); if(b > 0) stk.push([0, b]); }
+    if(ea.austritt){ const a = Math.max(0, dayIdx(pd(ea.austritt)) + 1); if(a < NDAYS) stk.push([a, NDAYS]); }
+    stk.forEach(([a, b]) => { h += `<div class="einaus" style="top:${lr.top - gr.top + 3}px;height:${Math.max(4, lr.height - 6)}px;left:${lr.left - gr.left + X(a)}px;width:${Math.max(2, XW(a, b))}px;background:${st.bg}"></div>`; }); });
+  if(h) g.insertAdjacentHTML('beforeend', h);
+}
 function sperreRahmen(t){
   if(zoom === 'jahr' || !SPERRE.length) return; const g = t.querySelector('.grid'); if(!g) return; const gr = g.getBoundingClientRect();
   g.insertAdjacentHTML('beforeend', SPERRE.map(r => { const row = g.querySelector(`:scope > .row[data-mid="${r.mid}"]`), lane = row?.querySelector('.lane'); if(!lane) return '';
@@ -2708,7 +2721,7 @@ function renderRows(){
   }
   const sl = t.scrollLeft, stp = t.scrollTop, vsl = {}; t.querySelectorAll('.vsc[data-vsc]').forEach(x => vsl[x.dataset.vsc] = x.scrollLeft);
   t.innerHTML = `<div class="grid" style="width:${W + NAMEW}px">${vlinien(W)}${h}</div>`;
-  t.scrollLeft = sl; t.scrollTop = stp; t.querySelectorAll('.vsc[data-vsc]').forEach(x => { if(vsl[x.dataset.vsc]) x.scrollLeft = vsl[x.dataset.vsc]; }); phPanelZeichnen(); fokusRahmen(t); teamRahmen(t); resRahmen(t); sperreRahmen(t); stickLabels(); tlTopSync(); phBlock(t); swDropZeichnen();
+  t.scrollLeft = sl; t.scrollTop = stp; t.querySelectorAll('.vsc[data-vsc]').forEach(x => { if(vsl[x.dataset.vsc]) x.scrollLeft = vsl[x.dataset.vsc]; }); phPanelZeichnen(); fokusRahmen(t); teamRahmen(t); resRahmen(t); sperreRahmen(t); einAusRahmen(t); stickLabels(); tlTopSync(); phBlock(t); swDropZeichnen();
 }
 
 // ---------------------------------------------------------------------------
