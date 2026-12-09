@@ -1,0 +1,348 @@
+/* Knechtgarten · Zeitkonto-Fenster (2026-12-10) – gemeinsam für Kontakte › Mitarbeitende und Planer › Personal.
+   KG.zeitkonto(benutzerId, { tab: 'monat'|'konto', monat: 'YYYY-MM-01', liste: [ids], namen: Map(id → Name), onZu: dirty => … })
+   Reiter «Monat»: alle Tage des Monats, Stift pro Tag (offener Monat: Zeiten ändern; visierter Monat: Korrektur, verbucht im laufenden Monat),
+   unten Summen und «… zum Visieren geben». Reiter «Konto»: Start, Pensum & Ferien, Korrekturen, Abschlüsse nach Jahr.
+   Rechnung: kg-zeit.js (KGZeit). Nur fürs Büro (RLS zeit_buero). Zeiten überall als «8 h 24». */
+(function(){
+  'use strict';
+  const KG = window.KG = window.KG || {};
+  const ZEIT_JS = '/kg-zeit.js?v=17';
+  let S = null;
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const ic = (n, s) => (KG.icon ? KG.icon(n, s || 14) : '');
+  const sb = () => KG._sb || (window.supabase && window.supabase.createClient && (KG._sb = window.supabase.createClient('https://oalapdxinqlnzwxhyuzy.supabase.co', 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P')));
+  const PW = 'autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"';
+  const pad = n => String(n).padStart(2, '0');
+  // Zeit als «8 h 24», «+0 h 21», «−3 h 24»
+  const hh = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const a = Math.abs(m), s = `${Math.floor(a / 60)} h ${pad(a % 60)}`; return m < 0 ? '−' + s : vz && m > 0 ? '+' + s : s; };
+  // Eingabe → Minuten: «2:30», «2 h 30», «-8h24», «1.5» (Std.), «15 T 7:54» (T = Tagessoll)
+  const pm = v => { let t = String(v ?? '').trim().toLowerCase().replace(/−/g, '-'); if(!t) return 0; const neg = t.startsWith('-'); t = t.replace(/^[+-]\s*/, ''); let tage = 0;
+    const mt = t.match(/^(\d+(?:[.,]\d+)?)\s*t(?:ag|age)?(?![a-z])\s*(.*)$/); if(mt){ tage = parseFloat(mt[1].replace(',', '.')); t = mt[2].trim(); }
+    let m = 0; if(t){ const x = t.match(/^(\d+)\s*(?:h|std\.?|:)\s*(\d{1,2})?\s*(?:min)?$/); if(x) m = +x[1] * 60 + (+x[2] || 0); else if(/^\d+(?:[.,]\d+)?$/.test(t)) m = Math.round(parseFloat(t.replace(',', '.')) * 60); else return null; }
+    const r = Math.round(tage * window.KGZeit.STD + m); return neg ? -r : r; };
+  const zahl = v => { const n = parseFloat(String(v ?? '').trim().replace(/−/g, '-').replace(',', '.').replace(/\s*t(age)?$/i, '')); return isNaN(n) ? null : n; };
+  const tt = t => t ? String(t).slice(0, 5) : '';
+  const ladeZeit = () => window.KGZeit ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = ZEIT_JS; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+
+  function css(){ if(document.getElementById('kgZkCss')) return; const st = document.createElement('style'); st.id = 'kgZkCss';
+    st.textContent = `#kgZk{position:fixed;inset:0;z-index:1200;background:rgba(35,43,53,.45);display:flex;align-items:flex-start;justify-content:center;padding:2vh 1.5vw;overflow:auto;font-family:inherit;color:#323E4E}
+#kgZk .zk-w{background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(35,43,53,.25);width:min(1440px,97vw);min-height:94vh;box-sizing:border-box;padding:14px 24px 16px;display:flex;flex-direction:column;gap:12px;position:relative}
+#kgZk .zk-k{display:flex;align-items:center;gap:16px;border-bottom:1px solid #DDE2E8;padding-bottom:10px;flex-wrap:wrap}
+#kgZk h2{margin:0;font-size:19px;font-weight:700}
+#kgZk .zk-tabs{display:flex;border:1px solid #DDE2E8;border-radius:8px;overflow:hidden}
+#kgZk .zk-tabs button{all:unset;cursor:pointer;padding:6px 16px;font-size:13px}
+#kgZk .zk-tabs button.on{background:#323E4E;color:#fff;font-weight:600}
+#kgZk .zk-rund{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;border:1px solid #DDE2E8;display:inline-flex;align-items:center;justify-content:center;color:#323E4E;box-sizing:border-box}
+#kgZk .zk-lk{all:unset;cursor:pointer;font-size:13px;color:#323E4E}
+#kgZk .zk-lk:hover{text-decoration:underline}
+#kgZk .zk-lk[disabled]{color:#B6BDC6;cursor:default;text-decoration:none}
+#kgZk .zk-muted{color:#6B7280}
+#kgZk table{border-collapse:collapse;width:100%;table-layout:fixed}
+#kgZk th{font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:5px 8px;border-bottom:1px solid #DDE2E8;background:#F5F7F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#kgZk td{font-size:12.5px;padding:3px 8px;border-bottom:1px solid #EEF1F4;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:20px}
+#kgZk .r{text-align:right;font-variant-numeric:tabular-nums}
+#kgZk tr.we td{background:#F5F7F9;color:#8B9097}
+#kgZk tr.fehlt td{background:#FBEDEA}
+#kgZk tr.pruef td{background:#FBF6E4}
+#kgZk tr.ed td{background:#EEF5FB}
+#kgZk tr.sec td{background:#F5F7F9;font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em}
+#kgZk td input,#kgZk td select,#kgZk .zk-box input,#kgZk .zk-box select{font:inherit;font-size:12.5px;border:1px solid #C5CCD5;border-radius:5px;padding:2px 5px;box-sizing:border-box;color:#323E4E;background:#fff}
+#kgZk .flag{font-size:11px;font-weight:600}
+#kgZk .zk-ib{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;border:1px solid #DDE2E8;display:inline-flex;align-items:center;justify-content:center;color:#8B9097;box-sizing:border-box;background:#fff}
+#kgZk .zk-ib:hover{color:#323E4E;border-color:#8B9097}
+#kgZk .zk-ib.danger:hover{color:#C0392B;border-color:#C0392B}
+#kgZk tr .zk-hov{visibility:hidden}
+#kgZk tr:hover .zk-hov,#kgZk tr.ed .zk-hov{visibility:visible}
+@media (hover:none){#kgZk tr .zk-hov{visibility:visible}}
+#kgZk .zk-btn{all:unset;cursor:pointer;border-radius:7px;padding:6px 14px;font-size:13px;font-weight:600;background:#323E4E;color:#fff;white-space:nowrap}
+#kgZk .zk-btn.gh{background:#fff;color:#323E4E;border:1px solid #C5CCD5;font-weight:500}
+#kgZk .zk-btn.add{background:#fff;color:#323E4E;border:1px dashed #8B9097;font-weight:600;padding:5px 12px}
+#kgZk .zk-btn.add:hover{border-style:solid;background:#F5F7F9}
+#kgZk .zk-btn[disabled]{opacity:.5;cursor:default}
+#kgZk .zk-fuss{margin-top:auto;border-top:1px solid #DDE2E8;padding-top:10px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:#6B7280}
+#kgZk .zk-fuss b{color:#323E4E}
+#kgZk .chip{font-size:12px;border-radius:999px;padding:2px 10px;font-weight:600;white-space:nowrap}
+#kgZk .chip.ok{background:#E4F1E7;color:#2F6B3E} #kgZk .chip.blau{background:#D6E7F4;color:#323E4E} #kgZk .chip.rot{background:#FBEDEA;color:#B0452F} #kgZk .chip.grau{background:#F5F7F9;color:#8B9097}
+#kgZk .zk-box{border:1px solid #DDE2E8;border-radius:10px;overflow:hidden}
+#kgZk .zk-bk{display:flex;align-items:center;gap:14px;background:#F5F7F9;padding:9px 14px;border-bottom:1px solid #DDE2E8;flex-wrap:wrap}
+#kgZk .zk-bk h3{margin:0;font-size:15px;font-weight:700}
+#kgZk .zk-bf{padding:8px 14px}
+#kgZk .zk-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1100px){#kgZk .zk-grid{grid-template-columns:minmax(0,1fr)}}
+#kgZk .vn{display:inline-flex;border:1px solid #323E4E;border-radius:5px;overflow:hidden;vertical-align:middle}
+#kgZk .vn button{all:unset;cursor:pointer;font-size:10.5px;padding:1px 5px;color:#B6BDC6;background:#fff}
+#kgZk .vn button.on{background:#D6E7F4;color:#323E4E;font-weight:600}
+#kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:7px;font-size:11px;color:#6B7280}
+#kgZk .jahr{display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #EEF1F4;font-size:13.5px;cursor:pointer}
+#kgZk .jahr:hover{background:#FAFBFC}
+#kgZk .zk-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#323E4E;color:#fff;font-size:13px;padding:9px 14px;border-radius:7px;z-index:1300;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+#kgZk .zk-toast.err{background:#B0452F}`;
+    document.head.appendChild(st); }
+  function toast(t, err){ const d = document.createElement('div'); d.className = 'zk-toast' + (err ? ' err' : ''); d.textContent = t; document.getElementById('kgZk')?.appendChild(d); setTimeout(() => d.remove(), err ? 5000 : 2600); }
+  const fehler = e => toast((e && (e.message || e.details)) || String(e), true);
+
+  // ---------- Daten ----------
+  async function laden(){ const Z = window.KGZeit, id = S.id, cy = +Z.heute().slice(0, 4), bis = `${cy}-12-31`;
+    const D = await Z.lade(sb(), [id], [Z.VISUM_AB, `${cy}-01-01`].sort()[0], bis); S.D = D; S.V = Z.verlauf(D, id, bis); S.jd = {}; S.planM = null;
+    if(!S.namen.has(id)) S.namen.set(id, Z.name(D.benutzer.get(id))); }
+  // Daten für ein Jahr: vor einem Jahresabschluss eigener Verlauf (sonst rechnet der Hauptverlauf erst ab dem Abschluss)
+  async function jahrDaten(y){ const id = S.id; if(!(S.D.absch.get(id) || []).some(x => x.jahr >= y)) return { D: S.D, V: S.V };
+    if(!S.jd[y]){ const Z = window.KGZeit, D = await Z.lade(sb(), [id], `${y}-01-01`, `${y}-12-31`); S.jd[y] = { D, V: Z.verlauf(D, id, `${y}-12-31`) }; } return S.jd[y]; }
+  async function planLaden(){ const Z = window.KGZeit, a = S.monat, e = Z.ds(new Date(+a.slice(0, 4), +a.slice(5, 7), 0)); S.plan = new Map(); S.planM = a;
+    const pids = S.D.pers.get(S.id) || []; if(!pids.length) return;
+    try { const { data } = await sb().from('planer_einsatz').select('beginn,ende,titel,art').in('person_id', pids).neq('art', 'absenz').lt('beginn', Z.addS(e, 1) + 'T00:00:00').gt('ende', a + 'T00:00:00');
+      (data || []).forEach(r => { for(let d = String(r.beginn).slice(0, 10); d <= String(r.ende).slice(0, 10) && d <= e; d = Z.addS(d, 1)){ if(d < a || (d === String(r.ende).slice(0, 10) && String(r.ende).slice(11, 13) === '00')) continue;
+        if(!S.plan.has(d)) S.plan.set(d, []); const t = String(r.titel || '').trim(); if(t && !S.plan.get(d).includes(t)) S.plan.get(d).push(t); } }); } catch(e){ /* nur Anzeige */ } }
+  const fest = (D, m) => (D.visum.get(S.id) || []).some(v => v.monat === m) || (D.absch.get(S.id) || []).some(x => x.jahr >= +m.slice(0, 4));   // visiert = Trigger sperrt Tage/Korrekturen
+  const gesperrt = d => { if(!d) return false; const m = String(d).slice(0, 7) + '-01'; return (S.D.visum.get(S.id) || []).some(v => v.monat >= m) || (S.D.absch.get(S.id) || []).some(x => x.jahr >= +String(d).slice(0, 4)); };
+  const erstMonat = V => V.start ? [V.start, window.KGZeit.VISUM_AB].sort()[1].slice(0, 7) + '-01' : null;
+  const monEnde = m => window.KGZeit.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
+  const vorname = () => String(S.namen.get(S.id) || '').split(' ')[0];
+  function statusTxt(st, m){ const Z = window.KGZeit, d = x => Z.datum(String(x).slice(0, 10)).replace(/\.\d{4}$/, '.'), h = Z.heute();
+    if(!st) return '';
+    if(st.s === 'best') return `<span class="chip ok">✓ visiert ${d(st.v.am)} ${new Date(st.v.am).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
+    if(st.s === 'frei') return `<span class="chip blau">zum Visieren · wartet seit ${d(st.r.frei_am)}</span>`;
+    if(st.s === 'einwand') return `<span class="chip rot" title="${esc(st.r.einwand)}">stimmt nicht: ${esc(st.r.einwand)}</span>`;
+    if(st.s === 'geaendert') return '<span class="chip rot">nach Visum geändert</span>';
+    const tg = Math.floor((new Date(h) - new Date(monEnde(m))) / 864e5); return `<span class="chip ${tg >= 5 ? 'rot' : 'grau'}">offen${tg >= 5 ? ` · seit ${tg} T` : ''}</span>`; }
+
+  // ---------- Kopf ----------
+  function kopf(){ const Z = window.KGZeit, i = S.liste.indexOf(S.id), st = S.V ? Z.stand(S.V, Z.heute()) : null;
+    const mon = !S.V ? '' : S.tab === 'monat' ? `<div style="display:flex;align-items:center;gap:6px"><button type="button" class="zk-rund" data-zkm="-1" aria-label="Vormonat">‹</button><b style="font-size:15px;min-width:130px;text-align:center">${Z.MON[+S.monat.slice(5, 7) - 1]} ${S.monat.slice(0, 4)}</b><button type="button" class="zk-rund" data-zkm="1" aria-label="Nächster Monat">›</button></div>`
+      : `<span style="font-size:13px" class="zk-muted">Saldo heute <b style="color:#323E4E">${S.V.anker.datum ? hh(st.saldo, true) || '0 h 00' : '–'}</b> · Ferien <b style="color:#323E4E">${Z.tg(st.ferien)} T</b></span>`;
+    return `<div class="zk-k"><h2>Zeitkonto · ${esc(S.namen.get(S.id) || '')}</h2>
+      <div class="zk-tabs"><button type="button" data-zkt="monat" class="${S.tab === 'monat' ? 'on' : ''}">Monat</button><button type="button" data-zkt="konto" class="${S.tab === 'konto' ? 'on' : ''}">Konto</button></div>${mon}
+      <div style="flex:1"></div>${S.liste.length > 1 ? `<button type="button" class="zk-lk" data-zkp="-1" ${i <= 0 ? 'disabled' : ''}>‹ Vorherige Person</button><button type="button" class="zk-lk" data-zkp="1" ${i < 0 || i >= S.liste.length - 1 ? 'disabled' : ''}>Nächste Person ›</button>` : ''}
+      <button type="button" class="zk-rund" data-zkzu aria-label="Schliessen" title="Schliessen (Esc)">${ic('x', 14)}</button></div>`; }
+
+  // ---------- Formular Korrektur (Monat und Konto) ----------
+  function korrForm(datum, bezug){ return `<tr class="ed"><td colspan="3"><input type="date" name="k_datum" value="${datum}" ${PW} style="width:130px"${bezug ? ' disabled' : ''}> ${bezug ? `<span class="zk-muted">zu ${window.KGZeit.tagTxt(bezug)}</span>` : ''}</td>
+      <td colspan="2"><input name="k_std" placeholder="± Zeit, z. B. +2 h 00" ${PW} style="width:150px"></td><td colspan="2"><input name="k_fer" placeholder="± Ferientage" ${PW} style="width:100px"></td>
+      <td colspan="2"><input name="k_notiz" placeholder="Notiz (Pflicht)" ${PW} style="width:100%"></td>
+      <td colspan="2" style="text-align:right">${bezug ? '' : `<label style="font-size:12px;margin-right:8px"><input type="checkbox" name="k_ausz" style="vertical-align:middle"> Auszahlung</label>`}<button type="button" class="zk-btn" data-zka="ksave${bezug ? ':' + bezug : ''}">Speichern</button> <button type="button" class="zk-btn gh" data-zka="abbr">Abbrechen</button></td></tr>`; }
+  async function korrSpeichern(w, bezug){ const Z = window.KGZeit, v = n => (w.querySelector(`[name="${n}"]`)?.value || '').trim();
+    const std = pm(v('k_std')), fer = v('k_fer') ? zahl(v('k_fer')) : 0, notiz = v('k_notiz'), datum = bezug ? Z.heute() : v('k_datum');
+    if(std === null) return toast('Zeit als «+2 h 00», «−1:30» oder «1,5» eingeben.', true); if(fer === null) return toast('Ferientage als Zahl, z. B. −1.', true);
+    if(!std && !fer) return toast('Zeit oder Ferientage eingeben.', true); if(!notiz) return toast('Bitte eine Notiz eingeben.', true); if(!datum) return toast('Bitte ein Datum wählen.', true);
+    if(gesperrt(datum)) return toast('Dieser Monat ist schon visiert – Korrektur mit heutigem Datum erfassen.', true);
+    if(S.V.anker.datum && datum < S.V.anker.datum) return toast(`Datum liegt vor dem Start (${Z.datum(S.V.anker.datum)}) und würde nicht zählen.`, true);
+    const r = { benutzer_id: S.id, datum, art: 'korrektur', std_min: std, ferien_tage: fer, notiz, auszahlung: !!w.querySelector('[name="k_ausz"]')?.checked, bezug_datum: bezug || null };
+    const { error } = await sb().from('zeit_korrektur').insert(r); if(error) return fehler(error);
+    S.form = null; S.edit = null; S.dirty = true; toast('Korrektur gespeichert.'); await neu(); }
+
+  // ---------- Reiter Monat ----------
+  function monatHtml(){ const Z = window.KGZeit, id = S.id, a = S.monat, y = +a.slice(0, 4), mo = +a.slice(5, 7) - 1, e = monEnde(a), h = Z.heute(), { D, V } = S.md;
+    const M = Z.monat(D, id, V, y, mo), fx = fest(D, a), erst = erstMonat(V), vorbei = e < h, st = erst && a >= erst && vorbei ? Z.monStatus(D, id, V, a) : null;
+    const korrAlle = D.korr.get(id) || [], zuTag = new Map(); korrAlle.forEach(k => { if(k.art === 'korrektur' && k.bezug_datum){ const b = String(k.bezug_datum).slice(0, 10); if(!zuTag.has(b)) zuTag.set(b, []); zuTag.get(b).push(k); } });
+    let rows = '';
+    M.tage.forEach(t => { const s = t.d, wd = Z.pd(s).getDay(), we = wd === 0 || wd === 6, r = t.r;
+      if(S.edit === s){ rows += fx ? korrForm(Z.heute(), s) : tagForm(t); return; }
+      const absN = t.abs.map(x => x.name + (x.anteil < 1 ? ` ½` : '')), plan = absN.length ? absN.join(', ') : (S.plan.get(s) || []).join(' · ');
+      const zeit = !r ? (t.abs.length && !we ? '–' : '') : r.abwesend ? 'Abwesend' : r.beginn ? `${tt(r.beginn)} – ${tt(r.ende)}` : '';
+      const fixT = r && r.fix ? (Z.FIX[r.fix] || r.fix) : '';
+      const kz = zuTag.get(s) || [], kTxt = kz.map(k => hh(k.std_min, true) + (+k.ferien_tage ? ` ${+k.ferien_tage > 0 ? '+' : ''}${Z.tg(+k.ferien_tage)} T` : '')).join(', ');
+      const kWo = kz.length && kz.some(k => String(k.datum).slice(0, 7) !== s.slice(0, 7)) ? ` <span class="zk-muted">(im ${Z.MON[+String(kz[0].datum).slice(5, 7) - 1]})</span>` : '';
+      const flag = t.fehlt ? '<span class="flag" style="color:#B0452F">fehlt</span>' : t.konflikt || t.ohnePlan ? '<span class="flag" style="color:#9A6B00" title="Planer und Erfassung passen nicht zusammen">prüfen</span>'
+        : r && r.erfasst_von && r.erfasst_von !== id ? '<span class="flag" style="color:#5B8DB8" title="Vom Büro eingetragen oder geändert">geändert</span>' : t.fei ? `<span class="flag zk-muted">${esc(t.fei)}</span>` : '';
+      const notiz = [r && r.notiz, fixT, t.gut ? `angerechnet ${hh(t.gut)}` : '', ...kz.map(k => k.notiz)].filter(Boolean).join(' · ');
+      const cls = t.fehlt ? 'fehlt' : t.konflikt || t.ohnePlan ? 'pruef' : we || t.fei ? 'we' : '';
+      const kannStift = !t.aus && !t.vor && (!we || r || fx);
+      rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hh((r.znueni_min || 0) + (r.mittag_min || 0)) : ''}</td>
+        <td class="r">${r ? hh(t.ist) : ''}</td><td class="r">${t.soll ? hh(t.soll) : ''}</td><td class="r">${t.diff ? hh(t.diff, true) : ''}</td><td class="r" style="font-weight:600">${kTxt}${kWo}</td>
+        <td title="${esc(notiz)}" class="zk-muted">${esc(notiz)}</td><td>${flag}</td><td>${kannStift ? `<button type="button" class="zk-ib zk-hov" data-zka="tag:${s}" title="${fx ? 'Korrektur zu diesem Tag (Monat ist visiert)' : 'Zeiten ändern'}" aria-label="Tag bearbeiten">${ic('edit', 12)}</button>` : ''}</td></tr>`; });
+    const kL = M.korrL.slice();
+    if(kL.length || S.form === 'korr'){ rows += `<tr class="sec"><td colspan="11">Korrekturen in diesem Monat</td></tr>`;
+      kL.forEach(k => { const bv = Z.korrBest(D, id, k), was = k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'ohne Tag';
+        rows += `<tr><td><b>${esc(was)}</b></td><td colspan="2" class="zk-muted">gebucht ${Z.datum(k.datum)}${k.erstellt_von && k.erstellt_von !== id ? ' · Büro' : ''}</td><td></td><td></td><td></td><td></td>
+          <td class="r" style="font-weight:600">${k.std_min ? hh(k.std_min, true) : ''}${+k.ferien_tage ? ` ${+k.ferien_tage > 0 ? '+' : ''}${Z.tg(+k.ferien_tage)} T` : ''}</td><td title="${esc(k.notiz)}">${k.auszahlung && k.bezug_datum ? '' : ''}${esc(k.notiz)}</td><td>${bv ? '<span class="flag" style="color:#2F6B3E">✓ visiert</span>' : ''}</td>
+          <td>${bv || gesperrt(k.datum) ? '' : `<button type="button" class="zk-ib danger zk-hov" data-zka="kweg:${k.id}" title="Korrektur löschen" aria-label="Korrektur löschen">${ic('trash', 12)}</button>`}</td></tr>`; });
+      if(S.form === 'korr') rows += korrForm(fx ? Z.heute() : (h >= a && h <= e ? h : e < h ? e : a), null); }
+    const fuss = `<div class="zk-fuss"><span>Soll <b>${hh(M.soll) || '0 h 00'}</b></span><span>Gearbeitet <b>${hh(M.ist) || '0 h 00'}</b></span>${M.gut ? `<span>Ferien/Krank angerechnet <b>${hh(M.gut)}</b></span>` : ''}
+      ${M.korr ? `<span>Korrekturen <b>${hh(M.korr, true)}</b></span>` : ''}<span>Monat <b>${hh(M.diff + M.korr, true) || '0 h 00'}</b></span><span>Saldo Ende <b>${hh(M.saldo1, true) || '0 h 00'}</b></span><span>Ferien-Rest <b>${Z.tg(M.ferien1)} T</b></span>
+      <div style="flex:1"></div>${M.fehlt ? `<span style="color:#B0452F;font-weight:600">${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag</span>` : ''}
+      ${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, a) : '<span class="zk-muted">vor dem Monatsabschluss</span>'}
+      ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}</div>`;
+    return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:22%"><col style="width:112px"><col style="width:70px"><col style="width:86px"><col style="width:70px"><col style="width:76px"><col style="width:104px"><col><col style="width:76px"><col style="width:34px"></colgroup>
+      <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Pause</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r">Korrektur</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${S.form === 'korr' ? '' : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Korrektur hinzufügen</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">für Korrekturen zu einem Tag: Stift in der Zeile</span></div>`}${fuss}`; }
+  function tagForm(t){ const Z = window.KGZeit, r = t.r || {};
+    return `<tr class="ed"><td><b>${Z.tagTxt(t.d)}</b></td><td class="zk-muted">${esc(t.abs.map(x => x.name).join(', ') || (S.plan.get(t.d) || []).join(' · '))}</td>
+      <td colspan="2"><input type="time" name="t_von" value="${tt(r.beginn)}" ${PW} style="width:92px"> – <input type="time" name="t_bis" value="${tt(r.ende)}" ${PW} style="width:92px"></td>
+      <td colspan="2">Pause <input name="t_pause" value="${r.beginn ? hh((r.znueni_min || 0) + (r.mittag_min || 0)) : '1 h 00'}" ${PW} style="width:70px"></td><td colspan="2"></td>
+      <td><input name="t_notiz" value="${esc(r.notiz || '')}" placeholder="Notiz" ${PW} style="width:100%"></td>
+      <td colspan="2" style="text-align:right"><button type="button" class="zk-btn" data-zka="tsave:${t.d}">Speichern</button> ${t.r ? `<button type="button" class="zk-ib danger" data-zka="tweg:${t.d}" title="Eintrag löschen" aria-label="Eintrag löschen">${ic('trash', 12)}</button> ` : ''}<button type="button" class="zk-btn gh" data-zka="abbr">×</button></td></tr>`; }
+  async function tagSpeichern(w, s){ const Z = window.KGZeit, v = n => (w.querySelector(`[name="${n}"]`)?.value || '').trim(), alt = S.md.D.tage.get(S.id)?.get(s) || null;
+    const von = v('t_von'), bis = v('t_bis'), pause = pm(v('t_pause')); if(!von || !bis) return toast('Von und Bis eingeben (oder mit dem Abfalleimer löschen).', true);
+    if(pause === null || pause < 0) return toast('Pause als «1 h 00» oder «0:45» eingeben.', true); if(Z.tm(bis) <= Z.tm(von)) return toast('«Bis» muss nach «Von» sein.', true);
+    const { data: { session } } = await sb().auth.getSession();
+    const row = { benutzer_id: S.id, tag: s, beginn: von, ende: bis, znueni_min: 0, mittag_min: pause, notiz: v('t_notiz') || null, abwesend: false, fix: alt ? alt.fix : null, fix_anteil: alt ? alt.fix_anteil || 0 : 0, erfasst_von: session ? session.user.id : null, geaendert_am: new Date().toISOString() };
+    const { error } = await sb().from('zeit_tag').upsert(row, { onConflict: 'benutzer_id,tag' }); if(error) return fehler(error);
+    S.edit = null; S.dirty = true; toast('Gespeichert.'); await neu(); }
+
+  // ---------- Reiter Konto ----------
+  const halb = m => !+m ? 0 : +m <= window.KGZeit.STD / 2 + 1 ? 1 : 2;
+  const tageAus = p => { const Z = window.KGZeit, ks = Z.WKEY.slice(1, 6), o = {}; if(p % 10){ ks.forEach(k => o[k] = Math.round(Z.STD * p / 100)); return o; }
+    let rest = 10 - Math.round(p / 10); for(let i = 4; i >= 0; i--){ const w = Math.min(2, Math.max(0, rest)); o[ks[i]] = (2 - w) * Z.STD / 2; rest -= w; } return o; };
+  function kontoHtml(){ const Z = window.KGZeit, id = S.id, { D, V } = S, h = Z.heute(), cy = +h.slice(0, 4), b = D.benutzer.get(id) || {};
+    const an = D.anst.get(id) || [], ko = D.korr.get(id) || [], ks = Z.WKEY.slice(1, 6);
+    // Start
+    const sts = ko.filter(k => k.art === 'start'), s0 = sts[sts.length - 1] || null, startFest = !!s0 && ((D.visum.get(id) || []).length > 0 || (D.absch.get(id) || []).length > 0);
+    const inp = (n, v, ph, w) => `<input name="${n}" value="${esc(v)}" placeholder="${esc(ph)}" ${PW} style="width:${w}px;text-align:${n === 'st_datum' ? 'left' : 'right'};padding:4px 7px;font-size:13px"${startFest ? ' disabled' : ''}>`;
+    let html = `<div class="zk-box"><div class="zk-bk"><h3 style="width:140px">Start</h3>
+      <label class="zk-muted" style="font-size:13px">Zeiterfassung ab ${startFest ? `<b style="color:#323E4E">${Z.datum(s0.datum)}</b>` : `<input type="date" name="st_datum" value="${s0 ? s0.datum : (b.eintritt && b.eintritt > Z.VISUM_AB ? b.eintritt : Z.VISUM_AB)}" ${PW} style="padding:3px 6px;font-size:13px">`}</label>
+      <label class="zk-muted" style="font-size:13px">Startsaldo ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 h 00' : '', '0 h 00', 96)}</label>
+      <label class="zk-muted" style="font-size:13px">Ferien-Rest ${inp('st_fer', s0 ? Z.tg(+s0.ferien_tage) + ' T' : '', '0 T', 70)}</label>
+      <div style="flex:1"></div><span class="zk-muted" style="font-size:12px;display:inline-flex;align-items:center;gap:5px">${startFest ? ic('lock', 13) + ' fest seit dem ersten Visum' : 'Saldo und Ferien am Starttag (Rest vor dem Start). Fest ab dem ersten Visum.'}</span></div></div>`;
+    // Pensum & Ferien
+    const fwA = a => a.ferien_wochen != null ? +a.ferien_wochen : Z.ferienWochen(D, id, a.ab || h, a);
+    const opts = a => `<option value="std"${a.lohnart === 'stunde' ? ' selected' : ''}>Stundenlohn</option>` + [...new Set([100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, a.lohnart === 'stunde' ? 100 : +a.pensum])].sort((x, y) => y - x)
+      .map(p => `<option value="${p}"${a.lohnart !== 'stunde' && +a.pensum === p ? ' selected' : ''}>${p} %</option>`).join('');
+    const tageVN = a => { const ht = a.halbtage || {}; return ks.map((k, i) => { const x = halb(a[k]), v = x === 2 || (x === 1 && ht[k] !== 'n'), n = x === 2 || (x === 1 && ht[k] === 'n');
+      return `<span class="tg">${Z.WT[i + 1]}<span class="vn"><button type="button" class="${v ? 'on' : ''}" data-zh="${a.id}:${k}:v" title="Vormittag">V</button><button type="button" class="${n ? 'on' : ''}" data-zh="${a.id}:${k}:n" title="Nachmittag">N</button></span></span>`; }).join(''); };
+    const tageTxt = a => ks.map((k, i) => { const x = halb(a[k]); return x ? `<span class="tg">${Z.WT[i + 1]}${x === 1 ? ' ½' : ''}</span>` : ''; }).join('');
+    const akt = Z.anstAm(D, id, h);
+    const zeile = a => { const neu = a.id === 'neu', fx = !neu && gesperrt(a.ab), std = a.lohnart === 'stunde', fw = fwA(a), ft = std ? '–' : `${Z.tg(fw)} Wo. <span class="zk-muted">= ${Z.tg(fw * 5 * (+a.pensum || 100) / 100)} T</span>`;
+      const mark = a === akt ? ' style="font-weight:600"' : a.ab > h ? ' class="zk-muted"' : '';
+      if(fx) return `<tr title="Monat visiert – nicht mehr änderbar${a.notiz ? ' · ' + esc(a.notiz) : ''}"><td${mark}>${Z.datum(a.ab)}</td><td>${std ? 'Stundenlohn' : +a.pensum + ' %'}</td><td>${std ? '–' : tageTxt(a)}</td><td class="r">${ft}</td><td>${ic('lock', 12)}</td></tr>`;
+      return `<tr${neu ? ' class="ed"' : ''}><td><input type="date" data-zf="ab" data-zid="${a.id}" value="${a.ab || ''}" ${PW} style="width:126px"></td><td><select data-zf="pensum" data-zid="${a.id}" ${PW} style="width:104px">${opts(a)}</select></td>
+        <td>${std ? '–' : tageVN(a)}</td><td class="r">${std ? '–' : `<input data-zf="ferien" data-zid="${a.id}" value="${Z.tg(fw)}" ${PW} style="width:38px;text-align:right"> Wo. <span class="zk-muted">= ${Z.tg(fw * 5 * (+a.pensum || 100) / 100)} T</span>`}</td>
+        <td>${neu ? `<button type="button" class="zk-ib" data-zka="abbr" title="Abbrechen" aria-label="Abbrechen">${ic('x', 12)}</button>` : `<button type="button" class="zk-ib danger zk-hov" data-zka="aweg:${a.id}" title="Zeile löschen" aria-label="Zeile löschen">${ic('trash', 12)}</button>`}</td></tr>`; };
+    const pl = an.slice().concat(S.neuAnst ? [S.neuAnst] : []);
+    const pensum = `<div class="zk-box"><div class="zk-bk"><h3>Pensum &amp; Ferien</h3></div>
+      <table><colgroup><col style="width:138px"><col style="width:116px"><col><col style="width:150px"><col style="width:34px"></colgroup><thead><tr><th>Ab</th><th>Pensum</th><th>Arbeitstage (Vormittag | Nachmittag)</th><th class="r">Ferien pro Jahr</th><th></th></tr></thead>
+      <tbody>${pl.map(zeile).join('') || '<tr><td colspan="5" class="zk-muted">Noch kein Pensum erfasst.</td></tr>'}</tbody></table>
+      <div class="zk-bf">${S.neuAnst ? '<span class="zk-muted" style="font-size:12px">Datum wählen, ab dem das neue Pensum gilt – dann speichert es.</span>' : `<button type="button" class="zk-btn add" data-zka="anew">+ Pensum ändern ab …</button>`}</div></div>`;
+    // Korrekturen (ein Jahr)
+    const jahre = [...new Set(ko.filter(k => k.art === 'korrektur').map(k => +String(k.datum).slice(0, 4)).concat([cy]))].sort((x, y) => y - x); if(!jahre.includes(S.kj)) S.kj = cy;
+    const kz = ko.filter(k => k.art === 'korrektur' && +String(k.datum).slice(0, 4) === S.kj).slice().reverse();
+    const korr = `<div class="zk-box"><div class="zk-bk"><h3>Korrekturen</h3><div style="flex:1"></div>${jahre.length > 1 ? `<select data-zf="kj" ${PW} style="font-size:12.5px;padding:2px 4px">${jahre.map(y => `<option${y === S.kj ? ' selected' : ''}>${y}</option>`).join('')}</select>` : `<span class="zk-muted" style="font-size:12.5px">${S.kj}</span>`}</div>
+      <table><colgroup><col style="width:84px"><col style="width:84px"><col style="width:58px"><col><col style="width:96px"><col style="width:34px"></colgroup><thead><tr><th>Gebucht</th><th class="r">Zeit</th><th class="r">Ferien</th><th>Notiz</th><th>Visiert</th><th></th></tr></thead><tbody>
+      ${kz.map(k => { const bv = Z.korrBest(D, id, k), zu = k.bezug_datum ? `zu ${Z.tagTxt(String(k.bezug_datum).slice(0, 10))}: ` : '';
+        return `<tr><td>${Z.datum(k.datum).replace(/\.\d{4}$/, '.')}</td><td class="r">${k.std_min ? hh(k.std_min, true) : ''}</td><td class="r">${+k.ferien_tage ? (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) : ''}</td>
+          <td title="${esc(zu + k.notiz)}">${k.auszahlung ? '<span class="chip grau" style="padding:0 6px;font-weight:500">Auszahlung</span> ' : ''}${esc(zu + k.notiz)}</td>
+          <td>${bv ? `<span style="color:#2F6B3E">✓ ${Z.datum(String(bv.am).slice(0, 10)).replace(/\.\d{4}$/, '.')}</span>` : `<span class="zk-muted">wartet (${Z.MON[+String(k.datum).slice(5, 7) - 1].slice(0, 3)}.)</span>`}</td>
+          <td>${bv || gesperrt(k.datum) ? '' : `<button type="button" class="zk-ib danger zk-hov" data-zka="kweg:${k.id}" title="Korrektur löschen" aria-label="Korrektur löschen">${ic('trash', 12)}</button>`}</td></tr>`; }).join('') || (S.form === 'korrK' ? '' : '<tr><td colspan="6" class="zk-muted">Keine</td></tr>')}
+      ${S.form === 'korrK' ? korrFormKonto() : ''}</tbody></table>
+      <div class="zk-bf">${S.form === 'korrK' ? '' : `<button type="button" class="zk-btn add" data-zka="knewK">+ Korrektur hinzufügen</button>`}</div></div>`;
+    html += `<div class="zk-grid">${pensum}${korr}</div>`;
+    html += abschlHtml();
+    return html; }
+  function korrFormKonto(){ const Z = window.KGZeit;
+    return `<tr class="ed"><td colspan="6" style="height:auto;padding:8px;white-space:normal"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="date" name="k_datum" value="${Z.heute()}" ${PW}><input name="k_std" placeholder="± Zeit, z. B. +2 h 00" ${PW} style="width:150px"><input name="k_fer" placeholder="± Ferientage" ${PW} style="width:100px">
+      <input name="k_notiz" placeholder="Notiz (Pflicht)" ${PW} style="flex:1;min-width:160px"><label style="font-size:12px"><input type="checkbox" name="k_ausz" style="vertical-align:middle"> Auszahlung</label>
+      <button type="button" class="zk-btn" data-zka="ksave">Speichern</button><button type="button" class="zk-btn gh" data-zka="abbr">Abbrechen</button></div></td></tr>`; }
+  function abschlHtml(){ const Z = window.KGZeit, id = S.id, { D, V } = S, h = Z.heute(), cy = +h.slice(0, 4), ab = D.absch.get(id) || [];
+    const erst = erstMonat(V), y0 = Math.min(cy, erst ? +erst.slice(0, 4) : cy, ...ab.map(x => x.jahr));
+    let html = `<div class="zk-box"><div class="zk-bk"><h3>Abschlüsse</h3><span class="zk-muted" style="font-size:12.5px">nach Jahr · neuestes oben · Klick auf das Jahr klappt auf</span></div>`;
+    for(let y = cy; y >= y0; y--){ const a = ab.find(x => x.jahr === y), auf = S.auf.has(y), st = Z.stand(V, h);
+      const sum = a ? `Jahresabschluss <span style="color:#2F6B3E">✓ ${Z.datum(String(a.erstellt_am || `${y + 1}-01-01`).slice(0, 10))}</span> · Übertrag <b>${hh(a.saldo_min, true) || '0 h 00'}</b> und <b>${Z.tg(+a.ferien_rest)} T</b>${a.ma_am ? ` · bestätigt von ${esc(a.ma_name || vorname())}` : ' · Bestätigung offen'}`
+        : y === cy ? `läuft · Saldo heute <b>${V.anker.datum ? hh(st.saldo, true) || '0 h 00' : '–'}</b> · Ferien-Rest <b>${Z.tg(st.ferien)} T</b>` : '<span style="color:#B0452F">noch nicht abgeschlossen</span>';
+      html += `<div class="jahr" data-zka="jahr:${y}"><b style="width:64px">${auf ? '▾' : '›'} ${y}</b><span class="zk-muted">${sum}</span></div>`;
+      if(auf) html += S.jahrHtml[y] || `<div class="zk-bf zk-muted">Lädt …</div>`; }
+    return html + '</div>'; }
+  async function jahrBauen(y){ const Z = window.KGZeit, id = S.id, h = Z.heute(), cy = +h.slice(0, 4), { D, V } = await jahrDaten(y), erst = erstMonat(V) || erstMonat(S.V), a = (S.D.absch.get(id) || []).find(x => x.jahr === y);
+    const bis = y === cy ? h.slice(0, 7) + '-01' : `${y}-12-01`, von = erst && erst > `${y}-01-01` ? erst : `${y}-01-01`; const ms = [];
+    for(let m = bis; m >= von; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1))) ms.push(m);
+    let rows = ms.map(m => { const M = Z.monat(D, id, V, y, +m.slice(5, 7) - 1), vorbei = monEnde(m) < h, st = vorbei && erst && m >= erst ? Z.monStatus(D, id, V, m) : null;
+      return `<tr><td style="padding-left:30px"><b>${Z.MON[+m.slice(5, 7) - 1]}</b></td><td class="r">${hh(M.soll)}</td><td class="r">${hh(M.ist)}</td><td class="r">${M.gut ? hh(M.gut) : ''}</td><td class="r">${M.korr ? hh(M.korr, true) : ''}</td><td class="r">${hh(M.diff + M.korr, true)}</td>
+        <td class="r"><b>${hh(M.saldo1, true) || '0 h 00'}</b></td><td class="r">${Z.tg(M.ferien1)} T</td><td>${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, m) : ''}${M.fehlt && vorbei ? ` <span class="flag" style="color:#B0452F">${M.fehlt} fehlt</span>` : ''}</td>
+        <td style="text-align:right">${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="visum:${m}">Zum Visieren</button> ` : ''}<button type="button" class="zk-lk" data-zka="oeffne:${m}">öffnen</button></td></tr>`; }).join('');
+    const jab = a ? `<span style="color:#2F6B3E">✓ abgeschlossen</span> · Saldo ${hh(a.saldo_min, true) || '0 h 00'} · Ferien ${Z.tg(+a.ferien_rest)} T ${a.ma_am ? `· bestätigt ${Z.datum(String(a.ma_am).slice(0, 10))}` : '· wartet auf «Stimmt so» (Handy)'}
+        <button type="button" class="zk-ib" data-zka="blatt:${y}" title="Jahresblatt drucken / PDF" aria-label="Jahresblatt">${ic('drucken', 12)}</button> <button type="button" class="zk-ib danger" data-zka="jweg:${a.id}" title="Abschluss aufheben" aria-label="Abschluss aufheben">${ic('trash', 12)}</button>`
+      : y < cy ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="jahrab:${y}">${y} abschliessen</button> <span class="zk-muted" style="font-size:12px">Saldo und Ferien gehen aufs ${y + 1}</span>` : `<span class="zk-muted">möglich ab 1.1.${y + 1}</span>`;
+    rows += `<tr style="background:#FAFBFC"><td style="padding-left:30px" class="zk-muted">Jahresabschluss</td><td colspan="9">${jab}</td></tr>`;
+    S.jahrHtml[y] = `<table><colgroup><col style="width:150px"><col><col><col><col><col><col><col><col style="width:250px"><col style="width:170px"></colgroup>
+      <thead><tr><th style="padding-left:30px">Monat</th><th class="r">Soll</th><th class="r">Gearbeitet</th><th class="r">Angerechnet</th><th class="r">Korrektur</th><th class="r">Monat ±</th><th class="r">Saldo Ende</th><th class="r">Ferien-Rest</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>`; }
+  async function anstSpeichern(aid, aend){ const Z = window.KGZeit, an = S.D.anst.get(S.id) || []; let error;
+    if(aid === 'neu'){ const r = { ...S.neuAnst, ...aend }; S.neuAnst = r; if(!r.ab) return zeichnen();
+      if(gesperrt(r.ab)) return toast('Dieser Monat ist schon visiert – späteres Datum wählen.', true);
+      const { id: _i, ...ins } = r; ({ error } = await sb().from('zeit_anstellung').insert({ ...ins, benutzer_id: S.id })); if(!error) S.neuAnst = null; }
+    else { const a = an.find(x => x.id === aid); if(!a) return; if(gesperrt(a.ab) || (aend.ab && gesperrt(aend.ab))) return toast('Dieser Monat ist schon visiert – bitte «+ Pensum ändern ab …».', true);
+      ({ error } = await sb().from('zeit_anstellung').update(aend).eq('id', aid)); }
+    if(error) return toast(error.code === '23505' ? 'Für dieses Datum gibt es schon eine Zeile.' : (error.message || 'Fehler'), true);
+    S.dirty = true; await neu(); toast('Gespeichert.');
+    const akt = Z.anstAm(S.D, S.id, Z.heute()); if(akt) await sb().from('benutzer').update({ pensum: akt.lohnart === 'stunde' ? 'Stundenlohn' : +akt.pensum + ' %' }).eq('id', S.id); }   // Pensum-Text für Doku-Tools
+  async function startSpeichern(w){ const Z = window.KGZeit, v = n => (w.querySelector(`[name="${n}"]`)?.value || '').trim(), ko = S.D.korr.get(S.id) || [], s0 = ko.filter(k => k.art === 'start').slice(-1)[0];
+    const datum = v('st_datum') || (s0 && s0.datum), std = pm(v('st_std')), fer = v('st_fer') ? zahl(v('st_fer')) : 0;
+    if(!datum) return toast('Bitte «Zeiterfassung ab» wählen.', true); if(std === null) return toast('Startsaldo als «+12 h 30», «12:30» oder «15 T 7:54».', true); if(fer === null) return toast('Ferien-Rest als Zahl (Tage).', true);
+    const r = { benutzer_id: S.id, datum, art: 'start', std_min: std, ferien_tage: fer, notiz: s0 ? s0.notiz : 'Startsaldo' };
+    const { error } = s0 ? await sb().from('zeit_korrektur').update(r).eq('id', s0.id) : await sb().from('zeit_korrektur').insert(r); if(error) return fehler(error);
+    S.dirty = true; await neu(); toast('Start gespeichert.'); }
+
+  // ---------- Zeichnen ----------
+  function zeichnen(){ const d = document.getElementById('kgZk'); if(!d || !S) return; const w = d.querySelector('.zk-w'), y = d.scrollTop;
+    w.innerHTML = kopf() + (S.fehler ? `<div class="zk-muted">Konnte nicht laden: ${esc(S.fehler)}</div>` : !S.D ? '<div class="zk-muted">Lädt …</div>' : S.tab === 'monat' ? monatHtml() : kontoHtml()); d.scrollTop = y;
+    const f = w.querySelector('tr.ed input:not([disabled])'); if(f && !S._fok){ S._fok = true; setTimeout(() => f.focus(), 0); } }
+  async function neu(){ try { S.fehler = null; await laden(); await vorbereiten(); } catch(e){ S.fehler = e.message || String(e); } zeichnen(); }
+  async function vorbereiten(){ const y = +S.monat.slice(0, 4); if(S.tab === 'monat'){ S.md = await jahrDaten(y); if(S.planM !== S.monat) await planLaden(); }
+    else { S.jahrHtml = {}; for(const j of S.auf) await jahrBauen(j); } }
+  // Monat, der dran ist: ältester vergangener Monat ab Start/Visum-Beginn, der noch nicht visiert oder zum Visieren gegeben ist; sonst der aktuelle
+  function dranMonat(){ const Z = window.KGZeit, h = Z.heute(), akt = h.slice(0, 7) + '-01', erst = erstMonat(S.V); if(!erst) return akt;
+    for(let m = erst; m < akt; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1))){ const st = Z.monStatus(S.D, S.id, S.V, m); if(['offen', 'geaendert', 'einwand'].includes(st.s)) return m; }
+    return akt; }
+
+  async function klick(e){ const d = document.getElementById('kgZk'); if(!d || !S) return; const Z = window.KGZeit;
+    if(e.target === d) return schliessen();
+    const t = e.target.closest('[data-zkzu],[data-zkt],[data-zkm],[data-zkp],[data-zka],[data-zh]'); if(!t) return;
+    if(t.hasAttribute('data-zkzu')) return schliessen();
+    if(t.dataset.zkt){ S.tab = t.dataset.zkt; S.edit = null; S.form = null; S.neuAnst = null; await vorbereiten(); return zeichnen(); }
+    if(t.dataset.zkm){ S.monat = Z.ds(new Date(+S.monat.slice(0, 4), +S.monat.slice(5, 7) - 1 + +t.dataset.zkm, 1)); S.edit = null; S.form = null; zeichnen(); await vorbereiten(); return zeichnen(); }
+    if(t.dataset.zkp){ if(t.disabled) return; const i = S.liste.indexOf(S.id) + +t.dataset.zkp; if(i < 0 || i >= S.liste.length) return; return person(S.liste[i]); }
+    if(t.dataset.zh){ const [aid, k, hv] = t.dataset.zh.split(':'), a = aid === 'neu' ? S.neuAnst : (S.D.anst.get(S.id) || []).find(x => x.id === aid); if(!a) return;
+      const ks = Z.WKEY.slice(1, 6), ht = { ...(a.halbtage || {}) }, st = Object.fromEntries(ks.map(x => { const q = halb(a[x]); return [x, { v: q === 2 || (q === 1 && ht[x] !== 'n'), n: q === 2 || (q === 1 && ht[x] === 'n') }]; }));
+      st[k][hv] = !st[k][hv]; const r = { lohnart: 'monat', min_sa: 0 }, nh = {}; let H = 0;
+      ks.forEach(x => { const c = (st[x].v ? 1 : 0) + (st[x].n ? 1 : 0); H += c; r[x] = c * Z.STD / 2; if(c === 1) nh[x] = st[x].v ? 'v' : 'n'; });
+      if(!H) return toast('Mindestens ein halber Tag.', true); r.pensum = H * 10; r.halbtage = Object.keys(nh).length ? nh : null; return anstSpeichern(aid, r); }
+    const [a, x] = String(t.dataset.zka).split(/:(.*)/s);
+    if(a === 'abbr'){ S.edit = null; S.form = null; S.neuAnst = null; return zeichnen(); }
+    if(a === 'tag'){ S.edit = x; S.form = null; S._fok = false; return zeichnen(); }
+    if(a === 'knew'){ S.form = 'korr'; S.edit = null; S._fok = false; return zeichnen(); }
+    if(a === 'knewK'){ S.form = 'korrK'; S._fok = false; return zeichnen(); }
+    if(a === 'ksave'){ t.disabled = true; await korrSpeichern(t.closest('tr'), x || null); t.disabled = false; return; }
+    if(a === 'tsave'){ t.disabled = true; await tagSpeichern(t.closest('tr'), x); t.disabled = false; return; }
+    if(a === 'tweg'){ if(!confirm(`Eintrag vom ${Z.tagTxt(x)} löschen?`)) return; const { error } = await sb().from('zeit_tag').delete().eq('benutzer_id', S.id).eq('tag', x); if(error) return fehler(error); S.edit = null; S.dirty = true; toast('Gelöscht.'); return neu(); }
+    if(a === 'kweg'){ if(!confirm('Diese Korrektur löschen?')) return; const { error } = await sb().from('zeit_korrektur').delete().eq('id', x); if(error) return fehler(error); S.dirty = true; toast('Gelöscht.'); return neu(); }
+    if(a === 'aweg'){ if(!confirm('Diese Pensum-Zeile löschen?')) return; const { error } = await sb().from('zeit_anstellung').delete().eq('id', x); if(error) return fehler(error); S.dirty = true; toast('Gelöscht.'); return neu(); }
+    if(a === 'anew'){ const akt = Z.anstAm(S.D, S.id, Z.heute()) || (S.D.anst.get(S.id) || []).slice(-1)[0], ks = Z.WKEY.slice(1, 6);
+      S.neuAnst = { id: 'neu', ab: '', lohnart: akt ? akt.lohnart : 'monat', pensum: akt ? +akt.pensum : 100, min_sa: 0, halbtage: akt ? akt.halbtage || null : null,
+        ferien_wochen: akt && akt.ferien_wochen != null ? +akt.ferien_wochen : +Z.CFG.ferien_wochen, ...Object.fromEntries(ks.map(k => [k, akt ? +akt[k] : Z.STD])) }; S._fok = false; return zeichnen(); }
+    if(a === 'visum'){ const y = +x.slice(0, 4), { D, V } = await jahrDaten(y), M = Z.monat(D, S.id, V, y, +x.slice(5, 7) - 1);
+      if(M.fehlt && !confirm(`${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e sind' : ' ist'} nicht erfasst. Trotzdem zum Visieren geben?`)) return;
+      t.disabled = true; const { error } = await sb().rpc('zeit_freigeben', { p_ids: [S.id], p_monat: x }); t.disabled = false; if(error) return fehler(error);
+      S.dirty = true; toast(`${Z.MON[+x.slice(5, 7) - 1]}: ${vorname()} visiert beim nächsten Öffnen des Tools.`);
+      const i = S.liste.indexOf(S.id); if(S.tab === 'monat' && i >= 0 && i < S.liste.length - 1) return person(S.liste[i + 1]); return neu(); }
+    if(a === 'oeffne'){ S.monat = x; S.tab = 'monat'; S.edit = null; S.form = null; await vorbereiten(); return zeichnen(); }
+    if(a === 'jahr'){ const y = +x; if(S.auf.has(y)) S.auf.delete(y); else { S.auf.add(y); zeichnen(); await jahrBauen(y); } return zeichnen(); }
+    if(a === 'blatt'){ const y = +x, Dy = await Z.lade(sb(), [S.id], `${y}-01-01`, `${y}-12-31`), Vy = Z.verlauf(Dy, S.id, `${y}-12-31`); return Z.drucken(Z.jahresblatt(Dy, S.id, Vy, y, (Dy.absch.get(S.id) || []).find(q => q.jahr === y))); }
+    if(a === 'jweg'){ if(!confirm('Jahresabschluss aufheben? Das Jahr ist danach wieder offen und die Bestätigung geht verloren.')) return; const { error } = await sb().from('zeit_abschluss').delete().eq('id', x); if(error) return fehler(error); S.dirty = true; return neu(); }
+    if(a === 'jahrab'){ const y = +x, { V: Vy } = await jahrDaten(y), Vz = Vy === S.V ? Z.verlauf(S.D, S.id, `${y}-12-31`) : Vy, s = Z.stand(Vz, `${y}-12-31`); let f = 0; Vz.tage.forEach((q, dd) => { if(dd.startsWith(y + '-') && q.fehlt) f++; });
+      if(!confirm(`Jahr ${y} für ${S.namen.get(S.id)} abschliessen?\n\nSaldo ${hh(s.saldo, true) || '0 h 00'} und Ferien ${Z.tg(s.ferien)} T gehen aufs ${y + 1}.${f ? `\n\nAchtung: ${f} Arbeitstage sind nicht erfasst.` : ''}\n\nDanach kann ${y} nicht mehr geändert werden.`)) return;
+      const { error } = await sb().from('zeit_abschluss').insert({ benutzer_id: S.id, jahr: y, saldo_min: Math.round(s.saldo), ferien_rest: Math.round(s.ferien * 100) / 100 }); if(error) return fehler(error); S.dirty = true; toast(`${y} abgeschlossen.`); return neu(); } }
+  async function aenderung(e){ if(!S) return; const el = e.target; if(!el.closest || !el.closest('#kgZk')) return;
+    if(el.name === 'st_datum' || el.name === 'st_std' || el.name === 'st_fer') return startSpeichern(el.closest('.zk-bk'));
+    const f = el.dataset && el.dataset.zf; if(!f) return; const aid = el.dataset.zid, v = el.value;
+    if(f === 'kj'){ S.kj = +v; return zeichnen(); }
+    if(f === 'ab'){ if(v) return anstSpeichern(aid, { ab: v }); return; }
+    if(f === 'pensum'){ if(v === 'std') return anstSpeichern(aid, { lohnart: 'stunde', pensum: 100, min_mo: 0, min_di: 0, min_mi: 0, min_do: 0, min_fr: 0, min_sa: 0, halbtage: null });
+      return anstSpeichern(aid, { lohnart: 'monat', pensum: +v, min_sa: 0, ...tageAus(+v), halbtage: null }); }
+    if(f === 'ferien'){ const w = zahl(v); if(!(w >= 1 && w <= 10)) return toast('Ferien in Wochen pro Jahr, z. B. 5.', true); return anstSpeichern(aid, { ferien_wochen: w }); } }
+  function taste(e){ if(!S || !document.getElementById('kgZk')) return;
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); if(S.edit || S.form || S.neuAnst){ S.edit = null; S.form = null; S.neuAnst = null; return zeichnen(); } return schliessen(); }
+    if(e.key === 'Enter' && e.target.closest && e.target.closest('tr.ed') && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox'){ e.preventDefault(); e.target.closest('tr.ed').querySelector('[data-zka^="ksave"],[data-zka^="tsave"]')?.click(); } }
+  async function person(id){ S.id = id; S.D = null; S.edit = null; S.form = null; S.neuAnst = null; S.auf = new Set([+window.KGZeit.heute().slice(0, 4)]); zeichnen(); await neu(); }
+
+  function schliessen(){ if(history.state && history.state.kgzk) return history.back(); zu(); }
+  function zu(){ const d = document.getElementById('kgZk'); if(!d) return; d.remove(); document.removeEventListener('keydown', taste, true); const s = S; S = null; if(s && s.onZu) try { s.onZu(!!s.dirty); } catch(e){ console.warn(e); } }
+  window.addEventListener('popstate', ev => { if(document.getElementById('kgZk') && !(ev.state && ev.state.kgzk)) zu(); });
+
+  KG.zeitkonto = async function(id, opt){ opt = opt || {}; css(); document.getElementById('kgZk')?.remove();
+    const cy = +new Date().getFullYear();
+    S = { id, tab: opt.tab || 'monat', monat: opt.monat || null, liste: (opt.liste || [id]).filter(Boolean), namen: new Map(opt.namen || []), onZu: opt.onZu, auf: new Set([cy]), jahrHtml: {}, plan: new Map(), kj: cy, dirty: false };
+    const d = document.createElement('div'); d.id = 'kgZk'; d.innerHTML = '<div class="zk-w" role="dialog" aria-modal="true" aria-label="Zeitkonto"></div>'; document.body.appendChild(d);
+    d.addEventListener('click', klick); d.addEventListener('change', aenderung); document.addEventListener('keydown', taste, true);
+    if(!(history.state && history.state.kgzk)) history.pushState({ ...(history.state || {}), kgzk: 1 }, '');
+    try { await ladeZeit(); if(!S) return; S.monat = S.monat || '2000-01-01'; zeichnen(); await laden(); if(!opt.monat) S.monat = dranMonat(); await vorbereiten(); }
+    catch(e){ if(S) S.fehler = e.message || String(e); }
+    zeichnen(); };
+})();
