@@ -68,8 +68,6 @@
 #kgZk .zk-bk{display:flex;align-items:center;gap:14px;background:#F5F7F9;padding:9px 14px;border-bottom:1px solid #DDE2E8;flex-wrap:wrap}
 #kgZk .zk-bk h3{margin:0;font-size:15px;font-weight:700}
 #kgZk .zk-bf{padding:8px 14px}
-#kgZk .zk-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
-@media (max-width:1100px){#kgZk .zk-grid{grid-template-columns:minmax(0,1fr)}}
 #kgZk .vn{display:inline-flex;border:1px solid #323E4E;border-radius:5px;overflow:hidden;vertical-align:middle}
 #kgZk .vn button{all:unset;cursor:pointer;font-size:10.5px;padding:1px 5px;color:#B6BDC6;background:#fff}
 #kgZk .vn button.on{background:#D6E7F4;color:#323E4E;font-weight:600}
@@ -250,26 +248,9 @@
       <table><colgroup><col style="width:132px"><col style="width:112px"><col><col style="width:140px"><col style="width:34px"></colgroup><thead><tr><th>Ab</th><th>Pensum</th><th>Arbeitstage (Vormittag | Nachmittag)</th><th class="r">Ferien pro Jahr</th><th></th></tr></thead>
       <tbody>${pl.map(zeile).join('') || '<tr><td colspan="5" class="zk-muted">Noch kein Pensum erfasst.</td></tr>'}</tbody></table>
       <div class="zk-bf">${S.neuAnst ? '<span class="zk-muted" style="font-size:12px">Datum wählen, ab dem das neue Pensum gilt – dann speichert es.</span>' : `<button type="button" class="zk-btn add" data-zka="anew">+ Pensum ändern ab …</button>`}</div></div>`;
-    // Korrekturen (ein Jahr)
-    const jahre = [...new Set(ko.filter(k => k.art === 'korrektur').map(k => +String(k.datum).slice(0, 4)).concat([cy]))].sort((x, y) => y - x); if(!jahre.includes(S.kj)) S.kj = cy;
-    const kz = ko.filter(k => k.art === 'korrektur' && +String(k.datum).slice(0, 4) === S.kj).slice().reverse();
-    const korr = `<div class="zk-box"><div class="zk-bk"><h3>Korrekturen</h3><div style="flex:1"></div>${jahre.length > 1 ? `<select data-zf="kj" ${PW} style="font-size:12.5px;padding:2px 4px">${jahre.map(y => `<option${y === S.kj ? ' selected' : ''}>${y}</option>`).join('')}</select>` : `<span class="zk-muted" style="font-size:12.5px">${S.kj}</span>`}</div>
-      <table><colgroup><col style="width:84px"><col style="width:84px"><col style="width:58px"><col><col style="width:96px"><col style="width:34px"></colgroup><thead><tr><th>Gebucht</th><th class="r">Zeit</th><th class="r">Ferien</th><th>Notiz</th><th>Visiert</th><th></th></tr></thead><tbody>
-      ${kz.map(k => { const bv = Z.korrBest(D, id, k), zu = k.bezug_datum ? `zu ${Z.tagTxt(String(k.bezug_datum).slice(0, 10))}: ` : '';
-        return `<tr><td>${Z.datum(k.datum).replace(/\.\d{4}$/, '.')}</td><td class="r">${k.std_min ? hh(k.std_min, true) : ''}</td><td class="r">${+k.ferien_tage ? (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) : ''}</td>
-          <td title="${esc(zu + k.notiz)}">${k.auszahlung ? '<span class="chip grau" style="padding:0 6px;font-weight:500">Auszahlung</span> ' : ''}${esc(zu + k.notiz)}</td>
-          <td>${bv ? `<span style="color:#2F6B3E">✓ ${Z.datum(String(bv.am).slice(0, 10)).replace(/\.\d{4}$/, '.')}</span>` : `<span class="zk-muted">wartet (${Z.MON[+String(k.datum).slice(5, 7) - 1].slice(0, 3)}.)</span>`}</td>
-          <td class="ak">${bv || gesperrt(k.datum) ? '' : `<button type="button" class="zk-ib danger zk-hov" data-zka="kweg:${k.id}" title="Korrektur löschen" aria-label="Korrektur löschen">${ic('trash', 12)}</button>`}</td></tr>`; }).join('') || (S.form === 'korrK' ? '' : '<tr><td colspan="6" class="zk-muted">Keine</td></tr>')}
-      ${S.form === 'korrK' ? korrFormKonto() : ''}</tbody></table>
-      <div class="zk-bf">${S.form === 'korrK' ? '' : `<button type="button" class="zk-btn add" data-zka="knewK">+ Korrektur hinzufügen</button>`}</div></div>`;
-    html += `<div class="zk-grid">${pensum}${korr}</div>`;
+    html += pensum;
     html += abschlHtml();
     return html; }
-  function korrFormKonto(){ const Z = window.KGZeit;
-    return `<tr class="ed"><td colspan="6" style="height:auto;padding:8px;white-space:normal"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <input type="date" name="k_datum" value="${Z.heute()}" ${PW}><input name="k_std" placeholder="± Zeit, z. B. +2 h 00" ${PW} style="width:150px"><input name="k_fer" placeholder="± Ferientage" ${PW} style="width:100px">
-      <input name="k_notiz" placeholder="Notiz (Pflicht)" ${PW} style="flex:1;min-width:160px"><label style="font-size:12px"><input type="checkbox" name="k_ausz" style="vertical-align:middle"> Auszahlung</label>
-      <button type="button" class="zk-btn" data-zka="ksave">Speichern</button><button type="button" class="zk-btn gh" data-zka="abbr">Abbrechen</button></div></td></tr>`; }
   function abschlHtml(){ const Z = window.KGZeit, id = S.id, { D, V } = S, h = Z.heute(), cy = +h.slice(0, 4), ab = D.absch.get(id) || [];
     const erst = erstMonat(V), y0 = Math.min(cy, erst ? +erst.slice(0, 4) : cy, ...ab.map(x => x.jahr));
     let html = `<div class="zk-box"><div class="zk-bk"><h3>Abschlüsse</h3><span class="zk-muted" style="font-size:12.5px">nach Jahr · neuestes oben · Klick auf das Jahr klappt auf</span></div>`;
@@ -283,7 +264,7 @@
     const bis = y === cy ? h.slice(0, 7) + '-01' : `${y}-12-01`, von = erst && erst > `${y}-01-01` ? erst : `${y}-01-01`; const ms = [];
     for(let m = bis; m >= von; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1))) ms.push(m);
     let rows = ms.map(m => { const M = Z.monat(D, id, V, y, +m.slice(5, 7) - 1), vorbei = monEnde(m) < h, st = vorbei && erst && m >= erst ? Z.monStatus(D, id, V, m) : null;
-      return `<tr><td style="padding-left:30px"><b>${Z.MON[+m.slice(5, 7) - 1]}</b></td><td class="r">${hh(M.soll)}</td><td class="r">${hh(M.ist)}</td><td class="r">${M.gut ? hh(M.gut) : ''}</td><td class="r">${M.korr ? hh(M.korr, true) : ''}</td><td class="r">${hh(M.diff + M.korr, true)}</td>
+      return `<tr><td style="padding-left:30px"><b>${Z.MON[+m.slice(5, 7) - 1]}</b></td><td class="r">${hh(M.soll)}</td><td class="r">${hh(M.ist)}</td><td class="r">${M.gut ? hh(M.gut) : ''}</td><td class="r">${M.korr || M.korrF ? `<button type="button" class="zk-lk" data-zka="oeffne:${m}" title="${esc(M.korrL.map(k => (k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein') + ': ' + k.notiz).join(' · '))} – Monatsblatt öffnen" style="text-decoration:underline dotted">${M.korr ? hh(M.korr, true) : ''}${M.korrF ? ` ${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T` : ''}</button>` : ''}</td><td class="r">${hh(M.diff + M.korr, true)}</td>
         <td class="r"><b>${hh(M.saldo1, true) || '0 h 00'}</b></td><td class="r">${Z.tg(M.ferien1)} T</td><td>${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, m) : ''}${M.fehlt && vorbei ? ` <span class="flag" style="color:#B0452F">${M.fehlt} fehlt</span>` : ''}</td>
         <td style="text-align:right">${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="visum:${m}">Zum Visieren</button> ` : ''}<button type="button" class="zk-lk" data-zka="oeffne:${m}">öffnen</button></td></tr>`; }).join('');
     const jab = a ? `<span style="color:#2F6B3E">✓ abgeschlossen</span> · Saldo ${hh(a.saldo_min, true) || '0 h 00'} · Ferien ${Z.tg(+a.ferien_rest)} T ${a.ma_am ? `· bestätigt ${Z.datum(String(a.ma_am).slice(0, 10))}` : '· wartet auf «Stimmt so» (Handy)'}
@@ -337,7 +318,6 @@
     if(a === 'abbr'){ S.edit = null; S.form = null; S.neuAnst = null; return zeichnen(); }
     if(a === 'tag'){ S.edit = x; S.form = null; S._fok = false; return zeichnen(); }
     if(a === 'knew'){ S.form = 'korr'; S.edit = null; S._fok = false; return zeichnen(); }
-    if(a === 'knewK'){ S.form = 'korrK'; S._fok = false; return zeichnen(); }
     if(a === 'ksave'){ t.disabled = true; await korrSpeichern(t.closest('tr'), x || null); t.disabled = false; return; }
     if(a === 'tsave'){ t.disabled = true; await tagSpeichern(t.closest('tr'), x); t.disabled = false; return; }
     if(a === 'tweg'){ if(!confirm(`Eintrag vom ${Z.tagTxt(x)} löschen?`)) return; const { error } = await sb().from('zeit_tag').delete().eq('benutzer_id', S.id).eq('tag', x); if(error) return fehler(error); S.edit = null; S.dirty = true; toast('Gelöscht.'); return neu(); }
@@ -359,7 +339,6 @@
   async function aenderung(e){ if(!S) return; const el = e.target; if(!el.closest || !el.closest('#kgZk')) return;
     if(el.name === 'st_datum' || el.name === 'st_std' || el.name === 'st_fer') return startSpeichern(el.closest('.zk-bk'));
     const f = el.dataset && el.dataset.zf; if(!f) return; const aid = el.dataset.zid, v = el.value;
-    if(f === 'kj'){ S.kj = +v; return zeichnen(); }
     if(f === 'ab'){ if(v) return anstSpeichern(aid, { ab: v }); return; }
     if(f === 'pensum'){ if(v === 'std') return anstSpeichern(aid, { lohnart: 'stunde', pensum: 100, min_mo: 0, min_di: 0, min_mi: 0, min_do: 0, min_fr: 0, min_sa: 0, halbtage: null });
       return anstSpeichern(aid, { lohnart: 'monat', pensum: +v, min_sa: 0, ...tageAus(+v), halbtage: null }); }
