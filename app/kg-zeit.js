@@ -156,6 +156,7 @@
     o.fehlt = !r && offen > 0 && s < heute && !!start && s >= start;
     // Konflikt (2026-12-10): ganzer Tag im Planer abwesend (Ferien, Frei, Krank …), trotzdem Arbeit/Fixtag erfasst → Monatsliste «prüfen»
     o.konflikt = !!r && !r.abwesend && o.abs.filter(x => x.w !== 'fix').reduce((x, y) => x + y.anteil, 0) >= 1;
+    o.ohnePlan = !!(r && r.fix && s0 > 0 && !o.abs.some(x => x.w === 'fix'));   // Schule/Kurs/Ausflug/Bezahlt frei vom Handy, im Planer nichts geplant → «prüfen» (2026-12-10)
     o.krankT = o.abs.filter(x => /^(krank|unfall)/i.test(String(x.name))).reduce((x, y) => x + y.anteil, 0) + (o.u50 ? o.u50 * .5 : 0);   // für Hinweis Ferienkürzung
     return o;
   };
@@ -185,12 +186,12 @@
   // Monat: Tage + Summen
   Z.monat = (D, id, V, y, m) => {
     const a = `${y}-${pad(m + 1)}-01`, e = Z.ds(new Date(y, m + 1, 0)), vor = Z.stand(V, Z.addS(a, -1)), tage = [];
-    let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, fehlt = 0, konflikt = 0;
+    let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, fehlt = 0, konflikt = 0, ohnePlan = 0;
     for(let s = a; s <= e; s = Z.addS(s, 1)){ let t = V.tage.get(s);
       if(!t){ t = Z.tag(D, id, s, V.start); if(!V.anker.datum || s < V.anker.datum){ t.diff = 0; t.vor = true; } }   // vor dem Start: nicht mitrechnen
-      tage.push(t); if(t.aus || t.vor) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; if(t.konflikt) konflikt++; }
+      tage.push(t); if(t.aus || t.vor) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; if(t.konflikt) konflikt++; if(t.ohnePlan) ohnePlan++; }
     const nach = Z.stand(V, e);
-    return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, konflikt, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
+    return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, konflikt, ohnePlan, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
   };
   // Krank-/Unfalltage im Kalenderjahr bis «bis» (Hinweis: ab rund einem Monat darf der Arbeitgeber die Ferien kürzen, OR 329b) – nur Mitteilung
   Z.krankTage = (D, id, V, bis) => { let n = 0; const j = bis.slice(0, 4); V.tage.forEach((t, d) => { if(d.startsWith(j) && d <= bis) n += t.krankT || 0; }); return n; };
