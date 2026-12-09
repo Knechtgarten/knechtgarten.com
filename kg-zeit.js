@@ -14,7 +14,9 @@
    Ergänzt 2026-12-10 (Abgleich TimeRocket): Krank 50 % (planer_sperre art 'krank50') wie Unfall 50 %. Fixtag/Schule/Kurs = 8:24, aber höchstens das Tagessoll,
    sobald dieses über 0 liegt (halber Tag bei Teilzeit = 4:12). Karenztage für alle gleich (Einstellungen › Zeit).
    Ergänzt 2026-12-10: Fixtage (Schule, Kurs, Bezahlt frei = Wirkung 'fix') zählen NUR vom Handy; im Planer sind sie nur Planung
-   (vorher doppelt: Planer-Gutschrift + Handy). Steht's im Planer und fehlt auf dem Handy → Tag «fehlt». */
+   (vorher doppelt: Planer-Gutschrift + Handy). Steht's im Planer und fehlt auf dem Handy → Tag «fehlt».
+   Prüfung 2026-12-10: stabile Sortierung beim seitenweisen Laden (sonst fehlende Zeilen ab 1000), Karenz mit 31 Tagen Vorlauf und nach Pensum-Arbeitstagen,
+   Korrekturen nach dem Austritt zählen, Stundenlohn ohne Saldo, Visum-Vergleich über Zahlen (Saldo, Ist, bezogene Ferien). */
 (function(){
   const Z = window.KGZeit = {};
   const pad = n => String(n).padStart(2, '0');
@@ -68,14 +70,14 @@
     await Z.ladeCfg(sb);
     const [b, an, ko, ab, ty, fe, pp, fr, vi] = await Promise.all([
       alle(() => sb.from('benutzer').select('id,anzeigename,email,geburtsdatum,eintritt,austritt,aktiv,pensum').in('id', ids)),
-      alle(() => sb.from('zeit_anstellung').select('*').in('benutzer_id', ids).order('ab')),
-      alle(() => sb.from('zeit_korrektur').select('*').in('benutzer_id', ids).order('datum').order('erstellt_am')),
-      alle(() => sb.from('zeit_abschluss').select('*').in('benutzer_id', ids).order('jahr')),
+      alle(() => sb.from('zeit_anstellung').select('*').in('benutzer_id', ids).order('ab').order('id')),
+      alle(() => sb.from('zeit_korrektur').select('*').in('benutzer_id', ids).order('datum').order('erstellt_am').order('id')),
+      alle(() => sb.from('zeit_abschluss').select('*').in('benutzer_id', ids).order('jahr').order('id')),
       alle(() => sb.from('planer_absenz_typ').select('name,zeit_wirkung,grauton,gestreift')),
       alle(() => sb.from('planer_feiertag').select('datum,name')),
       alle(() => sb.from('planer_person').select('id,benutzer_id,name').in('benutzer_id', ids)),
       alle(() => sb.from('zeit_freigabe').select('*').in('benutzer_id', ids).gte('gueltig_bis', new Date().toISOString())).catch(() => []),
-      alle(() => sb.from('zeit_visum').select('*').in('benutzer_id', ids).order('am')).catch(() => [])]);
+      alle(() => sb.from('zeit_visum').select('*').in('benutzer_id', ids).order('am').order('id')).catch(() => [])]);
     const grp = (rows, k) => { const m = new Map(ids.map(i => [i, []])); rows.forEach(r => m.get(r[k])?.push(r)); return m; };
     b.forEach(x => D.benutzer.set(x.id, x)); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id'); D.frei = grp(fr, 'benutzer_id'); D.visum = grp(vi, 'benutzer_id');
     ty.forEach(t => D.typen.set(t.name.toLowerCase(), t)); fe.forEach(f => D.feier.set(String(f.datum).slice(0, 10), f.name));
@@ -83,11 +85,11 @@
     let v0 = von; ids.forEach(id => { const a = Z.anker(D, id, bis); if(a.datum && a.datum < v0) v0 = a.datum; }); D.ab = v0;
     const pids = [...D.pers.values()].flat();
     const [tg, ae, u5] = await Promise.all([
-      alle(() => sb.from('zeit_tag').select('*').in('benutzer_id', ids).gte('tag', v0).lte('tag', bis).order('tag')),
+      alle(() => sb.from('zeit_tag').select('*').in('benutzer_id', ids).gte('tag', v0).lte('tag', bis).order('tag').order('benutzer_id')),
       pids.length ? alle(() => sb.from('planer_einsatz').select('id,person_id,beginn,ende,titel').eq('art', 'absenz').in('person_id', pids)
-        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', v0 + 'T00:00:00').order('beginn')) : [],
+        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', Z.addS(v0, -31) + 'T00:00:00').order('beginn').order('id')) : [],
       pids.length ? alle(() => sb.from('planer_sperre').select('person_id,beginn,ende,art').in('art', ['unfall50', 'krank50']).in('person_id', pids)
-        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', v0 + 'T00:00:00')).catch(() => []) : []]);
+        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', v0 + 'T00:00:00').order('beginn').order('id')).catch(() => []) : []]);
     ids.forEach(i => { D.tage.set(i, new Map()); D.abs.set(i, []); D.u50.set(i, []); });
     tg.forEach(r => D.tage.get(r.benutzer_id)?.set(r.tag, r));
     const pzb = new Map(); D.pers.forEach((l, bid) => l.forEach(p => pzb.set(p, bid)));
@@ -117,7 +119,8 @@
     return sum; };
   // Karenztage: die ersten N Arbeitstage eines Krankheitsfalls (zusammenhängende «Krank»-Tage, Wochenende/Feiertag unterbrechen nicht)
   Z.karenz = (D, id) => { D._kar = D._kar || new Map(); if(D._kar.has(id)) return D._kar.get(id);
-    const K = new Set(), out = new Set(), wt = s => Z.arbeitstag(Z.pd(s).getDay()) && !D.feier.has(s);
+    const K = new Set(), out = new Set(), wt = s => { if(D.feier.has(s)) return false; const wd = Z.pd(s).getDay(), k = WKEY[wd], a = Z.anstAm(D, id, s);
+      return a ? !!k && !Z.stunde(a) && +a[k] > 0 : Z.arbeitstag(wd); };   // freier Tag bei Teilzeit unterbricht nicht und ist kein Karenztag
     (D.abs.get(id) || []).forEach(x => { if(!/^krank/i.test(String(x.titel))) return; for(let d = Z.ds(x.s); d <= Z.ds(new Date(+x.e - 1)); d = Z.addS(d, 1)) K.add(d); });
     let n = 0; [...K].sort().forEach(d => { if(!wt(d)) return; let p = Z.addS(d, -1), i = 0; while(i < 10 && !wt(p)){ p = Z.addS(p, -1); i++; }
       n = K.has(p) ? n + 1 : 1; const a = Z.anstAm(D, id, d), max = a && a.karenz_tage != null ? +a.karenz_tage : +(Z.CFG.karenz_tage || 0); if(n <= max) out.add(d); });
@@ -127,7 +130,8 @@
     (D.abs.get(id) || []).forEach(x => { const ov = Math.min(+x.e, +d1) - Math.max(+x.s, +d0); if(ov <= 0) return;
       let an = Math.min(1, Math.round(ov / 432e5 * 4) / 4) || .25; an = Math.min(an, 1 - summe); if(an <= 0) return; summe += an;
       const t = D.typen.get(String(x.titel).toLowerCase()) || D.typen.get(String(x.titel).toLowerCase().split(/[\s(]/)[0]); const kar = /^krank/i.test(String(x.titel)) && Z.karenz(D, id).has(s);
-      out.push({ name: kar ? x.titel + ' (Karenztag)' : x.titel, anteil: an, pm: Math.max(+x.s, +d0) >= +d0 + 6 * 36e5, w: kar ? 'kompensation' : t ? t.zeit_wirkung : 'bezahlt', karenz: kar }); });
+      // unbekannter Titel (Tippfehler, «Zahnarzt» …) = keine Gutschrift + Hinweis, nie stillschweigend bezahlt (2026-12-10)
+      out.push({ name: kar ? x.titel + ' (Karenztag)' : t ? x.titel : x.titel + ' (Art unbekannt)', anteil: an, pm: Math.max(+x.s, +d0) >= +d0 + 6 * 36e5, w: kar || !t ? 'kompensation' : t.zeit_wirkung, karenz: kar, unbekannt: !t && !kar }); });
     return out; };
   // Unfall 50 % / Krank 50 %: Anteil vom Planer-Tag (06–18 Uhr), 0 = keiner; Namen in D._u50n
   Z.u50Tag = (D, id, s) => { const d0 = Z.pd(s); d0.setHours(6, 0, 0, 0); const d1 = +d0 + 432e5; let an = 0; const n = new Set();
@@ -148,6 +152,7 @@
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
     const offen = Math.max(0, o.soll - o.gut - (o.komp || 0));   // Frei/Karenztag = nicht «fehlt», aber Minus
     if(r || s < heute) o.diff = o.ist + o.gut - o.soll; else o.diff = 0;
+    if(Z.stunde(a)){ o.diff = 0; o.std = true; }   // Stundenlohn: Stunden werden monatlich ausbezahlt, kein Überzeit-Saldo (2026-12-10)
     o.fehlt = !r && offen > 0 && s < heute && !!start && s >= start;
     return o;
   };
@@ -159,7 +164,7 @@
     if(!start){ const ein = b && b.eintritt; start = ein && ein >= '2027-01-01' && ein <= bis ? ein : ([...(D.tage.get(id) || new Map()).keys()].sort()[0] || null); A.datum = start; }   // neu ab 2027: ab Eintritt
     const res = { anker: A, start, tage: map, saldo: A.saldo, ferien: A.ferien, aus: b && b.austritt || null };
     if(!A.datum) return res;
-    const ende = b && b.austritt && b.austritt < bis ? b.austritt : bis;
+    const ende = bis;   // nach dem Austritt: Tage zählen nichts mehr (Z.tag → aus), Korrekturen (Auszahlung) aber schon
     let saldo = A.saldo, fer = A.ferien;
     const korr = (D.korr.get(id) || []).filter(k => k.art === 'korrektur' && k.datum >= A.datum);
     for(let s = A.datum; s <= ende; s = Z.addS(s, 1)){
@@ -190,12 +195,18 @@
   // Monatsvisum: ältester abgelaufener Monat ohne (gültiges) Visum; geändert nach dem Visum = nochmals visieren
   Z.VISUM_AB = '2026-12-01';
   Z.letztesVisum = (D, id, mon) => (D.visum.get(id) || []).filter(v => v.monat === mon).slice(-1)[0] || null;
+  // Seit dem Visum etwas geändert? Erfasste Tage/Korrekturen nach dem Visum oder Zahlen anders (Planer-Absenz, Pensum, Feiertag …) – 2026-12-10
+  Z.visumGeaendert = (D, id, V, m, v) => { if(!v) return false; const e = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
+    if([...(D.tage.get(id) || new Map()).values()].some(r => r.tag >= m && r.tag <= e && r.geaendert_am && new Date(r.geaendert_am) > new Date(v.am))) return true;
+    if((D.korr.get(id) || []).some(k => k.datum >= m && k.datum <= e && new Date(k.erstellt_am) > new Date(v.am))) return true;
+    if(v.saldo_min == null) return false; const M = Z.monat(D, id, V, +m.slice(0, 4), +m.slice(5, 7) - 1);
+    return Math.abs(Math.round(M.saldo1) - v.saldo_min) > 1 || Math.abs(Math.round(M.ist) - (v.ist_min || 0)) > 1
+      || (v.ferien_bezogen != null && Math.abs(Math.round(M.fer * 100) / 100 - +v.ferien_bezogen) > .011); };
   Z.visumOffen = (D, id, V) => { if(!V.start) return null; const h = Z.heute(), b = D.benutzer.get(id);
     let m = (V.start > Z.VISUM_AB ? V.start : Z.VISUM_AB).slice(0, 7) + '-01';
     while(m < h.slice(0, 7) + '-01'){ const e = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
       if(!(b && b.austritt && b.austritt < m)){ const v = Z.letztesVisum(D, id, m);
-        const geaendert = [...(D.tage.get(id) || new Map()).values()].some(r => r.tag >= m && r.tag <= e && v && r.geaendert_am && new Date(r.geaendert_am) > new Date(v.am))
-          || (D.korr.get(id) || []).some(k => k.datum >= m && k.datum <= e && v && new Date(k.erstellt_am) > new Date(v.am));
+        const geaendert = Z.visumGeaendert(D, id, V, m, v);
         if(!v || geaendert) return { monat: m, y: +m.slice(0, 4), m: +m.slice(5, 7) - 1, nochmals: !!v }; }
       m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1)); }
     return null; };
