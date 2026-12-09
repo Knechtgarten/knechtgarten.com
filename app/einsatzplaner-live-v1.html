@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=126"></script>
+<script src="/kg-stil.js?v=127"></script>
 <script src="/kg-verlauf.js?v=4"></script>
-<script src="/kg-zeit.js?v=16"></script>
+<script src="/kg-zeit.js?v=17"></script>
 <title>Einsatzplaner – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -141,7 +141,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary)
 .mlt{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
 .mlt th{text-align:right;font-weight:600;color:var(--muted);font-size:11.5px;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;}
 .mlt th:first-child,.mlt td:first-child{text-align:left;}
-.mlt td{text-align:right;padding:6px 8px;border-bottom:1px solid #EEF1F4;}
+.mlt td{text-align:right;padding:6px 8px;border-bottom:1px solid #EEF1F4;} .bar-top.pz #zoomSeg [data-z="tag"],.bar-top.pz #zoomSeg [data-z="mon2"],.bar-top.pz #zoomSeg [data-z="halbjahr"],.bar-top.pz #zoomSeg [data-z="jahr"],.bar-top.pz #laySeg [data-l="maschine"],.bar-top.pz #laySeg [data-l="fahrzeug"],.bar-top.pz #laySeg [data-l="anhaenger"],.bar-top.pz #plSel,.bar-top.pz #phB,.bar-top.pz #qIn,.bar-top.pz #legB,.bar-top.pz #testB{display:none !important;}
+.mlt td.mlak{white-space:nowrap;} .mlt .mlb{padding:2px 8px;font-size:12px;margin-left:4px;}
 .mlt tr[data-mlp]{cursor:pointer;} .mlt tr[data-mlp]:hover td{background:#F5F7F9;}
 .mlt tr.g td{font-weight:600;color:var(--muted);font-size:11.5px;background:#F5F7F9;cursor:default;}
 .mlt .neg{color:var(--red);} .mlt .rot{color:var(--red);font-weight:600;} .mlt .ok{color:#2A7570;} .mlt .grau{color:var(--muted);}
@@ -2216,6 +2217,9 @@ function renderPlan(){
   main.querySelectorAll('#zoomSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.z === zoom));
   main.querySelectorAll('#laySeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === layer));
   { const ml = main.querySelector('#mlB'); if(ml){ ml.style.display = layer === 'personal' ? '' : 'none'; ml.onclick = () => monatsliste(); } }
+  // Reiter Personal (2026-12-10): nur Woche/Monat/Quartal, Plan|Personal, Monatsliste – Planungs-Werkzeuge ausblenden
+  { const pz = layer === 'personal'; main.querySelector('.bar-top')?.classList.toggle('pz', pz);
+    if(pz && !['woche', 'monat', 'quartal'].includes(zoom)) main.querySelector('#zoomSeg [data-z="monat"]')?.click(); }
   renderChips(); renderAuf();
 }
 // Zuständige in Auswahllisten einheitlich nur mit Vornamen (Benu, Stefan, Fabian, Pascal)
@@ -2822,9 +2826,10 @@ window.addEventListener('focus', () => { if(layer === 'personal' && VIEW === 'pl
 async function monatsliste(start){
   const Z = KGZeit, h = new Date(); let ym = start || new Date(h.getFullYear(), h.getMonth() - 1, 1);   // Standard: Vormonat (Abrechnung)
   const d = document.createElement('div'); d.className = 'dlg';
-  d.innerHTML = `<div class="in" style="max-width:980px;width:96vw;max-height:88vh;display:flex;flex-direction:column;gap:10px" role="dialog" aria-modal="true" aria-label="Monatsliste">
+  d.innerHTML = `<div class="in" style="max-width:1180px;width:96vw;max-height:88vh;display:flex;flex-direction:column;gap:10px" role="dialog" aria-modal="true" aria-label="Monatsliste">
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px;flex:1">Monatsliste</b>
       <button class="icon-btn" data-mln="-1" aria-label="Monat zurück">${I('back')}</button><b id="mlM" style="min-width:130px;text-align:center"></b><button class="icon-btn" data-mln="1" aria-label="Monat vor">${I('next')}</button>
+      <button class="btn btn-primary" id="mlAlle" style="margin-left:10px" hidden>Alle freigeben</button>
       <button class="kg-ibtn" data-mlzu aria-label="Schliessen" style="margin-left:8px">${KG.icon('x', 14)}</button></div>
     <div id="mlI" style="overflow:auto;min-height:200px"><div class="leer">Wird geladen …</div></div></div>`;
   document.body.appendChild(d); const zu = () => d.remove();
@@ -2837,24 +2842,59 @@ async function monatsliste(start){
     pers = pers.filter(p => { const b = D.benutzer.get(p.benutzer_id); return p.aktiv ? !(b && b.austritt && b.austritt < a) : !!(b && b.austritt && b.austritt >= a); });   // im Monat Ausgetretene bleiben drin (2026-12-10)
     const fw = Z.feiertageFehlen(D, y) ? `<div class="leer rot" style="padding:6px 0">Für ${y} sind keine Feiertage eingetragen – Feiertage zählen sonst als Arbeitstage.</div>` : '';
     const hm = (v, vz) => Z.hm(v, vz) || '0:00', zahl = v => `<span class="${v < 0 ? 'neg' : ''}">${hm(v, true)}</span>`;
-    const sum = { soll: 0, ist: 0, gut: 0, diff: 0, fehlt: 0 };
+    const sum = { soll: 0, ist: 0, gut: 0, diff: 0, korr: 0, fehlt: 0 }, abschl = a >= Z.VISUM_AB && e < Z.heute(), alle = [];
     const zeile = p => { const id = p.benutzer_id, V = Z.verlauf(D, id, e);
-      if(!V.anker.datum || V.anker.datum > e) return `<tr data-mlp="${id}"><td>${esc(p.name)}</td><td colspan="8" class="grau">noch nicht gestartet</td></tr>`;
+      if(!V.anker.datum || V.anker.datum > e) return `<tr data-mlp="${id}"><td>${esc(p.name)}</td><td colspan="10" class="grau">noch nicht gestartet</td></tr>`;
       const M = Z.monat(D, id, V, y, m), v = Z.letztesVisum(D, id, a), alt = Z.visumGeaendert(D, id, V, a, v);
-      sum.soll += M.soll; sum.ist += M.ist; sum.gut += M.gut; sum.diff += M.diff + M.korr; sum.fehlt += M.fehlt;
+      sum.soll += M.soll; sum.ist += M.ist; sum.gut += M.gut; sum.diff += M.diff; sum.korr += M.korr; sum.fehlt += M.fehlt;
+      // Monatsabschluss (2026-12-10): offen → freigegeben (Büro) → bestätigt (Mitarbeiter); «stimmt nicht» = Einwand mit Notiz
+      const st = abschl ? Z.monStatus(D, id, V, a) : null, tageSeit = st && st.r && st.r.frei_am ? Math.floor((Date.now() - new Date(st.r.frei_am)) / 864e5) : 0;
+      const kannFrei = st && (st.s === 'offen' || st.s === 'geaendert' || st.s === 'einwand'), ohneFehler = !M.fehlt && !M.konflikt && !M.ohnePlan;
+      if(kannFrei && st.s !== 'einwand' && ohneFehler) alle.push(id);
+      const stTxt = !st ? '' : st.s === 'best' ? `<span class="ok" title="bestätigt am ${Z.datum(String(st.v.am).slice(0, 10))} ${new Date(st.v.am).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}">${I('check')} ${Z.datum(String(st.v.am).slice(0, 10)).slice(0, 6)}</span>`
+        : st.s === 'frei' ? `<span class="${tageSeit >= 5 ? 'rot' : 'grau'}" title="freigegeben am ${Z.datum(String(st.r.frei_am).slice(0, 10))}">${tageSeit >= 5 ? `offen seit ${tageSeit} T` : 'wartet'}</span>`
+        : st.s === 'einwand' ? `<span class="rot" title="${esc(st.r.einwand)}">stimmt nicht</span>` : st.s === 'geaendert' ? '<span class="rot" title="Nach der Bestätigung geändert – nochmals freigeben">geändert</span>' : '<span class="grau">offen</span>';
+      const korrT = M.korrL.map(k => `${Z.datum(k.datum)}: ${k.std_min ? Z.hm(k.std_min, true) : ''}${+k.ferien_tage ? ' ' + (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) + ' T' : ''}${k.auszahlung ? ' (Auszahlung)' : ''} · ${k.notiz}`).join('\n');
       const kt = Z.krankTage(D, id, V, e);
-      return `<tr data-mlp="${id}"><td>${esc(p.name)}${kt >= 22 ? `<br><small class="rot" title="Krank/Unfall über einen Monat im ${y}: Ferienkürzung prüfen (OR 329b)">Krank/Unfall ${Z.tg(kt)} T – Ferien prüfen</small>` : ''}</td><td>${hm(M.soll)}</td><td>${hm(M.ist)}</td><td class="grau">${M.gut ? hm(M.gut) : ''}</td><td>${zahl(M.diff + M.korr)}</td>
+      return `<tr data-mlp="${id}"><td>${esc(p.name)}${kt >= 22 ? `<br><small class="rot" title="Krank/Unfall über einen Monat im ${y}: Ferienkürzung prüfen (OR 329b)">Krank/Unfall ${Z.tg(kt)} T – Ferien prüfen</small>` : ''}</td><td>${hm(M.soll)}</td><td>${hm(M.ist)}</td><td class="grau">${M.gut ? hm(M.gut) : ''}</td><td>${zahl(M.diff)}</td>
+        <td title="${esc(korrT)}">${M.korr ? zahl(M.korr) : ''}${M.korrF ? ` <small>${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T</small>` : ''}${M.korrL.some(k => k.auszahlung) ? ' <small class="grau">Ausz.</small>' : ''}</td>
         <td>${zahl(M.saldo1)}</td><td>${Z.tg(Math.round(M.ferien1 * 10) / 10)} T</td><td class="${M.fehlt || M.konflikt || M.ohnePlan ? 'rot' : 'grau'}">${[M.fehlt || '', M.konflikt ? `<span title="Im Planer abwesend, trotzdem Arbeit erfasst – bitte prüfen">${M.konflikt} prüfen</span>` : '',
           M.ohnePlan ? `<span title="Schule, Kurs, Ausflug oder Bezahlt frei auf dem Handy erfasst, im Planer aber nicht geplant – bitte prüfen">${M.ohnePlan} Fixtag ohne Planer</span>` : ''].filter(Boolean).join(' · ')}</td>
-        <td>${a >= Z.VISUM_AB && e < Z.heute() ? (v && !alt ? `<span class="ok" title="visiert am ${Z.datum(String(v.am).slice(0, 10))}">${I('check')}</span>` : `<span class="grau">${alt ? 'geändert' : 'offen'}</span>`) : ''}</td></tr>`; };
+        <td>${stTxt}</td><td class="mlak"><button class="btn btn-ghost mlb" data-mlk="${id}" title="Korrektur erfassen (Stunden, Ferien, Auszahlung)">Korrektur</button>${kannFrei ? `<button class="btn btn-ghost mlb" data-mlf="${id}">Freigeben</button>` : ''}</td></tr>`; };
     let rows = '';
     GRUPPEN.concat([{ id: '_ohne', name: 'Ohne Gruppe' }]).forEach(g => { const ps = pers.filter(p => (p.gruppe_id || '_ohne') === g.id).sort((x, z) => x.sortierung - z.sortierung || x.name.localeCompare(z.name));
-      if(ps.length) rows += `<tr class="g"><td colspan="9">${esc(g.name)}</td></tr>` + ps.map(zeile).join(''); });
-    box.innerHTML = fw + `<table class="mlt"><thead><tr><th>Person</th><th>Soll</th><th>Gearbeitet</th><th title="Ferien, Krank, Schule … (Gutschrift)">Abwesend</th><th>Monat ±</th><th>Saldo</th><th>Ferien-Rest</th><th title="Arbeitstage ohne Eintrag">Fehlt</th><th>Visum</th></tr></thead>
-      <tbody>${rows}</tbody><tfoot><tr><td>Total</td><td>${hm(sum.soll)}</td><td>${hm(sum.ist)}</td><td class="grau">${hm(sum.gut)}</td><td>${zahl(sum.diff)}</td><td></td><td></td><td class="${sum.fehlt ? 'rot' : 'grau'}">${sum.fehlt || ''}</td><td></td></tr></tfoot></table>`;
-    box.querySelectorAll('[data-mlp]').forEach(tr => tr.onclick = () => window.open(`zeit-live-v1.html?b=${tr.dataset.mlp}&d=${a}&v=monat`, '_blank')); };
+      if(ps.length) rows += `<tr class="g"><td colspan="11">${esc(g.name)}</td></tr>` + ps.map(zeile).join(''); });
+    box.innerHTML = fw + `<table class="mlt"><thead><tr><th>Person</th><th>Soll</th><th>Gearbeitet</th><th title="Ferien, Krank, Schule … (Gutschrift)">Abwesend</th><th>Monat ±</th><th title="Korrekturen mit Datum in diesem Monat">Korr.</th><th>Saldo</th><th>Ferien-Rest</th><th title="Arbeitstage ohne Eintrag">Fehlt</th><th>Abschluss</th><th></th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td>Total</td><td>${hm(sum.soll)}</td><td>${hm(sum.ist)}</td><td class="grau">${hm(sum.gut)}</td><td>${zahl(sum.diff)}</td><td>${sum.korr ? zahl(sum.korr) : ''}</td><td></td><td></td><td class="${sum.fehlt ? 'rot' : 'grau'}">${sum.fehlt || ''}</td><td></td><td></td></tr></tfoot></table>`;
+    box.querySelectorAll('[data-mlp]').forEach(tr => tr.onclick = ev => { if(ev.target.closest('button')) return; window.open(`zeit-live-v1.html?b=${tr.dataset.mlp}&d=${a}&v=monat`, '_blank'); });
+    const fr = async (ids, txt) => { const { error } = await sb.rpc('zeit_freigeben', { p_ids: ids, p_monat: a }); if(error) return fehler(error, 'Freigeben'); toast(txt); zeig(); };
+    box.querySelectorAll('[data-mlf]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const n = PERSONEN.find(p => p.benutzer_id === b.dataset.mlf)?.name || '';
+      fr([b.dataset.mlf], `${Z.MON[m]} für ${n} freigegeben`); });
+    box.querySelectorAll('[data-mlk]').forEach(b => b.onclick = ev => { ev.stopPropagation(); mlKorrektur(b.dataset.mlk, zeig); });
+    const ab = d.querySelector('#mlAlle'); ab.hidden = !abschl || !alle.length; ab.textContent = `Alle freigeben (${alle.length})`;
+    ab.title = 'Personen mit «fehlt», «prüfen» oder «stimmt nicht» werden übersprungen';
+    ab.onclick = async () => { if(!confirm(`${Z.MON[m]} ${y} für ${alle.length} Personen freigeben? Sie bestätigen danach auf dem Handy.`)) return; fr(alle, `${alle.length} freigegeben`); }; };
   d.querySelectorAll('[data-mln]').forEach(b => b.onclick = () => { ym = new Date(ym.getFullYear(), ym.getMonth() + +b.dataset.mln, 1); zeig(); });
   zeig();
+}
+// Korrektur aus der Monatsliste (2026-12-10): gleiches Formular wie in Kontakte › Zeitkonto; Datum in einem bestätigten Monat sperrt die DB
+function mlKorrektur(bid, fertig){
+  const Z = KGZeit, n = PERSONEN.find(p => p.benutzer_id === bid)?.name || '', d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<div class="in" style="max-width:420px" role="dialog" aria-modal="true" aria-label="Korrektur">
+    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px;flex:1">Korrektur · ${esc(n)}</b><button class="kg-ibtn" data-x aria-label="Schliessen">${KG.icon('x', 14)}</button></div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12.5px">
+      <label>Datum<input type="date" id="mkD" value="${Z.heute()}" style="width:100%"></label><label>± Std.<input id="mkS" placeholder="+1:30" style="width:100%"></label><label>± Ferientage<input id="mkF" placeholder="−1" style="width:100%"></label></div>
+    <label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" id="mkA"> Auszahlung (Überzeit oder Ferien ausbezahlt)</label>
+    <label style="font-size:12.5px">Notiz (Pflicht)<input id="mkN" placeholder="z. B. 4. März Pflegeeinsatz nicht erfasst" style="width:100%"></label>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-ghost" data-x>Abbrechen</button><button class="btn btn-primary" id="mkOk">Speichern</button></div></div>`;
+  document.body.appendChild(d); const zu = () => d.remove(); d.querySelectorAll('[data-x]').forEach(b => b.onclick = zu); d.onclick = e => { if(e.target === d) zu(); };
+  const pm = v => { let t = String(v || '').trim().replace('−', '-'); if(!t) return 0; const neg = t.startsWith('-'); t = t.replace(/^[+-]/, '');
+    const r = t.includes(':') ? (+t.split(':')[0] || 0) * 60 + (+t.split(':')[1] || 0) : Math.round(parseFloat(t.replace(',', '.')) * 60); return isNaN(r) ? null : neg ? -r : r; };
+  d.querySelector('#mkOk').onclick = async ev => { const std = pm(d.querySelector('#mkS').value), fer = parseFloat(String(d.querySelector('#mkF').value || '0').replace('−', '-').replace(',', '.')), no = d.querySelector('#mkN').value.trim(), dt = d.querySelector('#mkD').value;
+    if(std === null || isNaN(fer)) return toast('Stunden als h:mm, Ferien als Zahl eingeben'); if(!std && !fer) return toast('Stunden oder Ferientage eingeben'); if(!no) return toast('Bitte eine Notiz eingeben'); if(!dt) return toast('Bitte ein Datum wählen');
+    ev.target.disabled = true; const { error } = await sb.from('zeit_korrektur').insert({ benutzer_id: bid, datum: dt, art: 'korrektur', std_min: std, ferien_tage: fer || 0, notiz: no, auszahlung: d.querySelector('#mkA').checked });
+    ev.target.disabled = false; if(error) return fehler(error, 'Korrektur'); zu(); toast('Korrektur gespeichert'); fertig && fertig(); };
+  setTimeout(() => d.querySelector('#mkS').focus(), 50);
 }
 if(window.KG && KG.ladeRechte) KG.ladeRechte().then(() => { const b = document.querySelector('#laySeg [data-l="personal"]'); if(b) b.hidden = !zeitBuero(); if(layer === 'personal' && !zeitBuero() && VIEW === 'plan'){ layer = 'p'; renderRows(); } }).catch(() => {});
 // Fahrzeuge und Maschinen mindestens halbtags
