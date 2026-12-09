@@ -45,7 +45,7 @@
   Z.FIX = { schule: 'Schule', kurs: 'Kurs', ausflug: 'Ausflug' };
   // Kurztext eines erfassten Tages: «07:00–17:00» / «Kurs» / «Schule ½ · 13:00–17:00» / «Abwesend»
   Z.zeitTxt = r => { if(!r) return ''; if(r.abwesend) return 'Abwesend';
-    const z = r.beginn && r.ende ? `${r.beginn.slice(0, 5)}–${r.ende.slice(0, 5)}` : '', f = r.fix ? Z.FIX[r.fix] + (+r.fix_anteil < 1 ? ' ½' : '') : '';
+    const z = r.beginn && r.ende ? `${r.beginn.slice(0, 5)}–${r.ende.slice(0, 5)}` : '', f = r.fix ? Z.FIX[r.fix] + (+r.fix_anteil < 1 ? (r.beginn && Z.tm(r.beginn) >= 720 ? ' Vormittag' : ' Nachmittag') : '') : '';
     return [f, z].filter(Boolean).join(' · '); };
   Z.name = b => b ? (b.anzeigename || b.email || '') : '';
   Z.wochenSoll = a => a ? WKEY.slice(1, 6).reduce((s, k) => s + (+a[k] || 0), 0) + (+a.min_sa || 0) : Z.STD * (Z.CFG.arbeitstage || 5);
@@ -189,7 +189,7 @@
   Z.stempelkarte = (D, id, V, y, m) => {
     const M = Z.monat(D, id, V, y, m), b = D.benutzer.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const zeile = t => { const r = t.r, we = !t.basis && !r && !t.abs.length;
-      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + ' ½' : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
+      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + (Z.tm(r.beginn) >= 720 ? ' Vormittag' : ' Nachmittag') : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
       return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}"><td>${Z.tagTxt(t.d)}</td><td>${r && r.beginn ? r.beginn.slice(0, 5) : r ? esc(Z.zeitTxt(r)) : ''}</td><td>${r && r.ende ? r.ende.slice(0, 5) : ''}</td><td>${r && r.beginn ? Z.hm(r.znueni_min) : ''}</td><td>${r && r.beginn ? Z.hm(r.mittag_min) : ''}</td>`
         + `<td class="r">${r ? Z.hm(t.ist) : ''}</td><td class="r">${t.soll ? Z.hm(t.soll) : ''}</td><td class="r">${t.diff ? Z.hm(t.diff, true) : ''}</td><td>${t.fehlt ? 'fehlt · ' : ''}${esc(abw)}</td></tr>`; };
     return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Stempelkarte ${MON[m]} ${y} – ${esc(Z.name(b))}</title><style>
