@@ -6,7 +6,9 @@
    Ferien: am Anker der Rest des Jahres anteilig, jeden 1.1. der volle Jahresanspruch (Wochen × 5 × Pensum, 5 Wo., ab dem Jahr mit 50 J. 6 Wo.).
    Nach dem Austritt wird nichts mehr gerechnet. 2026-12-07
    Ergänzt 2026-12-08: Lohnart Stundenlohn (kein Soll, keine Ferien), Karenztage bei Krankheit (erste 1–2 Arbeitstage eines Krankheitsfalls = Minus),
-   6. Ferienwoche ab dem Geburtstag (tageweise), neue Leute ab Eintritt (ab 2027), Sperre 8 Tage + Freigabe, Monatsvisum. */
+   6. Ferienwoche ab dem Geburtstag (tageweise), neue Leute ab Eintritt (ab 2027), Sperre 8 Tage + Freigabe, Monatsvisum.
+   Ergänzt 2026-12-09: Fixtag (zeit_tag.fix schule/kurs/ausflug, fix_anteil 1 / 0.5) zählt fix Z.STD (Jahresdurchschnitt 8:24), nicht das Tagessoll;
+   «Abwesend» (zeit_tag.abwesend, Grund in notiz) zählt 0 wie Frei, bis das Büro im Planer den Grund einträgt. Planer-Absenz mit Wirkung 'fix' (Schule, Kurs) = gleich. */
 (function(){
   const Z = window.KGZeit = {};
   const pad = n => String(n).padStart(2, '0');
@@ -37,7 +39,14 @@
   Z.tg = n => { const r = Math.round(n * 100) / 100; return String(r).replace('.', ','); };   // Ferientage «14,5»
   Z.datum = s => { const d = Z.pd(s); return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`; };
   Z.tagTxt = s => { const d = Z.pd(s); return `${WT[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`; };
-  Z.ist = r => r ? Math.max(0, Z.tm(r.ende) - Z.tm(r.beginn) - (r.znueni_min || 0) - (r.mittag_min || 0)) : 0;
+  Z.arbeit = r => r && r.beginn && r.ende ? Math.max(0, Z.tm(r.ende) - Z.tm(r.beginn) - (r.znueni_min || 0) - (r.mittag_min || 0)) : 0;
+  Z.fixMin = r => r && r.fix ? Math.round(Z.STD * (+r.fix_anteil || 0)) : 0;
+  Z.ist = r => r ? Z.arbeit(r) + Z.fixMin(r) : 0;
+  Z.FIX = { schule: 'Schule', kurs: 'Kurs', ausflug: 'Ausflug' };
+  // Kurztext eines erfassten Tages: «07:00–17:00» / «Kurs» / «Schule ½ · 13:00–17:00» / «Abwesend»
+  Z.zeitTxt = r => { if(!r) return ''; if(r.abwesend) return 'Abwesend';
+    const z = r.beginn && r.ende ? `${r.beginn.slice(0, 5)}–${r.ende.slice(0, 5)}` : '', f = r.fix ? Z.FIX[r.fix] + (+r.fix_anteil < 1 ? ' ½' : '') : '';
+    return [f, z].filter(Boolean).join(' · '); };
   Z.name = b => b ? (b.anzeigename || b.email || '') : '';
   Z.wochenSoll = a => a ? WKEY.slice(1, 6).reduce((s, k) => s + (+a[k] || 0), 0) + (+a.min_sa || 0) : Z.STD * (Z.CFG.arbeitstage || 5);
 
@@ -119,7 +128,7 @@
     o.soll = fei ? 0 : o.basis; const s0 = o.soll;
     o.abs = Z.absTag(D, id, s);
     const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / (Z.CFG.arbeitstage || 5) : Z.STD;
-    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') o.gut += m; else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
+    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') o.gut += m; else if(x.w === 'fix') o.gut += Z.STD * x.anteil; else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
     const offen = Math.max(0, o.soll - o.gut - (o.komp || 0));   // Frei/Karenztag = nicht «fehlt», aber Minus
     if(r || s < heute) o.diff = o.ist + o.gut - o.soll; else o.diff = 0;
@@ -180,8 +189,8 @@
   Z.stempelkarte = (D, id, V, y, m) => {
     const M = Z.monat(D, id, V, y, m), b = D.benutzer.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const zeile = t => { const r = t.r, we = !t.basis && !r && !t.abs.length;
-      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
-      return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}"><td>${Z.tagTxt(t.d)}</td><td>${r ? r.beginn.slice(0, 5) : ''}</td><td>${r ? r.ende.slice(0, 5) : ''}</td><td>${r ? Z.hm(r.znueni_min) : ''}</td><td>${r ? Z.hm(r.mittag_min) : ''}</td>`
+      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + ' ½' : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
+      return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}"><td>${Z.tagTxt(t.d)}</td><td>${r && r.beginn ? r.beginn.slice(0, 5) : r ? esc(Z.zeitTxt(r)) : ''}</td><td>${r && r.ende ? r.ende.slice(0, 5) : ''}</td><td>${r && r.beginn ? Z.hm(r.znueni_min) : ''}</td><td>${r && r.beginn ? Z.hm(r.mittag_min) : ''}</td>`
         + `<td class="r">${r ? Z.hm(t.ist) : ''}</td><td class="r">${t.soll ? Z.hm(t.soll) : ''}</td><td class="r">${t.diff ? Z.hm(t.diff, true) : ''}</td><td>${t.fehlt ? 'fehlt · ' : ''}${esc(abw)}</td></tr>`; };
     return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Stempelkarte ${MON[m]} ${y} – ${esc(Z.name(b))}</title><style>
 @page{size:A4 portrait;margin:14mm 12mm}

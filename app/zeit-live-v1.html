@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=126"></script>
-<script src="/kg-zeit.js?v=6"></script>
+<script src="/kg-zeit.js?v=7"></script>
 <title>Zeit – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#323E4E">
@@ -106,6 +106,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .st{display:flex;align-items:center;justify-content:center;gap:8px}
 .st button{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px;line-height:1;color:var(--ink);cursor:pointer}
 .st output{min-width:52px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums;color:var(--ink)}
+/* Arbeit | Fixtag, Fixtag-Wahl, Abwesend-Knopf in der Tageszeile (2026-12-09) */
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:3px;margin-top:10px}
+.seg button{border:0;background:none;border-radius:10px;padding:9px;font-size:15px;font-weight:600;color:var(--grau);cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(50,62,78,.15)}
+.wahl{display:flex;gap:8px;margin-top:10px}
+.wahl button{flex:1;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:10px 4px;font-size:15px;color:var(--ink);cursor:pointer}
+.wahl button.on{border-color:var(--ink);background:var(--blau);font-weight:600}
+.tag .abw{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line);display:inline-grid;place-items:center;color:var(--grau);background:var(--card);vertical-align:middle}
+.tag.gesp{background:#EEF1F4}
 .ergeb{display:flex;justify-content:space-between;align-items:baseline;margin:12px 2px 4px;font-size:14px;color:var(--grau)}
 .ergeb b{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
 .ergeb.falsch b{color:var(--rot)}
@@ -212,12 +221,13 @@ function freiZeigen(){
 }
 const chips = t => (t.fei ? `<span class="chip fei">${esc(t.fei)}</span>` : '') + t.abs.map(x => `<span class="chip">${esc(x.name)}${x.anteil < 1 ? ' ' + (x.anteil === .5 ? '½' : x.anteil === .25 ? '¼' : '¾') : ''}</span>`).join('');
 function tagZeile(t){
-  const r = t.r, heute = t.d === Z.heute(), d = Z.pd(t.d), voll = t.abs.reduce((s, x) => s + x.anteil, 0) >= 1;
+  const r = t.r, heute = t.d === Z.heute(), d = Z.pd(t.d), voll = vollAbwesend(t);
   const frei = !r && !t.soll && !t.abs.length;
-  const mitte = r ? `${r.beginn.slice(0, 5)} – ${r.ende.slice(0, 5)}<small>Pausen ${Z.hm((r.znueni_min || 0) + (r.mittag_min || 0))}${r.notiz ? ' · ' + esc(r.notiz) : ''}</small>`
+  const mitte = r ? `${esc(Z.zeitTxt(r))}<small>${[r.beginn ? 'Pausen ' + Z.hm((r.znueni_min || 0) + (r.mittag_min || 0)) : '', r.notiz ? esc(r.notiz) : ''].filter(Boolean).join(' · ')}</small>`
     : t.aus ? '<span class="leer">Nicht angestellt</span>' : t.fei ? '' : voll ? '' : frei ? '<span class="leer">Frei</span>' : t.d > Z.heute() ? '<span class="leer">–</span>' : zuAlt(t.d) ? `<span class="leer zu">${t.fehlt ? 'Nicht erfasst · ' : ''}gesperrt</span>` : `<span class="leer">${t.fehlt ? 'Noch nicht erfasst' : 'Erfassen'}</span>`;
-  const re = r ? `<b>${Z.hm(t.ist)}</b><small>${t.diff ? Z.hm(t.diff, true) : ''}</small>` : t.gut ? `<b style="color:var(--grau)">${Z.hm(t.gut)}</b>` : '';
-  return `<button class="tag${heute ? ' heute' : ''}${t.fehlt ? ' fehlt' : ''}${frei && !heute ? ' frei' : ''}" data-tag="${t.d}">
+  const abwK = !r && !t.aus && !t.fei && !voll && t.basis > 0 && darfAendern(t.d) ? `<span class="abw" data-abw="${t.d}" role="button" aria-label="Abwesend">${I('minus', 16)}</span>` : '';
+  const re = r ? `<b>${Z.hm(t.ist)}</b><small>${t.diff ? Z.hm(t.diff, true) : ''}</small>` : t.gut ? `<b style="color:var(--grau)">${Z.hm(t.gut)}</b>${abwK}` : abwK;
+  return `<button class="tag${heute ? ' heute' : ''}${!r && voll ? ' gesp' : ''}${t.fehlt ? ' fehlt' : ''}${frei && !heute ? ' frei' : ''}" data-tag="${t.d}">
     <span class="dt"><b>${Z.WT[d.getDay()]} ${d.getDate()}.</b><small>${MON[d.getMonth()].slice(0, 3)}.</small></span>
     <span class="mi">${chips(t)}${chips(t) && mitte ? '<br>' : ''}${mitte}</span><span class="re">${re}</span></button>`;
 }
@@ -231,13 +241,13 @@ function woche(){
       <button class="pf" data-nav="1" aria-label="Woche vor" style="transform:scaleX(-1)">${I('zurueck')}</button></div>
     <div class="liste">${tage.map(tagZeile).join('')}</div>
     <div class="sum"><div><span>Gearbeitet${gut ? ' + abwesend' : ''}</span><b>${Z.hm(ist)}${gut ? ' + ' + Z.hm(gut) : ''}</b></div><div><span>Soll</span><b>${Z.hm(soll)}</b></div><div><span>Woche</span><b>${Z.hm(diff, true) || '0:00'}</b></div></div>
-    <p class="hinw">Abwesenheiten (Ferien, Krank, Schule …) trägt das Büro im Planer ein.</p>`;
+    <p class="hinw">Ferien, Frei, Krank und Militär trägt das Büro im Planer ein.</p>`;
 }
 function monat(){
   const M = Z.monat(D, B, V, S.m.getFullYear(), S.m.getMonth());
   const zeile = t => { const r = t.r, d = Z.pd(t.d), we = !t.basis && !r && !t.abs.length;
     return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}" data-tag="${t.d}"><td>${Z.WT[d.getDay()]} ${d.getDate()}.</td>
-      <td>${r ? r.beginn.slice(0, 5) + '–' + r.ende.slice(0, 5) : t.fehlt ? 'fehlt' : ''}${t.fei || t.abs.length ? `<br><small>${esc([t.fei, ...t.abs.map(x => x.name)].filter(Boolean).join(', '))}</small>` : ''}</td>
+      <td>${r ? esc(Z.zeitTxt(r)) : t.fehlt ? 'fehlt' : ''}${t.fei || t.abs.length ? `<br><small>${esc([t.fei, ...t.abs.map(x => x.name)].filter(Boolean).join(', '))}</small>` : ''}</td>
       <td class="r">${r ? Z.hm(t.ist) : t.gut ? '<small>' + Z.hm(t.gut) + '</small>' : ''}</td><td class="r">${t.diff ? Z.hm(t.diff, true) : ''}</td></tr>`; };
   $('inhalt').innerHTML = `<div class="nav"><button class="pf" data-mnav="-1" aria-label="Monat zurück">${I('zurueck')}</button><b>${MON[S.m.getMonth()]} ${S.m.getFullYear()}</b>
       <button class="pf" data-mnav="1" aria-label="Monat vor" style="transform:scaleX(-1)">${I('zurueck')}</button></div>
@@ -261,17 +271,29 @@ const ZEITEN = []; for(let m = 4 * 60; m <= 22 * 60; m += 15) ZEITEN.push(m);
 const ZNUENI = [0, 15, 30, 45, 60], MITTAG = []; for(let m = 0; m <= 120; m += 15) MITTAG.push(m);
 function rad(k, titel, werte, wert, txt){ const i = Math.max(0, werte.indexOf(wert));
   return `<div class="rad">${titel ? `<b>${titel}</b>` : ''}<div class="rw" data-k="${k}" data-i="${i}"><div class="pad"></div>${werte.map((w, j) => `<div data-j="${j}">${txt(w)}</div>`).join('')}<div class="pad"></div></div></div>`; }
-function letzter(){ const l = [...(D.tage.get(B) || new Map()).values()].sort((a, b) => b.tag.localeCompare(a.tag))[0];
+function letzter(){ const l = [...(D.tage.get(B) || new Map()).values()].filter(x => x.beginn).sort((a, b) => b.tag.localeCompare(a.tag))[0];
   return l ? { b: Z.tm(l.beginn), e: Z.tm(l.ende), z: l.znueni_min, m: l.mittag_min } : { b: 7 * 60, e: 17 * 60, z: 15, m: 60 }; }
+const tagKopf = (s, r, ok) => { const d = Z.pd(s); return `<div class="grip"></div><div class="shk"><h2>${Z.WT[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</h2>
+      ${r && ok ? `<button class="ib" id="del" aria-label="Löschen">${I('trash')}</button>` : ''}<button class="ib" id="zu" aria-label="Schliessen">${I('x')}</button></div>`; };
+const sperrInfo = (s, ok) => !ok ? `<p class="info rot">${gesperrt(s) ? `Das Jahr ${s.slice(0, 4)} ist abgeschlossen.` : zuAlt(s) ? `Gesperrt: Tage, die mehr als ${Z.SPERRE_TAGE} Tage zurückliegen, schaltet das Büro frei.` : 'Nur ansehen.'}</p>` : '';
+function loeschKnopf(r){ const del = $('del'); if(!del) return;
+  del.onclick = async () => { if(!del.classList.contains('sicher')){ del.classList.add('sicher'); toast('Nochmals tippen zum Löschen'); setTimeout(() => del.classList.remove('sicher'), 3000); return; }
+    const { error } = await sb.from('zeit_tag').delete().eq('id', r.id); if(error) return fehler(error, 'Löschen'); zu(); toast('Gelöscht'); zeige(); }; }
+const vollAbwesend = t => t.abs.reduce((x, a) => x + a.anteil, 0) >= 1;
+// Erfassen: Arbeit (Zeitachse) oder Fixtag (Schule/Kurs/Ausflug, ganzer = fix 8:24 / halber Tag + Zeitachse) – 2026-12-09
 function oeffne(s){
-  const t = Z.tagV(D, B, V, s), r = t.r, d = Z.pd(s), ok = darfAendern(s);
-  const w = r ? { b: Z.tm(r.beginn), e: Z.tm(r.ende), z: r.znueni_min, m: r.mittag_min } : letzter();
+  const t = Z.tagV(D, B, V, s), r = t.r, ok = darfAendern(s);
+  if(r && r.abwesend) return abwesend(s);
+  if(!r && vollAbwesend(t)) return toast(`Im Planer eingetragen: ${t.abs.map(x => x.name).join(', ')}`);
+  const w = r && r.beginn ? { b: Z.tm(r.beginn), e: Z.tm(r.ende), z: r.znueni_min, m: r.mittag_min } : letzter();
+  const F = { m: r && r.fix ? 'fix' : 'arbeit', fix: r?.fix || null, a: r && +r.fix_anteil === .5 ? .5 : 1 };
   const sh = $('sh');
-  sh.innerHTML = `<div class="grip"></div><div class="shk"><h2>${Z.WT[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</h2>
-      ${r && ok ? `<button class="ib" id="del" aria-label="Löschen">${I('trash')}</button>` : ''}<button class="ib" id="zu" aria-label="Schliessen">${I('x')}</button></div>
-    ${t.fei || t.abs.length ? `<div>${chips(t)}</div>` : ''}
-    ${!ok ? `<p class="info rot">${gesperrt(s) ? `Das Jahr ${s.slice(0, 4)} ist abgeschlossen.` : zuAlt(s) ? `Gesperrt: Tage, die mehr als ${Z.SPERRE_TAGE} Tage zurückliegen, schaltet das Büro frei.` : 'Nur ansehen.'}</p>` : ''}
-    <div class="achse">
+  sh.innerHTML = tagKopf(s, r, ok) + `
+    ${t.fei || t.abs.length ? `<div>${chips(t)}</div>` : ''}${sperrInfo(s, ok)}
+    <div class="seg" id="seg"><button type="button" data-m="arbeit">Arbeit</button><button type="button" data-m="fix">Fixtag</button></div>
+    <div id="fixw"><div class="wahl" id="fart">${Object.entries(Z.FIX).map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join('')}</div>
+      <div class="wahl" id="fant"><button type="button" data-a="1">Ganzer Tag</button><button type="button" data-a="0.5">Halber Tag</button></div></div>
+    <div class="achse" id="achse">
       <div class="az"><span class="pt"></span><b>Beginn</b>${rad('b', '', ZEITEN, w.b, Z.tt)}</div>
       <div class="pz" style="margin-top:-6px"><span class="pt"></span><span>Znüni</span><div class="st" data-k="z"><button type="button" data-d="-1" aria-label="Znüni kürzer">−</button><output></output><button type="button" data-d="1" aria-label="Znüni länger">+</button></div></div>
       <div class="pz" style="margin-top:16px"><span class="pt"></span><span>Mittag</span><div class="st" data-k="m"><button type="button" data-d="-1" aria-label="Mittag kürzer">−</button><output></output><button type="button" data-d="1" aria-label="Mittag länger">+</button></div></div>
@@ -281,32 +303,64 @@ function oeffne(s){
     <input class="fi" id="notiz" placeholder="Notiz (optional)" value="${esc(r?.notiz || '')}" maxlength="200">
     ${r && r.erfasst_von && r.erfasst_von !== B ? '<p class="info">Vom Büro erfasst oder geändert.</p>' : ''}
     <div class="shf">${ok ? `<button class="pri" id="ok">${r ? 'Speichern' : 'Erfassen'}</button>` : ''}</div>`;
-  const W = { b: ZEITEN, e: ZEITEN, z: ZNUENI, m: MITTAG }, P = { z: Math.max(0, ZNUENI.indexOf(w.z)), m: Math.max(0, MITTAG.indexOf(w.m)) };
-  const wert = k => { if(k in P) return W[k][P[k]]; const el = sh.querySelector(`.rw[data-k="${k}"]`); return W[k][Math.max(0, Math.min(W[k].length - 1, Math.round(el.scrollTop / 44)))]; };
-  const rechne = () => { const b = wert('b'), e = wert('e'), p = wert('z') + wert('m'), n = e - b - p; const el = $('erg'); el.classList.toggle('falsch', n <= 0); el.querySelector('b').textContent = n > 0 ? Z.hm(n) : 'Ende prüfen'; return n; };
+  const W = { b: ZEITEN, e: ZEITEN, z: ZNUENI, m: MITTAG }, P = { z: Math.max(0, ZNUENI.indexOf(w.z)), m: Math.max(0, MITTAG.indexOf(w.m)),
+    b: Math.max(0, ZEITEN.indexOf(w.b)), e: Math.max(0, ZEITEN.indexOf(w.e)) };
+  const wert = k => W[k][Math.max(0, Math.min(W[k].length - 1, P[k]))];
+  const mitZeit = () => F.m === 'arbeit' || F.a === .5;
+  const arbeit = () => wert('e') - wert('b') - wert('z') - wert('m');
+  const rechne = () => { const a = mitZeit() ? arbeit() : 0, f = F.m === 'fix' ? Math.round(Z.STD * F.a) : 0, el = $('erg'), schlecht = mitZeit() && a <= 0;
+    el.classList.toggle('falsch', schlecht); el.querySelector('b').textContent = schlecht ? 'Ende prüfen' : Z.hm(a + f); return schlecht ? 0 : a + f; };
+  const ansicht = () => {
+    sh.querySelectorAll('#seg [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === F.m));
+    sh.querySelectorAll('#fart [data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === F.fix));
+    sh.querySelectorAll('#fant [data-a]').forEach(b => b.classList.toggle('on', +b.dataset.a === F.a));
+    $('fixw').style.display = F.m === 'fix' ? '' : 'none';
+    $('achse').style.display = mitZeit() ? '' : 'none';
+    if(mitZeit()) sh.querySelectorAll('.rw').forEach(el => { el.scrollTop = P[el.dataset.k] * 44; });   // erst sichtbar, dann Rad stellen
+    rechne(); };
   $('ov').classList.add('on');
-  sh.querySelectorAll('.rw').forEach(el => { el.scrollTop = +el.dataset.i * 44; let tm;
-    el.addEventListener('scroll', () => { clearTimeout(tm); tm = setTimeout(rechne, 60); }, { passive: true });
+  sh.querySelectorAll('.rw').forEach(el => { let tm;
+    el.addEventListener('scroll', () => { if(!el.offsetParent) return; P[el.dataset.k] = Math.round(el.scrollTop / 44); clearTimeout(tm); tm = setTimeout(rechne, 60); }, { passive: true });
     el.addEventListener('click', ev => { const j = ev.target.dataset?.j; if(j != null) el.scrollTo({ top: +j * 44, behavior: 'smooth' }); }); });
   const pZeig = () => sh.querySelectorAll('.st').forEach(x => { const k = x.dataset.k; x.querySelector('output').textContent = Z.hm(W[k][P[k]]);
     x.querySelector('[data-d="-1"]').disabled = !ok || P[k] === 0; x.querySelector('[data-d="1"]').disabled = !ok || P[k] === W[k].length - 1; });
   sh.querySelectorAll('.st button').forEach(btn => btn.onclick = () => { const k = btn.closest('.st').dataset.k; P[k] = Math.max(0, Math.min(W[k].length - 1, P[k] + +btn.dataset.d)); pZeig(); rechne(); });
-  pZeig(); requestAnimationFrame(rechne);
-  $('zu').onclick = zu;
-  if($('del')){ const del = $('del'); del.onclick = async () => { if(!del.classList.contains('sicher')){ del.classList.add('sicher'); toast('Nochmals tippen zum Löschen'); setTimeout(() => del.classList.remove('sicher'), 3000); return; }
-    const { error } = await sb.from('zeit_tag').delete().eq('id', r.id); if(error) return fehler(error, 'Löschen'); zu(); toast('Gelöscht'); zeige(); }; }
+  sh.querySelectorAll('#seg [data-m]').forEach(b => b.onclick = () => { if(!ok) return; F.m = b.dataset.m; ansicht(); });
+  sh.querySelectorAll('#fart [data-f]').forEach(b => b.onclick = () => { if(!ok) return; F.fix = b.dataset.f; ansicht(); });
+  sh.querySelectorAll('#fant [data-a]').forEach(b => b.onclick = () => { if(!ok) return; F.a = +b.dataset.a; ansicht(); });
+  pZeig(); requestAnimationFrame(ansicht);
+  $('zu').onclick = zu; loeschKnopf(r);
   if($('ok')) $('ok').onclick = async () => {
-    const n = rechne(); if(n <= 0) return toast('Ende muss nach Beginn + Pausen sein', true);
-    const row = { benutzer_id: B, tag: s, beginn: Z.tt(wert('b')), ende: Z.tt(wert('e')), znueni_min: wert('z'), mittag_min: wert('m'), notiz: $('notiz').value.trim() || null };
+    if(F.m === 'fix' && !F.fix) return toast('Schule, Kurs oder Ausflug wählen', true);
+    const n = rechne(); if(!n) return toast('Ende muss nach Beginn + Pausen sein', true);
+    const z = mitZeit(), row = { benutzer_id: B, tag: s, beginn: z ? Z.tt(wert('b')) : null, ende: z ? Z.tt(wert('e')) : null, znueni_min: z ? wert('z') : 0, mittag_min: z ? wert('m') : 0,
+      fix: F.m === 'fix' ? F.fix : null, fix_anteil: F.m === 'fix' ? F.a : 0, abwesend: false, notiz: $('notiz').value.trim() || null };
     $('ok').disabled = true;
     const { error } = await sb.from('zeit_tag').upsert(row, { onConflict: 'benutzer_id,tag' });
     $('ok').disabled = false; if(error) return fehler(error, 'Speichern');
     zu(); toast(`${Z.hm(n)} gespeichert`); zeige(); };
 }
+// Abwesend: ein Tipp, optional mit Grund – zählt wie Frei, bis das Büro im Planer den Grund einträgt (2026-12-09)
+function abwesend(s){
+  const t = Z.tagV(D, B, V, s), r = t.r, ok = darfAendern(s), sh = $('sh');
+  if(r && !r.abwesend) return oeffne(s);
+  sh.innerHTML = tagKopf(s, r, ok) + `${t.fei || t.abs.length ? `<div>${chips(t)}</div>` : ''}${sperrInfo(s, ok)}
+    <p class="info">Abwesend – zählt wie Frei, bis das Büro den Grund im Planer einträgt.</p>
+    <input class="fi" id="grund" placeholder="Grund (optional)" value="${esc(r?.notiz || '')}" maxlength="200">
+    <div class="shf">${ok ? `<button class="pri" id="ok">${r ? 'Speichern' : 'Abwesend'}</button>` : ''}</div>`;
+  $('ov').classList.add('on'); $('zu').onclick = zu; loeschKnopf(r);
+  if($('ok')) $('ok').onclick = async () => {
+    const row = { benutzer_id: B, tag: s, beginn: null, ende: null, znueni_min: 0, mittag_min: 0, fix: null, fix_anteil: 0, abwesend: true, notiz: $('grund').value.trim() || null };
+    $('ok').disabled = true;
+    const { error } = await sb.from('zeit_tag').upsert(row, { onConflict: 'benutzer_id,tag' });
+    $('ok').disabled = false; if(error) return fehler(error, 'Speichern');
+    zu(); toast('Als abwesend eingetragen'); zeige(); };
+}
 function zu(){ $('ov').classList.remove('on'); }
 $('ov').addEventListener('click', e => { if(e.target.id === 'ov') zu(); });
 
 document.addEventListener('click', e => {
+  const ab = e.target.closest('[data-abw]'); if(ab && !e.target.closest('#sh')) return abwesend(ab.dataset.abw);
   const t = e.target.closest('[data-tag]'); if(t && !e.target.closest('#sh')) return oeffne(t.dataset.tag);
   const n = e.target.closest('[data-nav]'); if(n){ S.w = Z.add(S.w, 7 * +n.dataset.nav); return zeige(); }
   const m = e.target.closest('[data-mnav]'); if(m){ S.m = new Date(S.m.getFullYear(), S.m.getMonth() + +m.dataset.mnav, 1); return zeige(); }
