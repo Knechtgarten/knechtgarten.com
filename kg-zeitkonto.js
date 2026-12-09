@@ -65,13 +65,15 @@
 #kgZk .chip{font-size:12px;border-radius:999px;padding:2px 10px;font-weight:600;white-space:nowrap}
 #kgZk .chip.ok{background:#E4F1E7;color:#2F6B3E} #kgZk .chip.blau{background:#D6E7F4;color:#323E4E} #kgZk .chip.rot{background:#FBEDEA;color:#B0452F} #kgZk .chip.grau{background:#F5F7F9;color:#8B9097}
 #kgZk .zk-box{border:1px solid #DDE2E8;border-radius:10px;overflow:hidden}
-#kgZk .zk-bk{display:flex;align-items:center;gap:14px;background:#F5F7F9;padding:9px 14px;border-bottom:1px solid #DDE2E8;flex-wrap:wrap}
+#kgZk .zk-bk{display:flex;align-items:center;gap:14px;background:#D6E7F4;padding:9px 14px;border-bottom:1px solid #C3D7E8;flex-wrap:wrap}
 #kgZk .zk-bk h3{margin:0;font-size:15px;font-weight:700}
 #kgZk .zk-bf{padding:8px 14px}
-#kgZk .vn{display:inline-flex;border:1px solid #323E4E;border-radius:5px;overflow:hidden;vertical-align:middle}
-#kgZk .vn button{all:unset;cursor:pointer;font-size:10.5px;padding:1px 5px;color:#B6BDC6;background:#fff}
-#kgZk .vn button.on{background:#D6E7F4;color:#323E4E;font-weight:600}
-#kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:5px;font-size:11px;color:#6B7280}
+#kgZk .vn{display:inline-flex;border:1px solid #DDE2E8;border-radius:5px;overflow:hidden;vertical-align:middle}
+#kgZk .vn button{all:unset;cursor:pointer;font-size:10.5px;padding:1px 5px;color:#C5CCD5;background:#fff}
+#kgZk .vn button.on{background:#EEF1F4;color:#323E4E;font-weight:500}
+#kgZk .vn button:hover{color:#323E4E}
+#kgZk .fw{display:inline-block;width:58px;text-align:left}
+#kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:14px;gap:5px;font-size:11.5px;color:#6B7280}
 #kgZk .jahr{display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #EEF1F4;font-size:13.5px;cursor:pointer}
 #kgZk .jahr:hover{background:#FAFBFC}
 #kgZk .zk-mod{position:fixed;inset:0;background:rgba(35,43,53,.35);display:flex;align-items:center;justify-content:center;z-index:5}
@@ -216,6 +218,7 @@
     S.edit = null; S.dirty = true; toast('Gespeichert.'); await neu(); }
 
   // ---------- Reiter Konto ----------
+  const WTL = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
   const halb = m => !+m ? 0 : +m <= window.KGZeit.STD / 2 + 1 ? 1 : 2;
   const tageAus = p => { const Z = window.KGZeit, ks = Z.WKEY.slice(1, 6), o = {}; if(p % 10){ ks.forEach(k => o[k] = Math.round(Z.STD * p / 100)); return o; }
     let rest = 10 - Math.round(p / 10); for(let i = 4; i >= 0; i--){ const w = Math.min(2, Math.max(0, rest)); o[ks[i]] = (2 - w) * Z.STD / 2; rest -= w; } return o; };
@@ -226,26 +229,26 @@
     const inp = (n, v, ph, w) => `<input name="${n}" value="${esc(v)}" placeholder="${esc(ph)}" ${PW} style="width:${w}px;text-align:${n === 'st_datum' ? 'left' : 'right'};padding:4px 7px;font-size:13px"${startFest ? ' disabled' : ''}>`;
     let html = `<div class="zk-box"><div class="zk-bk"><h3 style="width:140px">Start</h3>
       <label class="zk-muted" style="font-size:13px">Zeiterfassung ab ${startFest ? `<b style="color:#323E4E">${Z.datum(s0.datum)}</b>` : `<input type="date" name="st_datum" value="${s0 ? s0.datum : (b.eintritt && b.eintritt > Z.VISUM_AB ? b.eintritt : Z.VISUM_AB)}" ${PW} style="padding:3px 6px;font-size:13px">`}</label>
-      <label class="zk-muted" style="font-size:13px">Startsaldo ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 h 00' : '', '0 h 00', 96)}</label>
-      <label class="zk-muted" style="font-size:13px">Ferien-Rest ${inp('st_fer', s0 ? Z.tg(+s0.ferien_tage) + ' T' : '', '0 T', 70)}</label>
+      <label class="zk-muted" style="font-size:13px">Startsaldo Überzeit ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 h 00' : '', '0 h 00', 96)}</label>
+      <label class="zk-muted" style="font-size:13px">Startsaldo Ferien ${inp('st_fer', s0 ? Z.tg(+s0.ferien_tage) + ' T' : '', '0 T', 70)}</label>
       <div style="flex:1"></div><span class="zk-muted" style="font-size:12px;display:inline-flex;align-items:center;gap:5px">${startFest ? ic('lock', 13) + ' fest seit dem ersten Visum' : 'Saldo und Ferien am Starttag (Rest vor dem Start). Fest ab dem ersten Visum.'}</span></div></div>`;
     // Pensum & Ferien
     const fwA = a => a.ferien_wochen != null ? +a.ferien_wochen : Z.ferienWochen(D, id, a.ab || h, a);
     const opts = a => `<option value="std"${a.lohnart === 'stunde' ? ' selected' : ''}>Stundenlohn</option>` + [...new Set([100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, a.lohnart === 'stunde' ? 100 : +a.pensum])].sort((x, y) => y - x)
       .map(p => `<option value="${p}"${a.lohnart !== 'stunde' && +a.pensum === p ? ' selected' : ''}>${p} %</option>`).join('');
     const tageVN = a => { const ht = a.halbtage || {}; return ks.map((k, i) => { const x = halb(a[k]), v = x === 2 || (x === 1 && ht[k] !== 'n'), n = x === 2 || (x === 1 && ht[k] === 'n');
-      return `<span class="tg">${Z.WT[i + 1]}<span class="vn"><button type="button" class="${v ? 'on' : ''}" data-zh="${a.id}:${k}:v" title="Vormittag">V</button><button type="button" class="${n ? 'on' : ''}" data-zh="${a.id}:${k}:n" title="Nachmittag">N</button></span></span>`; }).join(''); };
-    const tageTxt = a => ks.map((k, i) => { const x = halb(a[k]); return x ? `<span class="tg">${Z.WT[i + 1]}${x === 1 ? ' ½' : ''}</span>` : ''; }).join('');
+      return `<span class="tg">${WTL[i]}<span class="vn"><button type="button" class="${v ? 'on' : ''}" data-zh="${a.id}:${k}:v" title="Vormittag">V</button><button type="button" class="${n ? 'on' : ''}" data-zh="${a.id}:${k}:n" title="Nachmittag">N</button></span></span>`; }).join(''); };
+    const tageTxt = a => ks.map((k, i) => { const x = halb(a[k]); return x ? `<span class="tg">${WTL[i]}${x === 1 ? ' ½' : ''}</span>` : ''; }).join('');
     const akt = Z.anstAm(D, id, h);
-    const zeile = a => { const neu = a.id === 'neu', fx = !neu && gesperrt(a.ab), std = a.lohnart === 'stunde', fw = fwA(a), ft = std ? '–' : `${Z.tg(fw)} Wo. <span class="zk-muted">= ${Z.tg(fw * 5 * (+a.pensum || 100) / 100)} T</span>`;
+    const zeile = a => { const neu = a.id === 'neu', fx = !neu && gesperrt(a.ab), std = a.lohnart === 'stunde', fw = fwA(a), ft = std ? '–' : `${Z.tg(fw)} Wo. <span class="zk-muted fw">= ${Z.tg(fw * 5 * (+a.pensum || 100) / 100)} T</span>`;
       const mark = a === akt ? ' style="font-weight:600"' : a.ab > h ? ' class="zk-muted"' : '';
-      if(fx) return `<tr title="Monat visiert – nicht mehr änderbar${a.notiz ? ' · ' + esc(a.notiz) : ''}"><td${mark}>${Z.datum(a.ab)}</td><td>${std ? 'Stundenlohn' : +a.pensum + ' %'}</td><td>${std ? '–' : tageTxt(a)}</td><td class="r">${ft}</td><td class="ak">${ic('lock', 12)}</td></tr>`;
+      if(fx) return `<tr title="Monat visiert – nicht mehr änderbar${a.notiz ? ' · ' + esc(a.notiz) : ''}"><td${mark}>${Z.datum(a.ab)}</td><td>${std ? 'Stundenlohn' : +a.pensum + ' %'}</td><td>${std ? '–' : tageTxt(a)}</td><td>${ft}</td><td class="ak">${ic('lock', 12)}</td></tr>`;
       return `<tr${neu ? ' class="ed"' : ''}><td><input type="date" data-zf="ab" data-zid="${a.id}" value="${a.ab || ''}" ${PW} style="width:126px"></td><td><select data-zf="pensum" data-zid="${a.id}" ${PW} style="width:104px">${opts(a)}</select></td>
-        <td>${std ? '–' : tageVN(a)}</td><td class="r">${std ? '–' : `<input data-zf="ferien" data-zid="${a.id}" value="${Z.tg(fw)}" ${PW} style="width:38px;text-align:right"> Wo. <span class="zk-muted">= ${Z.tg(fw * 5 * (+a.pensum || 100) / 100)} T</span>`}</td>
+        <td>${std ? '–' : tageVN(a)}</td><td>${std ? '–' : `<input data-zf="ferien" data-zid="${a.id}" value="${Z.tg(fw)}" ${PW} style="width:38px;text-align:right"> Wo. <span class="zk-muted fw">= ${Z.tg(fw * 5 * (+a.pensum || 100) / 100)} T</span>`}</td>
         <td class="ak">${neu ? `<button type="button" class="zk-ib" data-zka="abbr" title="Abbrechen" aria-label="Abbrechen">${ic('x', 12)}</button>` : `<button type="button" class="zk-ib danger zk-hov" data-zka="aweg:${a.id}" title="Zeile löschen" aria-label="Zeile löschen">${ic('trash', 12)}</button>`}</td></tr>`; };
     const pl = an.slice().concat(S.neuAnst ? [S.neuAnst] : []);
     const pensum = `<div class="zk-box"><div class="zk-bk"><h3>Pensum &amp; Ferien</h3></div>
-      <table><colgroup><col style="width:132px"><col style="width:112px"><col><col style="width:140px"><col style="width:34px"></colgroup><thead><tr><th>Ab</th><th>Pensum</th><th>Arbeitstage (Vormittag | Nachmittag)</th><th class="r">Ferien pro Jahr</th><th></th></tr></thead>
+      <table><colgroup><col style="width:132px"><col style="width:112px"><col><col style="width:140px"><col style="width:34px"></colgroup><thead><tr><th>Ab</th><th>Pensum</th><th>Arbeitstage (Vormittag | Nachmittag)</th><th>Ferien pro Jahr</th><th></th></tr></thead>
       <tbody>${pl.map(zeile).join('') || '<tr><td colspan="5" class="zk-muted">Noch kein Pensum erfasst.</td></tr>'}</tbody></table>
       <div class="zk-bf">${S.neuAnst ? '<span class="zk-muted" style="font-size:12px">Datum wählen, ab dem das neue Pensum gilt – dann speichert es.</span>' : `<button type="button" class="zk-btn add" data-zka="anew">+ Pensum ändern ab …</button>`}</div></div>`;
     html += pensum;
