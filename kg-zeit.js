@@ -65,10 +65,10 @@
   // Daten für Personen (benutzer-IDs) laden; Tage ab dem frühesten Anker bis «bis»
   Z.lade = async (sb, ids, von, bis) => {
     ids = [...new Set(ids.filter(Boolean))];
-    const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), frei: new Map(), visum: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), u50: new Map(), von, bis };
+    const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), frei: new Map(), visum: new Map(), mon: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), u50: new Map(), von, bis };
     if(!ids.length) return D;
     await Z.ladeCfg(sb);
-    const [b, an, ko, ab, ty, fe, pp, fr, vi] = await Promise.all([
+    const [b, an, ko, ab, ty, fe, pp, fr, vi, mo] = await Promise.all([
       alle(() => sb.from('benutzer').select('id,anzeigename,email,geburtsdatum,eintritt,austritt,aktiv,pensum').in('id', ids)),
       alle(() => sb.from('zeit_anstellung').select('*').in('benutzer_id', ids).order('ab').order('id')),
       alle(() => sb.from('zeit_korrektur').select('*').in('benutzer_id', ids).order('datum').order('erstellt_am').order('id')),
@@ -77,9 +77,10 @@
       alle(() => sb.from('planer_feiertag').select('datum,name')),
       alle(() => sb.from('planer_person').select('id,benutzer_id,name').in('benutzer_id', ids)),
       alle(() => sb.from('zeit_freigabe').select('*').in('benutzer_id', ids).gte('gueltig_bis', new Date().toISOString())).catch(() => []),
-      alle(() => sb.from('zeit_visum').select('*').in('benutzer_id', ids).order('am').order('id')).catch(() => [])]);
+      alle(() => sb.from('zeit_visum').select('*').in('benutzer_id', ids).order('am').order('id')).catch(() => []),
+      alle(() => sb.from('zeit_monat').select('*').in('benutzer_id', ids).order('monat').order('id')).catch(() => [])]);
     const grp = (rows, k) => { const m = new Map(ids.map(i => [i, []])); rows.forEach(r => m.get(r[k])?.push(r)); return m; };
-    b.forEach(x => D.benutzer.set(x.id, x)); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id'); D.frei = grp(fr, 'benutzer_id'); D.visum = grp(vi, 'benutzer_id');
+    b.forEach(x => D.benutzer.set(x.id, x)); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id'); D.frei = grp(fr, 'benutzer_id'); D.visum = grp(vi, 'benutzer_id'); D.mon = grp(mo || [], 'benutzer_id');
     ty.forEach(t => D.typen.set(t.name.toLowerCase(), t)); fe.forEach(f => D.feier.set(String(f.datum).slice(0, 10), f.name));
     pp.forEach(p => { if(!D.pers.has(p.benutzer_id)) D.pers.set(p.benutzer_id, []); D.pers.get(p.benutzer_id).push(p.id); });
     let v0 = von; ids.forEach(id => { const a = Z.anker(D, id, bis); if(a.datum && a.datum < v0) v0 = a.datum; }); D.ab = v0;
@@ -186,12 +187,13 @@
   // Monat: Tage + Summen
   Z.monat = (D, id, V, y, m) => {
     const a = `${y}-${pad(m + 1)}-01`, e = Z.ds(new Date(y, m + 1, 0)), vor = Z.stand(V, Z.addS(a, -1)), tage = [];
-    let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, fehlt = 0, konflikt = 0, ohnePlan = 0;
+    let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, korrF = 0, fehlt = 0, konflikt = 0, ohnePlan = 0;
     for(let s = a; s <= e; s = Z.addS(s, 1)){ let t = V.tage.get(s);
       if(!t){ t = Z.tag(D, id, s, V.start); if(!V.anker.datum || s < V.anker.datum){ t.diff = 0; t.vor = true; } }   // vor dem Start: nicht mitrechnen
-      tage.push(t); if(t.aus || t.vor) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; if(t.konflikt) konflikt++; if(t.ohnePlan) ohnePlan++; }
+      tage.push(t); if(t.aus || t.vor) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; korrF += t.korrF || 0; if(t.fehlt) fehlt++; if(t.konflikt) konflikt++; if(t.ohnePlan) ohnePlan++; }
     const nach = Z.stand(V, e);
-    return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, konflikt, ohnePlan, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
+    const korrL = (D.korr.get(id) || []).filter(k => k.art === 'korrektur' && k.datum >= a && k.datum <= e);
+    return { a, e, tage, soll, ist, gut, diff, fer, korr, korrF, korrL, fehlt, konflikt, ohnePlan, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
   };
   // Krank-/Unfalltage im Kalenderjahr bis «bis» (Hinweis: ab rund einem Monat darf der Arbeitgeber die Ferien kürzen, OR 329b) – nur Mitteilung
   Z.krankTage = (D, id, V, bis) => { let n = 0; const j = bis.slice(0, 4); V.tage.forEach((t, d) => { if(d.startsWith(j) && d <= bis) n += t.krankT || 0; }); return n; };
@@ -210,12 +212,22 @@
     if(v.saldo_min == null) return false; const M = Z.monat(D, id, V, +m.slice(0, 4), +m.slice(5, 7) - 1);
     return Math.abs(Math.round(M.saldo1) - v.saldo_min) > 1 || Math.abs(Math.round(M.ist) - (v.ist_min || 0)) > 1
       || (v.ferien_bezogen != null && Math.abs(Math.round(M.fer * 100) / 100 - +v.ferien_bezogen) > .011); };
+  // Monatsabschluss (2026-12-10): Büro gibt frei (zeit_monat) → Mitarbeiter bestätigt (zeit_visum). Status für Monatsliste/Kachel.
+  Z.monRow = (D, id, m) => (D.mon.get(id) || []).find(x => x.monat === m) || null;
+  Z.monStatus = (D, id, V, m) => { const v = Z.letztesVisum(D, id, m), r = Z.monRow(D, id, m);
+    if(v && !Z.visumGeaendert(D, id, V, m, v)) return { s: 'best', v, r };
+    if(r && r.einwand) return { s: 'einwand', v, r };
+    if(r && r.frei_am && (!v || new Date(r.frei_am) > new Date(v.am))) return { s: 'frei', v, r };
+    return { s: v ? 'geaendert' : 'offen', v, r }; };
+  // Korrektur bestätigt? = Monat ihres Datums ist (danach) bestätigt
+  Z.korrBest = (D, id, k) => { const v = Z.letztesVisum(D, id, String(k.datum).slice(0, 7) + '-01'); return v && new Date(v.am) >= new Date(k.erstellt_am) ? v : null; };
   Z.visumOffen = (D, id, V) => { if(!V.start) return null; const h = Z.heute(), b = D.benutzer.get(id);
     let m = (V.start > Z.VISUM_AB ? V.start : Z.VISUM_AB).slice(0, 7) + '-01';
     while(m < h.slice(0, 7) + '-01'){ const e = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
       if(!(b && b.austritt && b.austritt < m)){ const v = Z.letztesVisum(D, id, m);
         const geaendert = Z.visumGeaendert(D, id, V, m, v);
-        if(!v || geaendert) return { monat: m, y: +m.slice(0, 4), m: +m.slice(5, 7) - 1, nochmals: !!v }; }
+        const r = Z.monRow(D, id, m);   // erst nach Freigabe durchs Büro (2026-12-10)
+        if((!v || geaendert) && r && r.frei_am && (!v || new Date(r.frei_am) > new Date(v.am))) return { monat: m, y: +m.slice(0, 4), m: +m.slice(5, 7) - 1, nochmals: !!v, r }; }
       m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1)); }
     return null; };
   Z.kurz = n => /^unbezahlt/i.test(String(n || '')) ? 'Unbez. Urlaub' : n;   // mittellang, wenn der ganze Name nicht passt

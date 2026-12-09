@@ -1031,4 +1031,54 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     const i = [...document.querySelectorAll('[data-kg-suche]')].find(x => x.offsetParent !== null); if(!i) return;
     e.preventDefault(); i.focus(); if(i.select) i.select();
   });
+  // ---------- Monatsabschluss (2026-12-10): vom Büro freigegebener Monat → Fenster «März bestätigen» beim Öffnen jedes Tools ----------
+  // Bestätigen = zeit_visieren (Zeitpunkt, Gerät, Zahlen), «Später» = 12 Std. Ruhe, «Stimmt nicht» = Notiz ans Büro (Monatsliste).
+  async function monatsFenster(){
+    try {
+      if(/zeit-live-v1\.html/.test(location.pathname) || document.getElementById('kgMonFen')) return;
+      if(!window.supabase || !window.supabase.createClient) return;
+      KG._sb = KG._sb || window.supabase.createClient('https://oalapdxinqlnzwxhyuzy.supabase.co', 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P');
+      const c = KG._sb, { data: { session } } = await c.auth.getSession(); if(!session) return; const uid = session.user.id;
+      const { data: rows, error } = await c.from('zeit_monat').select('*').eq('benutzer_id', uid).not('frei_am', 'is', null).is('einwand', null).order('monat'); if(error || !rows || !rows.length) return;
+      const jetzt = new Date(), kand = rows.filter(r => !r.spaeter_bis || new Date(r.spaeter_bis) < jetzt); if(!kand.length) return;
+      const { data: vis } = await c.from('zeit_visum').select('monat,am').eq('benutzer_id', uid);
+      const r = kand.find(x => !(vis || []).some(v => v.monat === x.monat && new Date(v.am) > new Date(x.frei_am))); if(!r) return;
+      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=17'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      const Z = window.KGZeit, mo = String(r.monat).slice(0, 10), y = +mo.slice(0, 4), m = +mo.slice(5, 7) - 1, e = Z.ds(new Date(y, m + 1, 0));
+      const D = await Z.lade(c, [uid], [mo, Z.VISUM_AB].sort()[0], e), V = Z.verlauf(D, uid, e), M = Z.monat(D, uid, V, y, m);
+      if(document.getElementById('kgMonFen')) return;
+      const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+      const zl = (l, v, b) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span>${b ? `<b>${v}</b>` : `<span>${v}</span>`}</div>`;
+      const korr = M.korrL.map(k => `<div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl((k.auszahlung ? 'Auszahlung' : 'Korrektur Büro'), [k.std_min ? Z.hm(k.std_min, true) : '', +k.ferien_tage ? (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) + ' T Ferien' : ''].filter(Boolean).join(' · '))}<div style="font-size:12px;color:#5f646b">${esc(k.notiz)}</div></div>`).join('');
+      const d = document.createElement('div'); d.id = 'kgMonFen';
+      d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
+      d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${Z.MON[m]} bestätigen" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
+        <div style="font-size:18px;font-weight:600">${Z.MON[m]} ${y} bestätigen</div>
+        <div style="display:flex;flex-direction:column;gap:5px">${zl('Gearbeitet', Z.hm(M.ist) || '0:00', true)}${zl('Soll', Z.hm(M.soll) || '0:00')}${zl('Monat', Z.hm(M.diff, true) || '0:00')}${korr}
+          <div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl('Saldo Ende ' + Z.MON[m], Z.hm(M.saldo1, true) || '0:00', true)}</div>${zl('Ferien übrig', Z.tg(M.ferien1) + ' T', true)}
+          ${M.fehlt ? `<div style="color:#C0392B;font-size:12.5px">${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
+          <a href="/zeit-live-v1.html?v=monat&d=${mo}" style="font-size:13px;color:#323E4E">Tage ansehen</a></div>
+        <div id="kgMfE" style="display:none;flex-direction:column;gap:6px"><label style="font-size:13px">Was stimmt nicht?<textarea id="kgMfT" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:15px;border:1px solid #D9DEE3;border-radius:8px;padding:8px;margin-top:4px"></textarea></label>
+          <button type="button" data-kgm="senden" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:12px;font:inherit;font-weight:600">Ans Büro senden</button></div>
+        <div id="kgMfK" style="display:flex;flex-direction:column;gap:8px">
+          <button type="button" data-kgm="ok" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:13px;font:inherit;font-size:15px;font-weight:600">Bestätigen</button>
+          <div style="display:flex;gap:8px"><button type="button" data-kgm="spaeter" style="flex:1;border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Später</button>
+          <button type="button" data-kgm="nein" style="flex:1;border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Stimmt nicht</button></div></div>
+        <div id="kgMfM" style="font-size:13px;color:#C0392B"></div></div>`;
+      document.body.appendChild(d);
+      const zu = () => d.remove(), msg = t => { d.querySelector('#kgMfM').textContent = t; };
+      d.addEventListener('click', async ev => { const b = ev.target.closest && ev.target.closest('[data-kgm]'); if(!b) return; const a = b.dataset.kgm; b.disabled = true;
+        let res;
+        if(a === 'ok') res = await c.rpc('zeit_visieren', { p_monat: mo, p_geraet: navigator.userAgent, p_saldo: Math.round(M.saldo1), p_ferien: Math.round(M.ferien1 * 100) / 100, p_ist: Math.round(M.ist), p_bezogen: Math.round(M.fer * 100) / 100 });
+        else if(a === 'spaeter') res = await c.rpc('zeit_spaeter', { p_monat: mo });
+        else if(a === 'nein'){ d.querySelector('#kgMfK').style.display = 'none'; d.querySelector('#kgMfE').style.display = 'flex'; d.querySelector('#kgMfT').focus(); return; }
+        else if(a === 'senden'){ const t = d.querySelector('#kgMfT').value.trim(); if(!t){ b.disabled = false; return msg('Bitte kurz schreiben, was nicht stimmt.'); } res = await c.rpc('zeit_einwand', { p_monat: mo, p_text: t }); }
+        b.disabled = false; if(res && res.error) return msg(res.error.message);
+        if(a === 'ok'){ d.firstElementChild.innerHTML = `<div style="font-size:16px;font-weight:600">Danke, ${Z.MON[m]} ist bestätigt.</div>`; setTimeout(zu, 1600); return; }
+        if(a === 'senden'){ d.firstElementChild.innerHTML = '<div style="font-size:16px;font-weight:600">Danke, das Büro schaut es an.</div>'; setTimeout(zu, 1800); return; }
+        zu(); });
+    } catch(e){ console.warn('Monatsfenster', e); }
+  }
+  KG.monatsFenster = monatsFenster;
+  window.addEventListener('load', () => setTimeout(monatsFenster, 1500));
 })();
