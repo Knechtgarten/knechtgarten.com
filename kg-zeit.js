@@ -8,7 +8,9 @@
    Ergänzt 2026-12-08: Lohnart Stundenlohn (kein Soll, keine Ferien), Karenztage bei Krankheit (erste 1–2 Arbeitstage eines Krankheitsfalls = Minus),
    6. Ferienwoche ab dem Geburtstag (tageweise), neue Leute ab Eintritt (ab 2027), Sperre 8 Tage + Freigabe, Monatsvisum.
    Ergänzt 2026-12-09: Fixtag (zeit_tag.fix schule/kurs/ausflug, fix_anteil 1 / 0.5) zählt fix Z.STD (Jahresdurchschnitt 8:24), nicht das Tagessoll;
-   «Abwesend» (zeit_tag.abwesend, Grund in notiz) zählt 0 wie Frei, bis das Büro im Planer den Grund einträgt. Planer-Absenz mit Wirkung 'fix' (Schule, Kurs) = gleich. */
+   «Abwesend» (zeit_tag.abwesend, Grund in notiz) zählt 0 wie Frei, bis das Büro im Planer den Grund einträgt. Planer-Absenz mit Wirkung 'fix' (Schule, Kurs) = gleich.
+   Ergänzt 2026-12-09: Unfall 50 % (planer_sperre art 'unfall50', grauer Rahmen) = Gutschrift 50 % vom Tagessoll. Bezahlte Absenzen (Krank, Unfall, Militär, Unfall 50 %)
+   zusammen mit der gearbeiteten Zeit höchstens bis zum Tagessoll – nie Überzeit daraus. */
 (function(){
   const Z = window.KGZeit = {};
   const pad = n => String(n).padStart(2, '0');
@@ -55,7 +57,7 @@
   // Daten für Personen (benutzer-IDs) laden; Tage ab dem frühesten Anker bis «bis»
   Z.lade = async (sb, ids, von, bis) => {
     ids = [...new Set(ids.filter(Boolean))];
-    const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), frei: new Map(), visum: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), von, bis };
+    const D = { ids, benutzer: new Map(), anst: new Map(), korr: new Map(), absch: new Map(), frei: new Map(), visum: new Map(), typen: new Map(), feier: new Map(), pers: new Map(), tage: new Map(), abs: new Map(), u50: new Map(), von, bis };
     if(!ids.length) return D;
     await Z.ladeCfg(sb);
     const [b, an, ko, ab, ty, fe, pp, fr, vi] = await Promise.all([
@@ -74,14 +76,17 @@
     pp.forEach(p => { if(!D.pers.has(p.benutzer_id)) D.pers.set(p.benutzer_id, []); D.pers.get(p.benutzer_id).push(p.id); });
     let v0 = von; ids.forEach(id => { const a = Z.anker(D, id, bis); if(a.datum && a.datum < v0) v0 = a.datum; }); D.ab = v0;
     const pids = [...D.pers.values()].flat();
-    const [tg, ae] = await Promise.all([
+    const [tg, ae, u5] = await Promise.all([
       alle(() => sb.from('zeit_tag').select('*').in('benutzer_id', ids).gte('tag', v0).lte('tag', bis).order('tag')),
       pids.length ? alle(() => sb.from('planer_einsatz').select('id,person_id,beginn,ende,titel').eq('art', 'absenz').in('person_id', pids)
-        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', v0 + 'T00:00:00').order('beginn')) : []]);
-    ids.forEach(i => { D.tage.set(i, new Map()); D.abs.set(i, []); });
+        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', v0 + 'T00:00:00').order('beginn')) : [],
+      pids.length ? alle(() => sb.from('planer_sperre').select('person_id,beginn,ende').eq('art', 'unfall50').in('person_id', pids)
+        .lt('beginn', Z.addS(bis, 1) + 'T23:59:59').gt('ende', v0 + 'T00:00:00')).catch(() => []) : []]);
+    ids.forEach(i => { D.tage.set(i, new Map()); D.abs.set(i, []); D.u50.set(i, []); });
     tg.forEach(r => D.tage.get(r.benutzer_id)?.set(r.tag, r));
     const pzb = new Map(); D.pers.forEach((l, bid) => l.forEach(p => pzb.set(p, bid)));
     ae.forEach(r => { const bid = pzb.get(r.person_id); if(bid) D.abs.get(bid).push({ s: new Date(r.beginn), e: new Date(r.ende), titel: r.titel || 'Abwesend' }); });
+    u5.forEach(r => { const bid = pzb.get(r.person_id); if(bid) D.u50.get(bid).push({ s: new Date(r.beginn), e: new Date(r.ende) }); });
     return D;
   };
 
@@ -118,6 +123,9 @@
       const t = D.typen.get(String(x.titel).toLowerCase()) || D.typen.get(String(x.titel).toLowerCase().split(/[\s(]/)[0]); const kar = /^krank/i.test(String(x.titel)) && Z.karenz(D, id).has(s);
       out.push({ name: kar ? x.titel + ' (Karenztag)' : x.titel, anteil: an, pm: Math.max(+x.s, +d0) >= +d0 + 6 * 36e5, w: kar ? 'kompensation' : t ? t.zeit_wirkung : 'bezahlt', karenz: kar }); });
     return out; };
+  // Unfall 50 %: Anteil vom Planer-Tag (06–18 Uhr), 0 = keiner
+  Z.u50Tag = (D, id, s) => { const d0 = Z.pd(s); d0.setHours(6, 0, 0, 0); const d1 = +d0 + 432e5 * 2; let an = 0;
+    (D.u50?.get(id) || []).forEach(x => { const ov = Math.min(+x.e, d1) - Math.max(+x.s, +d0); if(ov > 0) an += Math.round(ov / 432e5 * 4) / 4 || .25; }); return Math.min(1, an); };
   // Ein Tag: Soll, Ist, Gutschrift (Abwesenheit), Differenz, Ferientage, fehlt
   Z.tag = (D, id, s, start) => {
     const heute = Z.heute(), r = D.tage.get(id)?.get(s) || null, fei = D.feier.get(s) || null;
@@ -128,7 +136,9 @@
     o.soll = fei ? 0 : o.basis; const s0 = o.soll;
     o.abs = Z.absTag(D, id, s);
     const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / (Z.CFG.arbeitstage || 5) : Z.STD;
-    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') o.gut += m; else if(x.w === 'fix') o.gut += Z.STD * x.anteil; else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
+    let bez = 0; const u5 = Z.u50Tag(D, id, s); if(u5){ o.u50 = u5; bez += s0 * .5 * u5; }
+    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') bez += m; else if(x.w === 'fix') o.gut += Z.STD * x.anteil; else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
+    if(bez) o.gut += Math.max(0, Math.min(bez, o.soll - o.ist - o.gut));   // Krank/Unfall/Militär/Unfall 50 % + gearbeitet = höchstens Tagessoll
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
     const offen = Math.max(0, o.soll - o.gut - (o.komp || 0));   // Frei/Karenztag = nicht «fehlt», aber Minus
     if(r || s < heute) o.diff = o.ist + o.gut - o.soll; else o.diff = 0;
@@ -189,7 +199,7 @@
   Z.stempelkarte = (D, id, V, y, m) => {
     const M = Z.monat(D, id, V, y, m), b = D.benutzer.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const zeile = t => { const r = t.r, we = !t.basis && !r && !t.abs.length;
-      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + (Z.tm(r.beginn) >= 720 ? ' Vormittag' : ' Nachmittag') : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
+      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', t.u50 ? 'Unfall 50 %' : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + (Z.tm(r.beginn) >= 720 ? ' Vormittag' : ' Nachmittag') : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
       return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}"><td>${Z.tagTxt(t.d)}</td><td>${r && r.beginn ? r.beginn.slice(0, 5) : r ? esc(Z.zeitTxt(r)) : ''}</td><td>${r && r.ende ? r.ende.slice(0, 5) : ''}</td><td>${r && r.beginn ? Z.hm(r.znueni_min) : ''}</td><td>${r && r.beginn ? Z.hm(r.mittag_min) : ''}</td>`
         + `<td class="r">${r ? Z.hm(t.ist) : ''}</td><td class="r">${t.soll ? Z.hm(t.soll) : ''}</td><td class="r">${t.diff ? Z.hm(t.diff, true) : ''}</td><td>${t.fehlt ? 'fehlt · ' : ''}${esc(abw)}</td></tr>`; };
     return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Stempelkarte ${MON[m]} ${y} – ${esc(Z.name(b))}</title><style>
