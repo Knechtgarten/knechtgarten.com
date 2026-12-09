@@ -651,6 +651,10 @@ const pjGFort = g => { const ps = S.pz.filter(p => p.gruppe_id === g.id).sort((a
 const pjVor = p => { const l = S.listen?.find(x => x.id === p.liste_id); return l?.art_id === 'projekt' ? l.titel + ': ' : ''; }; // Kunde vor Projekt-Schritten (Wann?)
 const pjBoard = () => S.boards.find(b => b.typ === 'projekte');
 const ofBoard = () => S.boards.find(b => b.typ === 'offerten');
+// Listen mit Kunde + Drive-Ablage: Offerten und «Planungen» (eigener Typ seit 2026-12-09, ohne Offerten-Logik wie Überarbeiten/Erinnerungen)
+const KL = a => a === 'offerte' || a === 'planung';
+// Name fest (nicht umbenennbar) bei allen Kacheln mit Sonderfunktion; löschen bleibt wie bisher (fixListe)
+const nameFix = l => fixListe(l) || ['mail', 'offerte', 'planung', 'besprechen'].includes(l.art_id);
 const fixListe = l => l.art_id === 'projekt' || l.art_id === 'projekte_dringend' || l.art_id === 'garantie' || l.art_id === 'team' || l.art_id === 'notizen' || l.art_id === 'sammel' || l.art_id === 'unsortiert' || OF(l.art_id);
 const unsortiertListe = () => S.listen.find(l => l.art_id === 'unsortiert'); // Eingangs-Listen: fester Name, nicht löschbar
 const CHANCE = ['offen', 'tief', 'mittel', 'hoch'];
@@ -1091,7 +1095,7 @@ function listHtml(l){
     // Erfassen wie in Wann?: Plus im Kopf öffnet oben ein Feld mit Mikrofon (Team-box und Offerten-Board: kein Erfassen – Offerten kommen nur über «Offerte zugestellt»)
     const erfassbar = !(l.art_id === 'team' || l.art_id === 'mail' || l.art_id === 'projekte_dringend' || OF(l.art_id)) /* «Mails» nur übers Mail-Postfach */, wort = l.art_id === 'notizen' ? 'Notiz' : 'Pendenz';
     // Mit Gruppen: Plus im grauen Gruppenbalken UND im Kopf (dort zuerst Gruppe wählen) – alle normalen Listen gleich (Stefan 2026-12-09)
-    const gPlus = erfassbar && gs.length && l.art_id !== 'offerte';
+    const gPlus = erfassbar && gs.length && !KL(l.art_id);
     kopf = `<div class="lh${zu || hellAuf(listFarbe(l)) ? ' hell' : ''}" data-drag="${l.id}" style="background:${listFarbe(l)}"><button class="tog" data-tog="${l.id}" aria-label="Auf-/zuklappen">${K('chev')}</button>${A(a.icon)}<b>${esc(l.titel)}${l.zu && sortiert(l).length ? ` <span class="plz">${sortiert(l).length}</span>` : ""}</b>${erfassbar ? `<button class="kg-ibtn lplus" data-plus="${l.id}" aria-label="Neue ${wort} in ${esc(l.titel)}" title="Neue ${wort}">${K('plus')}</button>` : ''}${l.art_id === 'offerte' && S.board?.typ === 'person' && ofBoard() ? `<button class="kg-ibtn ofnach${S.ofNach ? ' an' : ''}" data-ofnach="1" title="${S.ofNach ? S.ofNach + ' Offerten zum Nachfassen – ' : ''}Meine Offerten öffnen" aria-label="Meine Offerten öffnen">${A('telefon')}${S.ofNach ? `<i>${S.ofNach}</i>` : ''}</button>` : ''}<button class="kg-ibtn" data-set="${l.id}" aria-label="Liste einstellen">${K('gear')}</button></div>`;
     // Gruppentitel = Trenner: Titel und Pendenzen in einer Reihenfolge, alles unter einem Titel gehört zu dieser Gruppe
     let akt = null;
@@ -1099,10 +1103,10 @@ function listHtml(l){
     const ofAlle = istOfferten() && !S.ofMeine && OF(l.art_id) && !gs.length; let vorP;
     const folge = ofAlle ? ps.slice().sort((a, b) => name(ofVon(a)).localeCompare(name(ofVon(b)), 'de') || a.sortierung - b.sortierung).map(p => ({ p, s: p.sortierung }))
       : [...ps.map(p => ({ p, s: p.sortierung })), ...gs.map(g => ({ g, s: g.sortierung }))].sort((a, b) => a.s - b.s || (a.g ? -1 : 1));
-    const offen = S.addOffen === l.id && erfassbar, mitG = offen && gs.length && l.art_id !== 'offerte', wahl = mitG ? S.addG : '';
+    const offen = S.addOffen === l.id && erfassbar, mitG = offen && gs.length && !KL(l.art_id), wahl = mitG ? S.addG : '';
     const eingabe = `<div class="zadd"><input type="text" id="add-${l.id}" placeholder="Neue ${wort} …" aria-label="Neue ${wort} in ${esc(l.titel)}"><button class="kg-ibtn${recZiel === 'add-' + l.id ? ' on' : ''}" data-mic="add-${l.id}" aria-label="Sprechen" title="Sprechen">${K('mikrofon')}</button><button class="kg-ibtn zok" data-zok="${l.id}" aria-label="Speichern" title="Speichern">${K('check')}</button></div>`;
     const gIn = offen && wahl ? wahl : null; // Feld am Ende dieser Gruppe
-    body = (offen && l.art_id === 'offerte' ? `<div class="zadd zkunde vset" data-zk="${l.id}"></div>`
+    body = (offen && KL(l.art_id) ? `<div class="zadd zkunde vset" data-zk="${l.id}"></div>`
       /* Plus oben bei Listen mit Gruppen: gleich schreiben, Pendenz kommt ohne Gruppe über die erste Gruppe (Stefan 2026-12-09, keine Gruppenknöpfe) */
       : offen && !gIn ? eingabe : '')
       + `<div class="cards" data-drop="${l.id}">${folge.map(x => { let vor = '';
@@ -1422,13 +1426,13 @@ function detHtml(){
   return `<aside class="det ${S.ein.oeffnen}" role="dialog" aria-label="Pendenz">
     <div class="hd"><span class="ty" style="background:${kopfFarbe}" title="${esc(l.titel)}">${A(a.icon)}</span><textarea id="dtxt" rows="1" aria-label="Titel">${esc(p.titel)}</textarea>${vonWer && (S.board.typ !== 'person' || vonWer !== WER()) ? `<span class="vonk">${kuerzel(vonWer)}von ${esc(name(vonWer).split(' ')[0])}</span>` : ''}<button class="kg-ibtn" data-close aria-label="Schliessen">${K('x')}</button></div>
     <!-- Zeit-Auswahl Heute/Woche/Monat/Irgendwann entfernt (Stefan 2026-12-03): terminiert wird im Rad «Wann?» -->
-    ${l.art_id === 'offerte' || OF(l.art_id) ? `<div class="ofrow okrow"><span class="small muted">Kunde</span><div id="dkunde" class="vset"></div></div>` : ''}
+    ${KL(l.art_id) || OF(l.art_id) ? `<div class="ofrow okrow"><span class="small muted">Kunde</span><div id="dkunde" class="vset"></div></div>` : ''}
     ${OF(l.art_id) ? `<div class="ofrow"><span class="small muted">Chance</span><div class="seg" role="group" aria-label="Chance">${[1,2,3,0].map(c => `<button data-dchance="${c}" aria-pressed="${(p.chance || 0) === c}">${c ? `<span class="chance c${c}"><i></i><i></i><i></i></span>` : ''}${CHANCE[c]}</button>`).join('')}</div>
       ${l.art_id === 'of_meldet' || l.art_id === 'of_aufgeschoben' ? `<label class="small muted" for="dwieder">Wieder anschauen am</label><input type="date" id="dwieder" value="${esc(p.wieder_am || '')}">` : ''}</div>` : ''}
     ${istOfferten() && p.offerte_status === 'zugesagt' ? `<div class="ofrow"><span class="small muted">Auftrag</span><span class="small">${(p.vorrat_offerte_ids || []).length + (p.vorrat_easybill || []).length} Offerte(n)${p.vorrat_zusatz_tage ? ` + ${p.vorrat_zusatz_tage} T zusätzlich` : ''} · ${p.eingeplant_am || p.planer_einsatz_id ? 'eingeplant' : S.vorrat.has(p.id) ? 'im Vorrat' : 'noch nicht im Planer'}</span><span class="sp" style="flex:1"></span><button type="button" class="btn btn-ghost" data-vorrat="${p.id}">${S.vorrat.has(p.id) || p.eingeplant_am || p.planer_einsatz_id ? 'Offerten &amp; Zeit anpassen' : 'In den Vorrat'}</button></div>` : ''}
     <div class="ed">${editorHtml('det', p.notiz, 'Notiz schreiben …')}</div>
     <div class="strip"><div class="lab">${K('check', 13)}Checkliste</div><div class="chk" data-chk="${p.id}">${chkHtml(p.id)}</div></div>
-    ${l.art_id === 'offerte' || OF(l.art_id) ? `<div class="strip"><div class="lab">${K('foto', 13)}Fotos und Dateien im Drive</div><div class="drvz" id="drv">${!p.kunde_id ? '<span class="small muted">Zuerst den Kunden wählen – die Dateien kommen in seinen Ordner im Google Drive.</span>'
+    ${KL(l.art_id) || OF(l.art_id) ? `<div class="strip"><div class="lab">${K('foto', 13)}Fotos und Dateien im Drive</div><div class="drvz" id="drv">${!p.kunde_id ? '<span class="small muted">Zuerst den Kunden wählen – die Dateien kommen in seinen Ordner im Google Drive.</span>'
       : GOOGLE_OK === false ? '<button type="button" class="btn btn-ghost" data-gverb>Google Drive verbinden</button>'
       : `<label class="btn btn-ghost">${K('upload', 14)}Dateien hochladen<input type="file" id="ddrive" multiple hidden></label><a class="small" id="dordner" href="#" target="_blank" rel="noopener" hidden>Kundenordner öffnen</a><span class="small muted" id="dstatus"></span>`}</div></div>
     ${rest.length ? `<div class="strip"><div class="lab">${K('foto', 13)}Ältere Dateien an der Karte</div><div class="tiles">${rest.map(dateiTile).join('')}</div></div>` : ''}` : `<div class="strip"><div class="lab">${K('foto', 13)}Fotos und Dateien</div><div class="tiles">${rest.map(dateiTile).join('')}<label class="fadd" title="Fotos oder Dateien hinzufügen">${K('plus')}<input type="file" id="dupload" multiple hidden></label></div></div>`}
@@ -1465,7 +1469,7 @@ function zeichneOver(){
   if(S.zpick){ const p = S.pz.find(x => x.id === S.zpick.id); if(p) h += `<div class="pop" style="left:${S.zpick.x}px;top:${S.zpick.y}px">${[1,0].map(z => `<button class="zopt" data-zset="${z}" aria-pressed="${p.zeit === z}"><i style="background:${z ? ZEIT[z].c : '#fff'}"></i>${z ? ZEIT[z].t : 'Irgendwann'}</button>`).join('')}</div>`; }
   if(S.pop){ const l = listeById(S.pop), el = document.querySelector(`[data-list="${S.pop}"]`); if(l && el){ const r = el.getBoundingClientRect();
     h += `<div class="pop" style="width:260px;left:${Math.max(8, Math.min(innerWidth - 270, r.right - 260))}px;top:${Math.min(innerHeight - 260, r.top + 40)}px">
-      ${fixListe(l) ? `<div class="fld"><label>Name</label><div class="small"><b>${esc(l.titel)}</b> <span class="muted">– ${l.art_id === 'projekt' ? 'aus dem Kontakt' : 'fester Name'}</span></div></div>` : `<div class="fld"><label for="lname">Name</label><input type="text" id="lname" value="${esc(l.titel)}"></div>`}
+      ${nameFix(l) ? `<div class="fld"><label>Name</label><div class="small"><b>${esc(l.titel)}</b> <span class="muted">– ${l.art_id === 'projekt' ? 'aus dem Kontakt' : 'fester Name'}</span></div></div>` : `<div class="fld"><label for="lname">Name</label><input type="text" id="lname" value="${esc(l.titel)}"></div>`}
       <div class="fld"><label for="gname">Gruppe hinzufügen</label><div class="row"><input type="text" id="gname" placeholder="Gruppenname" style="flex:1;min-width:0"><button class="kg-ibtn" data-gadd aria-label="Gruppe hinzufügen">${K('plus')}</button></div></div>
       ${S.gruppen.filter(g => g.liste_id === l.id).map(g => `<div class="row small"><input type="text" class="sp" style="min-width:0" id="gn-${g.id}" data-gname="${g.id}" value="${esc(g.titel)}" aria-label="Gruppenname"><button class="kg-ibtn danger" data-gdel="${g.id}" aria-label="Gruppe ${esc(g.titel)} löschen">${K('trash')}</button></div>`).join('')}
       ${S.delListe ? `<div class="confirm">Liste mit allen Pendenzen löschen?<span class="sp"></span><button class="btn btn-ghost" data-ldelno>Nein</button><button class="btn btn-danger" data-ldelyes>Löschen</button></div>` : ''}
@@ -1706,7 +1710,7 @@ async function neuePendenz(l, titel, gruppe_id = null, extra = {}){
   const { data, error } = await sb.from('pendenz').insert({ liste_id: l.id, gruppe_id, titel, zeit: l.zeit || 0, sortierung: max + 1, erstellt_von: ME, ...(OF(l.art_id) ? { offerte_von: WER() } : {}), ...rot, ...extra }).select().single();
   if(error) return fehler(error, 'Erfassen');
   S.pz.push(data);
-  if(l.art_id === 'offerte'){ S.addOffen = null; S.sel = data.id; zeichne(); setTimeout(() => { const t = $('dtxt'); if(data.kunde_id && t){ t.focus(); t.select(); } else $('dkq')?.focus(); }, 50); return; } // neue Offerte: Titel (Kunde schon gewählt) bzw. Kunde erfassen
+  if(KL(l.art_id)){ S.addOffen = null; S.sel = data.id; zeichne(); setTimeout(() => { const t = $('dtxt'); if(data.kunde_id && t){ t.focus(); t.select(); } else $('dkq')?.focus(); }, 50); return; } // neue Offerte: Titel (Kunde schon gewählt) bzw. Kunde erfassen
   zeichne();
 }
 // Zeit setzen; gehört die Pendenz direkt zu einer Zeitliste, wandert sie in die passende (ohne Liste geht «Irgendwann» nicht)
@@ -2566,7 +2570,7 @@ function platzIn(lid, gid){
 async function zaddSpeichern(id, schliessen){
   if(zSpeichert) return; const i = $('add-' + id), v = i?.value.trim();
   zSpeichert = true; try { if(v){ i.value = ''; const l = listeById(id);
-      if(S.addOffen === id && l.art_id !== 'garantie' && l.art_id !== 'offerte' && S.gruppen.some(g => g.liste_id === id)){ const g = S.addG ?? ''; await neuePendenz(l, v, g, { sortierung: platzIn(id, g) }); }
+      if(S.addOffen === id && l.art_id !== 'garantie' && !KL(l.art_id) && S.gruppen.some(g => g.liste_id === id)){ const g = S.addG ?? ''; await neuePendenz(l, v, g, { sortierung: platzIn(id, g) }); }
       else if(l.art_id === 'garantie') await neuePendenz(l, v, null, { kunde_id: S.gKunde?.id || null });
       else await neuePendenz(l, v); } } finally { zSpeichert = false; }
   if(schliessen){ if(S.addOffen === id){ S.addOffen = null; S.addG = undefined; zeichne(); } } else $('add-' + id)?.focus();
