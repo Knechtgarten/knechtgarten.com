@@ -12,7 +12,9 @@
    Ergänzt 2026-12-09: Unfall 50 % (planer_sperre art 'unfall50', grauer Rahmen) = Gutschrift 50 % vom Tagessoll. Bezahlte Absenzen (Krank, Unfall, Militär, Unfall 50 %)
    zusammen mit der gearbeiteten Zeit höchstens bis zum Tagessoll – nie Überzeit daraus.
    Ergänzt 2026-12-10 (Abgleich TimeRocket): Krank 50 % (planer_sperre art 'krank50') wie Unfall 50 %. Fixtag/Schule/Kurs = 8:24, aber höchstens das Tagessoll,
-   sobald dieses über 0 liegt (halber Tag bei Teilzeit = 4:12). Karenztage für alle gleich (Einstellungen › Zeit). */
+   sobald dieses über 0 liegt (halber Tag bei Teilzeit = 4:12). Karenztage für alle gleich (Einstellungen › Zeit).
+   Ergänzt 2026-12-10: Fixtage (Schule, Kurs, Bezahlt frei = Wirkung 'fix') zählen NUR vom Handy; im Planer sind sie nur Planung
+   (vorher doppelt: Planer-Gutschrift + Handy). Steht's im Planer und fehlt auf dem Handy → Tag «fehlt». */
 (function(){
   const Z = window.KGZeit = {};
   const pad = n => String(n).padStart(2, '0');
@@ -47,7 +49,8 @@
   Z.fixTag = basis => basis > 0 ? Math.min(Z.STD, basis) : Z.STD;   // Fixtag: 8:24, höchstens das Tagessoll (wenn > 0)
   Z.fixMin = (r, basis) => r && r.fix ? Math.round(Z.fixTag(basis) * (+r.fix_anteil || 0)) : 0;
   Z.ist = (r, basis) => r ? Z.arbeit(r) + Z.fixMin(r, basis) : 0;
-  Z.FIX = { schule: 'Schule', kurs: 'Kurs', ausflug: 'Ausflug' };
+  Z.FIX = { schule: 'Schule', kurs: 'Kurs', ausflug: 'Ausflug', bezahlt: 'Bezahlt frei' };
+  Z.FIX_GRUND = ['Umzug', 'Hochzeit', 'Geburt', 'Todesfall', 'Vaterschaft'];   // «Bezahlt frei»: Grund kommt in die Notiz
   // Kurztext eines erfassten Tages: «07:00–17:00» / «Kurs» / «Schule ½ · 13:00–17:00» / «Abwesend»
   Z.zeitTxt = r => { if(!r) return ''; if(r.abwesend) return 'Abwesend';
     const z = r.beginn && r.ende ? `${r.beginn.slice(0, 5)}–${r.ende.slice(0, 5)}` : '', f = r.fix ? Z.FIX[r.fix] + (+r.fix_anteil < 1 ? (r.beginn && Z.tm(r.beginn) >= 720 ? ' Vormittag' : ' Nachmittag') : '') : '';
@@ -140,7 +143,7 @@
     o.abs = s0 > 0 ? Z.absTag(D, id, s) : [];   // Wochenende/Feiertag: Absenz zählt nicht (keine Ferientage, keine Fixtag-Gutschrift) und wird nicht gezeigt (2026-12-09)
     const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / (Z.CFG.arbeitstage || 5) : Z.STD;
     let bez = 0; const u5 = s0 > 0 ? Z.u50Tag(D, id, s) : 0; if(u5){ o.u50 = u5; o.u50n = Z._u50n; bez += s0 * .5 * u5; }
-    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') bez += m; else if(x.w === 'fix') o.gut += Z.fixTag(o.basis) * x.anteil; else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
+    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') bez += m; /* 'fix' = nur Planung, zählt vom Handy */ else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
     if(bez) o.gut += Math.max(0, Math.min(bez, o.soll - o.ist - o.gut));   // Krank/Unfall/Militär/Unfall 50 % + gearbeitet = höchstens Tagessoll
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
     const offen = Math.max(0, o.soll - o.gut - (o.komp || 0));   // Frei/Karenztag = nicht «fehlt», aber Minus

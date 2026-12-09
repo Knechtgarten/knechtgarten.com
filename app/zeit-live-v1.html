@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=126"></script>
-<script src="/kg-zeit.js?v=12"></script>
+<script src="/kg-zeit.js?v=13"></script>
 <title>Zeit – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#323E4E">
@@ -282,7 +282,7 @@ const sperrInfo = (s, ok) => !ok ? `<p class="info rot">${gesperrt(s) ? `Das Jah
 function loeschKnopf(r){ const del = $('del'); if(!del) return;
   del.onclick = async () => { if(!del.classList.contains('sicher')){ del.classList.add('sicher'); toast('Nochmals tippen zum Löschen'); setTimeout(() => del.classList.remove('sicher'), 3000); return; }
     const { error } = await sb.from('zeit_tag').delete().eq('id', r.id); if(error) return fehler(error, 'Löschen'); zu(); toast('Gelöscht'); zeige(); }; }
-const vollAbwesend = t => t.abs.reduce((x, a) => x + a.anteil, 0) >= 1;
+const vollAbwesend = t => t.abs.filter(a => a.w !== 'fix').reduce((x, a) => x + a.anteil, 0) >= 1;   // Schule/Kurs/Bezahlt frei im Planer = nur Planung, erfasst wird hier
 // Erfassen: Arbeit (Zeitachse) oder Fixtag (Schule/Kurs/Ausflug, ganzer = fix 8:24 / halber Tag + Zeitachse) – 2026-12-09
 function oeffne(s){
   const t = Z.tagV(D, B, V, s), r = t.r, ok = darfAendern(s);
@@ -291,12 +291,15 @@ function oeffne(s){
   const w = r && r.beginn ? { b: Z.tm(r.beginn), e: Z.tm(r.ende), z: r.znueni_min, m: r.mittag_min } : letzter();
   // Halber Fixtag: Vormittag (Arbeit danach 13–17) oder Nachmittag (Arbeit davor 7–12); gespeichert als fix_anteil 0.5, welche Hälfte ergibt sich aus den Zeiten
   const F = { m: r && r.fix ? 'fix' : 'arbeit', fix: r?.fix || null, h: r && r.fix && +r.fix_anteil === .5 ? (Z.tm(r.beginn) >= 12 * 60 ? 'vm' : 'nm') : 'ganz' };
+  const pl = !r && t.abs.find(x => x.w === 'fix'), plK = pl && Object.keys(Z.FIX).find(k => String(pl.name).toLowerCase().startsWith(Z.FIX[k].toLowerCase()));   // im Planer geplant → vorwählen
+  if(plK){ F.m = 'fix'; F.fix = plK; F.h = pl.anteil < 1 ? (pl.pm ? 'nm' : 'vm') : 'ganz'; }
   const anteil = () => F.h === 'ganz' ? 1 : .5;
   const sh = $('sh');
   sh.innerHTML = tagKopf(s, r, ok) + `
     ${t.fei || t.abs.length || t.u50 ? `<div>${chips(t)}</div>` : ''}${sperrInfo(s, ok)}
     <div class="seg" id="seg"><button type="button" data-m="arbeit">Arbeit</button><button type="button" data-m="fix">Fixtag</button></div>
     <div id="fixw"><div class="wahl" id="fart">${Object.entries(Z.FIX).map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join('')}</div>
+      <div class="wahl" id="fgr" style="flex-wrap:wrap">${Z.FIX_GRUND.map(g => `<button type="button" data-g="${g}" style="flex:1 1 30%;font-size:13.5px;padding:8px 4px">${g}</button>`).join('')}</div>
       <div class="wahl" id="fant"><button type="button" data-a="ganz">Ganzer Tag</button><button type="button" data-a="vm">Vormittag</button><button type="button" data-a="nm">Nachmittag</button></div></div>
     <div class="achse" id="achse">
       <div class="az"><span class="pt"></span><b>Beginn</b>${rad('b', '', ZEITEN, w.b, Z.tt)}</div>
@@ -313,12 +316,14 @@ function oeffne(s){
   const wert = k => W[k][Math.max(0, Math.min(W[k].length - 1, P[k]))];
   const mitZeit = () => F.m === 'arbeit' || F.h !== 'ganz';
   const arbeit = () => wert('e') - wert('b') - wert('z') - wert('m');
-  const rechne = () => { const a = mitZeit() ? arbeit() : 0, f = F.m === 'fix' ? Math.round(Z.STD * anteil()) : 0, el = $('erg'), schlecht = mitZeit() && a <= 0;
+  const rechne = () => { const a = mitZeit() ? arbeit() : 0, f = F.m === 'fix' ? Math.round(Z.fixTag(t.basis) * anteil()) : 0, el = $('erg'), schlecht = mitZeit() && a <= 0;
     el.classList.toggle('falsch', schlecht); el.querySelector('b').textContent = schlecht ? 'Ende prüfen' : Z.hm(a + f); return schlecht ? 0 : a + f; };
   const ansicht = () => {
     sh.querySelectorAll('#seg [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === F.m));
     sh.querySelectorAll('#fart [data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === F.fix));
     sh.querySelectorAll('#fant [data-a]').forEach(b => b.classList.toggle('on', b.dataset.a === F.h));
+    $('fgr').style.display = F.m === 'fix' && F.fix === 'bezahlt' ? '' : 'none';
+    sh.querySelectorAll('#fgr [data-g]').forEach(b => b.classList.toggle('on', $('notiz').value.trim() === b.dataset.g));
     $('fixw').style.display = F.m === 'fix' ? '' : 'none'; $('fixw').classList.toggle('voll', F.h === 'ganz');
     $('achse').style.display = mitZeit() ? '' : 'none';
     if(mitZeit()) sh.querySelectorAll('.rw').forEach(el => { el.scrollTop = P[el.dataset.k] * 44; });   // erst sichtbar, dann Rad stellen
@@ -332,13 +337,15 @@ function oeffne(s){
   sh.querySelectorAll('.st button').forEach(btn => btn.onclick = () => { const k = btn.closest('.st').dataset.k; P[k] = Math.max(0, Math.min(W[k].length - 1, P[k] + +btn.dataset.d)); pZeig(); rechne(); });
   sh.querySelectorAll('#seg [data-m]').forEach(b => b.onclick = () => { if(!ok) return; F.m = b.dataset.m; ansicht(); });
   sh.querySelectorAll('#fart [data-f]').forEach(b => b.onclick = () => { if(!ok) return; F.fix = b.dataset.f; ansicht(); });
+  sh.querySelectorAll('#fgr [data-g]').forEach(b => b.onclick = () => { if(!ok) return; $('notiz').value = b.dataset.g; ansicht(); });
   const setz = (b, e, z, m) => { P.b = Math.max(0, ZEITEN.indexOf(b)); P.e = Math.max(0, ZEITEN.indexOf(e)); P.z = Math.max(0, ZNUENI.indexOf(z)); P.m = Math.max(0, MITTAG.indexOf(m)); pZeig(); };
   sh.querySelectorAll('#fant [data-a]').forEach(b => b.onclick = () => { if(!ok) return; F.h = b.dataset.a;
     if(F.h === 'vm') setz(13 * 60, 17 * 60, 0, 0); else if(F.h === 'nm') setz(7 * 60, 12 * 60, 15, 0); ansicht(); });
-  pZeig(); requestAnimationFrame(ansicht);
+  pZeig(); if(plK && F.h === 'vm') setz(13 * 60, 17 * 60, 0, 0); else if(plK && F.h === 'nm') setz(7 * 60, 12 * 60, 15, 0); requestAnimationFrame(ansicht);
   $('zu').onclick = zu; loeschKnopf(r);
   if($('ok')) $('ok').onclick = async () => {
-    if(F.m === 'fix' && !F.fix) return toast('Schule, Kurs oder Ausflug wählen', true);
+    if(F.m === 'fix' && !F.fix) return toast('Schule, Kurs, Ausflug oder Bezahlt frei wählen', true);
+    if(F.m === 'fix' && F.fix === 'bezahlt' && !$('notiz').value.trim()) return toast('Grund wählen (Umzug, Hochzeit …)', true);
     const n = rechne(); if(!n) return toast('Ende muss nach Beginn + Pausen sein', true);
     const z = mitZeit(), row = { benutzer_id: B, tag: s, beginn: z ? Z.tt(wert('b')) : null, ende: z ? Z.tt(wert('e')) : null, znueni_min: z ? wert('z') : 0, mittag_min: z ? wert('m') : 0,
       fix: F.m === 'fix' ? F.fix : null, fix_anteil: F.m === 'fix' ? anteil() : 0, abwesend: false, notiz: $('notiz').value.trim() || null };
