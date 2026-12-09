@@ -454,6 +454,19 @@ body.ohnelisten [data-set]{display:none;}
 .ebody h3{font-size:15px;margin:6px 0 2px;} .ebody p{margin:0 0 4px;} .ebody ul,.ebody ol{margin:2px 0 6px;padding-left:20px;}
 .ebody a{color:#2E6A9A;} .ebody img{max-width:100%;border-radius:6px;}
 .strip{display:flex;flex-direction:column;gap:6px;}
+/* Checkliste (2026-12-09) */
+.chk{display:flex;flex-direction:column;gap:1px;}
+.chkz{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 6px;border-radius:6px;} .chkz:hover{background:#F5F7F9;}
+.chkz.gelb,.chkz.gelb:hover{background:#FAEBB0;} .chkz.rot,.chkz.rot:hover{background:#F4CDD5;}
+.chkz .pjchk{margin:0;} .chkz.neu .pjchk{opacity:.45;cursor:default;}
+.chkz .ct{all:unset;flex:1;min-width:0;font-size:13px;color:#323E4E;} .chkz.neu .ct::placeholder{color:#8B9097;}
+.chkz.erl .ct{text-decoration:line-through;color:var(--muted);}
+.chkp{all:unset;box-sizing:border-box;cursor:pointer;flex:none;width:12px;height:12px;border-radius:50%;border:1.5px solid #C5CDD6;background:#fff;} .chkp:hover{border-color:#323E4E;}
+.chkp.gelb{background:#FAEBB0;border-color:#8B9097;} .chkp.rot{background:#F4CDD5;border-color:#8B9097;}
+.chkn{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;} .chkn.voll{color:#5F8A6B;}
+.pjoffn{margin:0 0 6px;padding:6px 8px;border-radius:8px;background:#F5F7F9;display:flex;flex-direction:column;gap:4px;}
+.pjoffn .lab{display:flex;align-items:center;gap:5px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;}
+.pjoffnt{font-size:12.5px;color:#323E4E;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
 .strip .lab{display:flex;align-items:center;gap:6px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;}
 .strip .lab svg{width:13px;height:13px;}
 .tiles{display:flex;gap:6px;flex-wrap:wrap;}
@@ -887,11 +900,13 @@ async function ladeBoard(){ const nrB = ++ladeNrB;
   // Projekte: nur laufende Projekte; «Meine Projekte» = ich bin Projektleiter. Offerten des Projekts für die Zeile unter dem Titel
   S.projekte = {};
   if(istProjekte()){ const pids = ls.map(l => l.projekt_id).filter(Boolean);
-    const { data: pr } = pids.length ? await sb.from('projekt').select('id,kunde_id,projektleiter_id,archiviert_am,offerte_ids,zugesagt_am').in('id', pids) : { data: [] };
+    const { data: pr } = pids.length ? await sb.from('projekt').select('id,kunde_id,projektleiter_id,archiviert_am,offerte_ids,zugesagt_am,pendenz_id').in('id', pids) : { data: [] };
     (pr || []).forEach(p => S.projekte[p.id] = p);
     const oids = [...new Set((pr || []).flatMap(p => p.offerte_ids || []))], kids = [...new Set((pr || []).map(p => p.kunde_id).filter(Boolean))];
-    const [{ data: of }, { data: kd }] = await Promise.all([oids.length ? sb.from('offerte').select('id,titel,offertnummer,offertentyp(berechnungsmodell)').in('id', oids) : { data: [] },
-      kids.length ? sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids) : { data: [] }]);
+    const opz = (pr || []).map(p => p.pendenz_id).filter(Boolean); /* Notiz der Offerten-Pendenz, oben in der Projekt-Kachel (2026-12-09) */
+    const [{ data: of }, { data: kd }, { data: on }] = await Promise.all([oids.length ? sb.from('offerte').select('id,titel,offertnummer,offertentyp(berechnungsmodell)').in('id', oids) : { data: [] },
+      kids.length ? sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', kids) : { data: [] }, opz.length ? sb.from('pendenz').select('id,notiz').in('id', opz) : { data: [] }]);
+    S.pjOffNotiz = Object.fromEntries((on || []).map(x => [x.id, x.notiz]));
     S.pjOfferten = Object.fromEntries((of || []).map(o => [o.id, o]));
     S.pjKunden = Object.fromEntries((kd || []).map(k => [k.id, k]));
     for(let i = ls.length - 1; i >= 0; i--){ const p = S.projekte[ls[i].projekt_id]; if(!p || p.archiviert_am || (S.ofMeine && p.projektleiter_id !== WER())) ls.splice(i, 1); } }
@@ -979,8 +994,11 @@ async function ladeBoard(){ const nrB = ++ladeNrB;
   // zum Schluss gleichzeitig: Kundennamen (Garantie, Karten) und Dateien
   const kcids = [...new Set(S.pz.map(p => p.kunde_id).filter(id => id && !KUNDE_CACHE[id]))], pids = S.pz.map(p => p.id), teile = [];
   for(let i = 0; i < pids.length; i += 200) teile.push(sb.from('pendenz_datei').select('*').in('pendenz_id', pids.slice(i, i + 200)));
+  const ppids = [...new Set([...pids, ...Object.values(S.projekte || {}).map(p => p.pendenz_id).filter(Boolean)])], pteile = [];
+  for(let i = 0; i < ppids.length; i += 200) pteile.push(sb.from('pendenz_punkt').select('*').in('pendenz_id', ppids.slice(i, i + 200)));
   const [rgk, rkc, ...rd] = await Promise.all([gkids.length ? sb.from('kunde').select('id,name,vorname,nachname,firma').in('id', gkids) : { data: [] },
-    kcids.length ? sb.from('kunde').select('id,name,strasse,plz,ort').in('id', kcids) : { data: [] }, ...teile]);
+    kcids.length ? sb.from('kunde').select('id,name,strasse,plz,ort').in('id', kcids) : { data: [] }, ...teile, ...pteile]);
+  S.punkte = rd.slice(teile.length).flatMap(r => r.data || []); rd.length = teile.length;
   if(gkids.length) S.pjKunden = { ...(S.pjKunden || {}), ...Object.fromEntries((rgk.data || []).map(k => [k.id, k])) };
   (rkc.data || []).forEach(k => KUNDE_CACHE[k.id] = k);
   S.dateien = rd.flatMap(r => r.data || []);
@@ -1028,6 +1046,7 @@ function pdHtml(p, opt = {}){
   if(p.datum && p.datum > heuteStr() && !opt.zeit) ind.push(`<span class="wdat" title="Auf diesen Tag gelegt">${esc(tagKurz(p.datum))}</span>`);
   if(p.datum_seit && p.datum && p.datum_seit < p.datum) ind.push(`<span class="seit" title="Liegt schon seit ${esc(tagKurz(p.datum_seit))} – wandert jeden Tag mit">seit ${esc(tagKurz(p.datum_seit))}</span>`);
   if(p.notiz && p.notiz.replace(/<[^>]*>/g, '').trim()) ind.push(K('notiz', 12));
+  { const ck = chkVon(p.id); if(ck.length) ind.push(chkZahl(p.id)); }
   if(fs.some(d => d.art !== 'mail')) ind.push(K('foto', 12));
   if(p.planer_einsatz_id) ind.push(`<span title="Im Einsatzplaner">${K('kalender', 12)}</span>`);
   // gemeinsames Board: keine Zeit, vorne der Anfangsbuchstabe der Person im Ring (bei «Meine Offerten» nicht nötig);
@@ -1116,6 +1135,9 @@ function listHtml(l){
     // Offerten und Kontakt als Symbole im Balken (keine eigene Zeile, spart Platz – 2026-12-03); Offerten-Symbol öffnet eine kleine Liste
     kopf = kopf.replace(/(<button class="kg-ibtn" data-set=)/, (ofs.length ? `<button type="button" class="kg-ibtn pjhic" data-pjoffl="${l.id}" title="Offerten anzeigen" aria-label="Offerten anzeigen">${A('dok')}</button>` : '')
       + (pr.kunde_id ? `<a class="kg-ibtn pjhic" href="tool-d-kunden-live-v1.html?kunde=${pr.kunde_id}" title="Kontakt öffnen" aria-label="Kontakt öffnen">${A('person')}</a>` : '') + '$1');
+    /* oben: Notiz + Checkliste der Offerten-Pendenz (dieselben Daten, keine Kopie – 2026-12-09) */
+    { const oz = pr.pendenz_id, nz = oz ? notizText(S.pjOffNotiz?.[oz] || '').trim() : '';
+      if(istProjekte() && oz && (nz || chkVon(oz).length)) body = `<div class="pjoffn"><div class="lab">${K('notiz', 12)}Aus der Offerte</div>${nz ? `<div class="pjoffnt" title="${esc(nz)}">${esc(nz)}</div>` : ''}<div class="chk" data-chk="${oz}">${chkHtml(oz)}</div></div>` + body; }
     // Ganz unten «Projekt abschliessen» (2026-12-07) – grün umrandet, sobald die Pflicht-Punkte erledigt sind
     if(istProjekte() && l.projekt_id){ const of = pjPflichtOffen(l);
       body += `<button type="button" class="pjabbar${of.length ? '' : ' bereit'}" data-pjab="${l.projekt_id}" title="${of.length ? 'Noch offen: ' + esc(of.map(p => p.titel).join(', ')) : 'Pflicht-Punkte erledigt'}">${K('archiv', 14)} Projekt abschliessen</button>`; }
@@ -1405,6 +1427,7 @@ function detHtml(){
       ${l.art_id === 'of_meldet' || l.art_id === 'of_aufgeschoben' ? `<label class="small muted" for="dwieder">Wieder anschauen am</label><input type="date" id="dwieder" value="${esc(p.wieder_am || '')}">` : ''}</div>` : ''}
     ${istOfferten() && p.offerte_status === 'zugesagt' ? `<div class="ofrow"><span class="small muted">Auftrag</span><span class="small">${(p.vorrat_offerte_ids || []).length + (p.vorrat_easybill || []).length} Offerte(n)${p.vorrat_zusatz_tage ? ` + ${p.vorrat_zusatz_tage} T zusätzlich` : ''} · ${p.eingeplant_am || p.planer_einsatz_id ? 'eingeplant' : S.vorrat.has(p.id) ? 'im Vorrat' : 'noch nicht im Planer'}</span><span class="sp" style="flex:1"></span><button type="button" class="btn btn-ghost" data-vorrat="${p.id}">${S.vorrat.has(p.id) || p.eingeplant_am || p.planer_einsatz_id ? 'Offerten &amp; Zeit anpassen' : 'In den Vorrat'}</button></div>` : ''}
     <div class="ed">${editorHtml('det', p.notiz, 'Notiz schreiben …')}</div>
+    <div class="strip"><div class="lab">${K('check', 13)}Checkliste</div><div class="chk" data-chk="${p.id}">${chkHtml(p.id)}</div></div>
     ${l.art_id === 'offerte' || OF(l.art_id) ? `<div class="strip"><div class="lab">${K('foto', 13)}Fotos und Dateien im Drive</div><div class="drvz" id="drv">${!p.kunde_id ? '<span class="small muted">Zuerst den Kunden wählen – die Dateien kommen in seinen Ordner im Google Drive.</span>'
       : GOOGLE_OK === false ? '<button type="button" class="btn btn-ghost" data-gverb>Google Drive verbinden</button>'
       : `<label class="btn btn-ghost">${K('upload', 14)}Dateien hochladen<input type="file" id="ddrive" multiple hidden></label><a class="small" id="dordner" href="#" target="_blank" rel="noopener" hidden>Kundenordner öffnen</a><span class="small muted" id="dstatus"></span>`}</div></div>
@@ -1925,6 +1948,37 @@ document.addEventListener('click', async e => {
     <div class="pjovl">${liste.map(p => `<div class="pjovz kg-zeile"><span class="t">${esc(p.kunde?.name || 'Projekt')}${p.kunde?.ort ? ` <small>${esc(p.kunde.ort)}</small>` : ''}</span><span class="d">zugesagt ${esc(datumCH(p.zugesagt_am))} · abgeschlossen ${esc(datumCH(p.archiviert_am))}${p.abschluss_grund ? ` · vorzeitig: ${esc(p.abschluss_grund)}` : ''}</span><button type="button" class="kg-neben" data-pjauf="${p.id}" data-kid="${p.kunde_id}">Wieder öffnen</button></div>`).join('') || '<div class="zhint">Noch keine abgeschlossenen Projekte.</div>'}</div></div>`;
   document.body.appendChild(d);
 }, true);
+// Checkliste im Pendenz-Fenster (2026-12-09): Tabelle pendenz_punkt; unten immer eine leere Zeile, Enter = speichern + neue Zeile;
+// Punkt-Farbe per Klick ohne → gelb → rot; erscheint auch in der Projekt-Kachel (Notiz der Offerte). Neu zeichnen nur die Liste (Fokus bleibt).
+function chkVon(pid){ return (S.punkte || []).filter(x => x.pendenz_id === pid).sort((a, b) => a.sortierung - b.sortierung); }
+function chkZahl(pid){ const ck = chkVon(pid), n = ck.filter(x => x.erledigt).length;
+  return `<span class="chkn${n === ck.length ? ' voll' : ''}" data-chkn="${pid}" title="Checkliste: ${n} von ${ck.length} erledigt">${n}/${ck.length}</span>`; }
+function chkHtml(pid){
+  return chkVon(pid).map(x => `<div class="chkz kg-zeile${x.erledigt ? ' erl' : ''}${x.prio ? ' ' + x.prio : ''}"><button type="button" class="pjchk${x.erledigt ? ' an' : ''}" data-chkab="${x.id}" aria-pressed="${!!x.erledigt}" aria-label="${x.erledigt ? 'Wieder offen' : 'Erledigt'}" title="${x.erledigt ? 'Wieder offen' : 'Erledigt'}">${K('check', 12)}</button><input type="text" class="ct" data-chkt="${x.id}" value="${esc(x.text)}" aria-label="Punkt"><button type="button" class="chkp${x.prio ? ' ' + x.prio : ''}" data-chkp="${x.id}" aria-label="Priorität ändern" title="Priorität: ${x.prio === 'rot' ? 'rot' : x.prio === 'gelb' ? 'gelb' : 'keine'} – klicken = ohne → gelb → rot"></button><button type="button" class="kg-ibtn danger kg-hover" data-chkdel="${x.id}" aria-label="Punkt löschen" title="Punkt löschen">${K('trash', 12)}</button></div>`).join('')
+    + `<div class="chkz neu"><span class="pjchk"></span><input type="text" class="ct" data-chkneu="${pid}" placeholder="Neuer Punkt …" aria-label="Neuer Punkt"></div>`; }
+function chkAkt(pid){ document.querySelectorAll(`.chk[data-chk="${pid}"]`).forEach(c => c.innerHTML = chkHtml(pid));
+  document.querySelectorAll(`[data-chkn="${pid}"]`).forEach(c => c.outerHTML = chkVon(pid).length ? chkZahl(pid) : ''); }
+async function chkNeu(i){ const v = i.value.trim(), pid = i.dataset.chkneu, box = i.closest('.chk'), fokus = document.activeElement === i; if(!v || i._sp) return; i._sp = true;
+  const ps = chkVon(pid), sortierung = (ps.length ? ps[ps.length - 1].sortierung : 0) + 1;
+  const { data, error } = await sb.from('pendenz_punkt').insert({ pendenz_id: pid, text: v, sortierung }).select().single(); i._sp = false;
+  if(error) return fehler(error, 'Checkliste');
+  (S.punkte ||= []).push(data); chkAkt(pid); if(fokus) box?.querySelector('[data-chkneu]')?.focus(); }
+document.addEventListener('change', async e => { const t = e.target;
+  if(t.dataset?.chkneu) return chkNeu(t);
+  if(!t.dataset?.chkt) return; const x = (S.punkte || []).find(y => y.id === t.dataset.chkt); if(!x) return;
+  const v = t.value.trim(); if(!v){ t.value = x.text; return; } if(v === x.text) return;
+  const { error } = await sb.from('pendenz_punkt').update({ text: v }).eq('id', x.id); if(error) return fehler(error, 'Checkliste');
+  x.text = v; document.querySelectorAll(`[data-chkt="${x.id}"]`).forEach(o => { if(o !== t) o.value = v; }); });
+document.addEventListener('keydown', e => { const t = e.target; if(e.key !== 'Enter' || !(t.dataset?.chkt || t.dataset?.chkneu)) return; e.preventDefault(); e.stopPropagation();
+  if(t.dataset.chkneu) chkNeu(t); else t.blur(); }, true);
+document.addEventListener('click', async e => { const b = e.target.closest('[data-chkab],[data-chkp],[data-chkdel]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+  const id = b.dataset.chkab || b.dataset.chkp || b.dataset.chkdel, x = (S.punkte || []).find(y => y.id === id); if(!x) return;
+  if(b.dataset.chkdel){ if(!confirm(`Punkt «${x.text}» löschen?`)) return;
+    const { error } = await sb.from('pendenz_punkt').delete().eq('id', id); if(error) return fehler(error, 'Checkliste');
+    S.punkte = S.punkte.filter(y => y !== x); return chkAkt(x.pendenz_id); }
+  const neu = b.dataset.chkab ? { erledigt: !x.erledigt } : { prio: x.prio === null || !x.prio ? 'gelb' : x.prio === 'gelb' ? 'rot' : null };
+  const { error } = await sb.from('pendenz_punkt').update(neu).eq('id', id); if(error) return fehler(error, 'Checkliste');
+  Object.assign(x, neu); chkAkt(x.pendenz_id); }, true);
 // Kästchen an Projekt-Punkten: abhaken / wieder öffnen (bleibt sichtbar, durchgestrichen)
 document.addEventListener('click', async e => { const b = e.target.closest('[data-pjchk]'); if(!b) return; e.preventDefault(); e.stopPropagation();
   const p = S.pz.find(x => x.id === b.dataset.pjchk); if(!p) return;
