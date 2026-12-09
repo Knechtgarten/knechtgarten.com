@@ -134,9 +134,9 @@
     const a = Z.anstAm(D, id, s), wd = Z.pd(s).getDay(), k = WKEY[wd];
     o.basis = !k || Z.stunde(a) ? 0 : a ? (+a[k] || 0) : (Z.arbeitstag(wd) ? Z.STD : 0);
     o.soll = fei ? 0 : o.basis; const s0 = o.soll;
-    o.abs = Z.absTag(D, id, s);
+    o.abs = s0 > 0 ? Z.absTag(D, id, s) : [];   // Wochenende/Feiertag: Absenz zählt nicht (keine Ferientage, keine Fixtag-Gutschrift) und wird nicht gezeigt (2026-12-09)
     const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / (Z.CFG.arbeitstage || 5) : Z.STD;
-    let bez = 0; const u5 = Z.u50Tag(D, id, s); if(u5){ o.u50 = u5; bez += s0 * .5 * u5; }
+    let bez = 0; const u5 = s0 > 0 ? Z.u50Tag(D, id, s) : 0; if(u5){ o.u50 = u5; bez += s0 * .5 * u5; }
     o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') bez += m; else if(x.w === 'fix') o.gut += Z.STD * x.anteil; else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
     if(bez) o.gut += Math.max(0, Math.min(bez, o.soll - o.ist - o.gut));   // Krank/Unfall/Militär/Unfall 50 % + gearbeitet = höchstens Tagessoll
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
@@ -193,7 +193,8 @@
         if(!v || geaendert) return { monat: m, y: +m.slice(0, 4), m: +m.slice(5, 7) - 1, nochmals: !!v }; }
       m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1)); }
     return null; };
-  Z.abk = n => { const t = String(n || ''); return /^ferien/i.test(t) ? 'F' : /^krank/i.test(t) ? 'K' : /^unfall/i.test(t) ? 'U' : /^frei/i.test(t) ? 'Fr' : /^schul/i.test(t) ? 'S' : /^milit/i.test(t) ? 'M' : t.slice(0, 2); };
+  Z.kurz = n => /^unbezahlt/i.test(String(n || '')) ? 'Unbez. Urlaub' : n;   // mittellang, wenn der ganze Name nicht passt
+  Z.abk = n => { const t = String(n || ''); return /^unbezahlt/i.test(t) ? 'UU' : /^ferien/i.test(t) ? 'F' : /^krank/i.test(t) ? 'K' : /^unfall/i.test(t) ? 'U' : /^frei/i.test(t) ? 'Fr' : /^schul/i.test(t) ? 'S' : /^milit/i.test(t) ? 'M' : t.slice(0, 2); };
 
   // Stempelkarte (Monat) als druckbares Blatt → im Druckfenster «Als PDF speichern»
   Z.stempelkarte = (D, id, V, y, m) => {
