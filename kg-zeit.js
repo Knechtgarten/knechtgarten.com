@@ -116,7 +116,7 @@
     (D.abs.get(id) || []).forEach(x => { const ov = Math.min(+x.e, +d1) - Math.max(+x.s, +d0); if(ov <= 0) return;
       let an = Math.min(1, Math.round(ov / 432e5 * 4) / 4) || .25; an = Math.min(an, 1 - summe); if(an <= 0) return; summe += an;
       const t = D.typen.get(String(x.titel).toLowerCase()) || D.typen.get(String(x.titel).toLowerCase().split(/[\s(]/)[0]); const kar = /^krank/i.test(String(x.titel)) && Z.karenz(D, id).has(s);
-      out.push({ name: kar ? x.titel + ' (Karenztag)' : x.titel, anteil: an, w: kar ? 'kompensation' : t ? t.zeit_wirkung : 'bezahlt', karenz: kar }); });
+      out.push({ name: kar ? x.titel + ' (Karenztag)' : x.titel, anteil: an, pm: Math.max(+x.s, +d0) >= +d0 + 6 * 36e5, w: kar ? 'kompensation' : t ? t.zeit_wirkung : 'bezahlt', karenz: kar }); });
     return out; };
   // Ein Tag: Soll, Ist, Gutschrift (Abwesenheit), Differenz, Ferientage, fehlt
   Z.tag = (D, id, s, start) => {
