@@ -26,7 +26,7 @@
 
   function css(){ if(document.getElementById('kgZkCss')) return; const st = document.createElement('style'); st.id = 'kgZkCss';
     st.textContent = `#kgZk{position:fixed;inset:0;z-index:1200;background:rgba(35,43,53,.45);display:flex;align-items:flex-start;justify-content:center;padding:2vh 1.5vw;overflow:auto;font-family:inherit;color:#323E4E}
-#kgZk .zk-w{background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(35,43,53,.25);width:min(1440px,97vw);min-height:94vh;box-sizing:border-box;padding:14px 24px 16px;display:flex;flex-direction:column;gap:12px;position:relative}
+#kgZk .zk-w{background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(35,43,53,.25);width:min(1440px,97vw);min-height:94vh;box-sizing:border-box;padding:12px 24px 16px;display:flex;flex-direction:column;gap:12px;position:relative}
 #kgZk .zk-k{display:flex;align-items:center;gap:16px;border-bottom:1px solid #DDE2E8;padding-bottom:10px;flex-wrap:wrap}
 #kgZk h2{margin:0;font-size:19px;font-weight:700}
 #kgZk .zk-tabs{display:flex;border:1px solid #DDE2E8;border-radius:8px;overflow:hidden}
@@ -39,7 +39,7 @@
 #kgZk .zk-muted{color:#6B7280}
 #kgZk table{border-collapse:collapse;width:100%;table-layout:fixed}
 #kgZk th{font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:5px 8px;border-bottom:1px solid #DDE2E8;background:#F5F7F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#kgZk td{font-size:12.5px;padding:3px 8px;border-bottom:1px solid #EEF1F4;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:20px}
+#kgZk td{font-size:12px;padding:1px 8px;border-bottom:1px solid #EEF1F4;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:18px;line-height:16px}
 #kgZk .r{text-align:right;font-variant-numeric:tabular-nums}
 #kgZk tr.we td{background:#F5F7F9;color:#8B9097}
 #kgZk tr.fehlt td{background:#FBEDEA}
@@ -59,7 +59,7 @@
 #kgZk .zk-btn.add{background:#fff;color:#323E4E;border:1px dashed #8B9097;font-weight:600;padding:5px 12px}
 #kgZk .zk-btn.add:hover{border-style:solid;background:#F5F7F9}
 #kgZk .zk-btn[disabled]{opacity:.5;cursor:default}
-#kgZk .zk-fuss{margin-top:auto;border-top:1px solid #DDE2E8;padding-top:10px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:#6B7280}
+#kgZk .zk-fuss{margin-top:auto;position:sticky;bottom:-16px;background:#fff;padding-bottom:12px;z-index:2;border-top:1px solid #DDE2E8;padding-top:10px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:#6B7280}
 #kgZk .zk-fuss b{color:#323E4E}
 #kgZk .chip{font-size:12px;border-radius:999px;padding:2px 10px;font-weight:600;white-space:nowrap}
 #kgZk .chip.ok{background:#E4F1E7;color:#2F6B3E} #kgZk .chip.blau{background:#D6E7F4;color:#323E4E} #kgZk .chip.rot{background:#FBEDEA;color:#B0452F} #kgZk .chip.grau{background:#F5F7F9;color:#8B9097}
@@ -67,12 +67,12 @@
 #kgZk .zk-bk{display:flex;align-items:center;gap:14px;background:#F5F7F9;padding:9px 14px;border-bottom:1px solid #DDE2E8;flex-wrap:wrap}
 #kgZk .zk-bk h3{margin:0;font-size:15px;font-weight:700}
 #kgZk .zk-bf{padding:8px 14px}
-#kgZk .zk-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+#kgZk .zk-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 @media (max-width:1100px){#kgZk .zk-grid{grid-template-columns:minmax(0,1fr)}}
 #kgZk .vn{display:inline-flex;border:1px solid #323E4E;border-radius:5px;overflow:hidden;vertical-align:middle}
 #kgZk .vn button{all:unset;cursor:pointer;font-size:10.5px;padding:1px 5px;color:#B6BDC6;background:#fff}
 #kgZk .vn button.on{background:#D6E7F4;color:#323E4E;font-weight:600}
-#kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:7px;font-size:11px;color:#6B7280}
+#kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:5px;font-size:11px;color:#6B7280}
 #kgZk .jahr{display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #EEF1F4;font-size:13.5px;cursor:pointer}
 #kgZk .jahr:hover{background:#FAFBFC}
 #kgZk .zk-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#323E4E;color:#fff;font-size:13px;padding:9px 14px;border-radius:7px;z-index:1300;box-shadow:0 6px 20px rgba(0,0,0,.2)}
@@ -162,7 +162,7 @@
       <div style="flex:1"></div>${M.fehlt ? `<span style="color:#B0452F;font-weight:600">${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag</span>` : ''}
       ${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, a) : '<span class="zk-muted">vor dem Monatsabschluss</span>'}
       ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}</div>`;
-    return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:22%"><col style="width:112px"><col style="width:70px"><col style="width:86px"><col style="width:70px"><col style="width:76px"><col style="width:104px"><col><col style="width:76px"><col style="width:34px"></colgroup>
+    return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:22%"><col style="width:112px"><col style="width:70px"><col style="width:86px"><col style="width:70px"><col style="width:76px"><col style="width:104px"><col><col style="width:96px"><col style="width:34px"></colgroup>
       <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Pause</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r">Korrektur</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       ${S.form === 'korr' ? '' : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Korrektur hinzufügen</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">für Korrekturen zu einem Tag: Stift in der Zeile</span></div>`}${fuss}`; }
   function tagForm(t){ const Z = window.KGZeit, r = t.r || {};
@@ -209,7 +209,7 @@
         <td>${neu ? `<button type="button" class="zk-ib" data-zka="abbr" title="Abbrechen" aria-label="Abbrechen">${ic('x', 12)}</button>` : `<button type="button" class="zk-ib danger zk-hov" data-zka="aweg:${a.id}" title="Zeile löschen" aria-label="Zeile löschen">${ic('trash', 12)}</button>`}</td></tr>`; };
     const pl = an.slice().concat(S.neuAnst ? [S.neuAnst] : []);
     const pensum = `<div class="zk-box"><div class="zk-bk"><h3>Pensum &amp; Ferien</h3></div>
-      <table><colgroup><col style="width:138px"><col style="width:116px"><col><col style="width:150px"><col style="width:34px"></colgroup><thead><tr><th>Ab</th><th>Pensum</th><th>Arbeitstage (Vormittag | Nachmittag)</th><th class="r">Ferien pro Jahr</th><th></th></tr></thead>
+      <table><colgroup><col style="width:132px"><col style="width:112px"><col><col style="width:140px"><col style="width:34px"></colgroup><thead><tr><th>Ab</th><th>Pensum</th><th>Arbeitstage (Vormittag | Nachmittag)</th><th class="r">Ferien pro Jahr</th><th></th></tr></thead>
       <tbody>${pl.map(zeile).join('') || '<tr><td colspan="5" class="zk-muted">Noch kein Pensum erfasst.</td></tr>'}</tbody></table>
       <div class="zk-bf">${S.neuAnst ? '<span class="zk-muted" style="font-size:12px">Datum wählen, ab dem das neue Pensum gilt – dann speichert es.</span>' : `<button type="button" class="zk-btn add" data-zka="anew">+ Pensum ändern ab …</button>`}</div></div>`;
     // Korrekturen (ein Jahr)
