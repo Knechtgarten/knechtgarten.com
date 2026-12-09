@@ -154,6 +154,9 @@
     if(r || s < heute) o.diff = o.ist + o.gut - o.soll; else o.diff = 0;
     if(Z.stunde(a)){ o.diff = 0; o.std = true; }   // Stundenlohn: Stunden werden monatlich ausbezahlt, kein Überzeit-Saldo (2026-12-10)
     o.fehlt = !r && offen > 0 && s < heute && !!start && s >= start;
+    // Konflikt (2026-12-10): ganzer Tag im Planer abwesend (Ferien, Frei, Krank …), trotzdem Arbeit/Fixtag erfasst → Monatsliste «prüfen»
+    o.konflikt = !!r && !r.abwesend && o.abs.filter(x => x.w !== 'fix').reduce((x, y) => x + y.anteil, 0) >= 1;
+    o.krankT = o.abs.filter(x => /^(krank|unfall)/i.test(String(x.name))).reduce((x, y) => x + y.anteil, 0) + (o.u50 ? o.u50 * .5 : 0);   // für Hinweis Ferienkürzung
     return o;
   };
   // Verlauf vom Anker bis «bis»: pro Tag Saldo (Minuten) und Ferien-Rest am Abend
@@ -182,13 +185,17 @@
   // Monat: Tage + Summen
   Z.monat = (D, id, V, y, m) => {
     const a = `${y}-${pad(m + 1)}-01`, e = Z.ds(new Date(y, m + 1, 0)), vor = Z.stand(V, Z.addS(a, -1)), tage = [];
-    let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, fehlt = 0;
+    let soll = 0, ist = 0, gut = 0, diff = 0, fer = 0, korr = 0, fehlt = 0, konflikt = 0;
     for(let s = a; s <= e; s = Z.addS(s, 1)){ let t = V.tage.get(s);
       if(!t){ t = Z.tag(D, id, s, V.start); if(!V.anker.datum || s < V.anker.datum){ t.diff = 0; t.vor = true; } }   // vor dem Start: nicht mitrechnen
-      tage.push(t); if(t.aus || t.vor) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; }
+      tage.push(t); if(t.aus || t.vor) continue; soll += t.soll; ist += t.ist; gut += t.gut; diff += t.diff; fer += t.fer; korr += t.korr || 0; if(t.fehlt) fehlt++; if(t.konflikt) konflikt++; }
     const nach = Z.stand(V, e);
-    return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
+    return { a, e, tage, soll, ist, gut, diff, fer, korr, fehlt, konflikt, saldo0: vor.saldo, saldo1: nach.saldo, ferien0: vor.ferien, ferien1: nach.ferien };
   };
+  // Krank-/Unfalltage im Kalenderjahr bis «bis» (Hinweis: ab rund einem Monat darf der Arbeitgeber die Ferien kürzen, OR 329b) – nur Mitteilung
+  Z.krankTage = (D, id, V, bis) => { let n = 0; const j = bis.slice(0, 4); V.tage.forEach((t, d) => { if(d.startsWith(j) && d <= bis) n += t.krankT || 0; }); return n; };
+  // Jahre ohne Feiertage in planer_feiertag (sonst zählt der Feiertag als Arbeitstag)
+  Z.feiertageFehlen = (D, y) => ![...D.feier.keys()].some(d => d.startsWith(String(y)));
   // Mitarbeitende: nur 8 Tage zurück, ausser das Büro hat freigeschaltet
   Z.SPERRE_TAGE = 8;
   Z.offenFuerMA = (D, id, s) => s >= Z.addS(Z.heute(), -Z.SPERRE_TAGE) || (D.frei.get(id) || []).some(f => new Date(f.gueltig_bis) >= new Date() && s >= f.von && s <= f.bis);
