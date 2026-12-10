@@ -96,6 +96,7 @@
     const { data: st } = await sb().from('zeit_korrektur').select('datum').eq('benutzer_id', id).eq('art', 'start').order('datum').limit(1); S.start0 = st && st[0] ? String(st[0].datum).slice(0, 10) : null;
     const D = await Z.lade(sb(), [id], [Z.VISUM_AB, `${cy - 1}-01-01`, S.start0 || '9999'].sort()[0], bis); S.D = D; S.V = Z.verlauf(D, id, bis); S.jd = {}; S.planM = null;
     const { data: au } = await sb().from('zeit_austritt').select('*').eq('benutzer_id', id).maybeSingle(); S.aus = au || null;
+    try { const { data: sl } = await sb().from('ma_schluessel').select('bezeichnung').eq('benutzer_id', id).is('zurueck', null).neq('bezeichnung', ''); S.schl = (sl || []).map(x => x.bezeichnung); } catch(e){ S.schl = []; }   // offene Schlüssel → Hinweis beim Austritt
     if(!S.namen.has(id)) S.namen.set(id, Z.name(D.benutzer.get(id))); }
   // Daten für ein Jahr: vor einem Jahresabschluss eigener Verlauf (sonst rechnet der Hauptverlauf erst ab dem Abschluss)
   async function jahrDaten(y){ const id = S.id; if(!(S.D.absch.get(id) || []).some(x => x.jahr >= y) && S.D.von <= `${y}-01-01`) return { D: S.D, V: S.V };
@@ -153,12 +154,13 @@
     const inhalt = A ? `<span style="color:#2F6B3E">✓ abgeschlossen ${Z.datum(String(A.buero_am).slice(0, 10))}</span> · ${esc(ausRegel(A, Z))} · ${A.ma_am ? `bestätigt ${Z.datum(String(A.ma_am).slice(0, 10))}` : 'wartet auf «Stimmt so»'}
         <button type="button" class="zk-ib" data-zka="ausblatt" title="Austrittsblatt drucken / PDF" aria-label="Austrittsblatt">${ic('drucken', 12)}</button> <button type="button" class="zk-ib danger" data-zka="ausweg" title="Austrittsabschluss aufheben" aria-label="Aufheben">${ic('trash', 12)}</button>`
       : aus >= h ? `<span class="zk-muted">Austrittsabschluss möglich ab ${Z.datum(Z.addS(aus, 1))}</span>` : `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="ausab">Austritt abschliessen …</button>`;
-    return `<div class="jahr" style="cursor:default;background:#FBF6E4"><b style="width:64px">Austritt</b><b>${Z.datum(A ? A.datum : aus)}</b><span class="zk-muted">${inhalt}</span></div>`; }
+    return `<div class="jahr" style="cursor:default;background:#FBF6E4"><b style="width:64px">Austritt</b><b>${Z.datum(A ? A.datum : aus)}</b><span class="zk-muted">${inhalt}</span>${schlHinweis()}</div>`; }
+  const schlHinweis = () => (S.schl || []).length ? `<span class="chip rot" title="In Kontakte › Personal «Zurück» ausfüllen">Schlüssel noch nicht zurück: ${esc(S.schl.join(', '))}</span>` : '';
   async function austrittDialog(){ const Z = window.KGZeit, aus = ausDat(), P = await ausPruef(), d = document.getElementById('kgZk'); if(!d) return;
     const wahl = (n, v) => { if(!v) return '<span class="zk-muted">nichts zu tun</span>'; const o = v > 0 ? [['auszahlen', 'auszahlen'], ['verfaellt', 'verfällt']] : [['lohnabzug', 'Lohnabzug'], ['erlassen', 'erlassen']];
       return o.map(([k, t], i) => `<label style="margin-right:14px"><input type="radio" name="${n}" value="${k}"${i === 0 ? ' checked' : ''}> ${t}</label>`).join(''); };
     const m = document.createElement('div'); m.className = 'zk-mod';
-    m.innerHTML = `<div class="zk-modin" style="width:min(560px,94vw)"><h3 style="margin:0 0 10px;font-size:16px">Austritt ${Z.datum(aus)} abschliessen · ${esc(S.namen.get(S.id) || '')}</h3>
+    m.innerHTML = `<div class="zk-modin" style="width:min(560px,94vw)"><h3 style="margin:0 0 10px;font-size:16px">Austritt ${Z.datum(aus)} abschliessen · ${esc(S.namen.get(S.id) || '')}</h3>${(S.schl || []).length ? `<div class="chip rot" style="display:inline-block;margin-bottom:10px">Schlüssel noch nicht zurück: ${esc(S.schl.join(', '))}</div>` : ''}
       ${P.offen.length ? `<div style="color:#B0452F;font-size:13px;margin-bottom:12px">Noch nicht visiert: <b>${monKurz(P.offen)}</b>. Zuerst alle Monate bis zum Austritt visieren lassen (der Austrittsmonat geht ab dem Tag nach dem Austritt).</div>`
       : `<div style="display:grid;grid-template-columns:150px 110px 1fr;gap:8px 12px;align-items:center;font-size:13.5px;margin-bottom:12px">
         <span class="zk-muted">Überzeit am Austritt</span><b>${hh(P.saldo, true) || '0 h 00'}</b><span>${wahl('a_ueber', P.saldo)}</span>
@@ -187,7 +189,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
 <div class="kopf"><div><h1>Austritt ${Z.datum(aus)}</h1><b>${esc(b.name_dokumente || Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
 <table><thead><tr><th>Monat</th><th>Soll</th><th>Gearbeitet</th><th>Abwesend</th><th>Korrektur</th><th>+/−</th><th>Saldo</th><th>Ferien Rest</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="box"><div><span>Überzeit am Austritt</span><b>${hh(A.saldo_min, true) || '0 h 00'}</b></div><div><span>Regelung</span><b>${A.saldo_min ? w(A.ueber_art) : '–'}</b></div>
-<div><span>Ferien am Austritt</span><b>${Z.tg(+A.ferien)} T</b></div><div><span>Regelung</span><b>${+A.ferien ? w(A.ferien_art) : '–'}</b></div></div>
+<div><span>Ferien am Austritt</span><b>${Z.tg(+A.ferien)} T</b></div><div><span>Regelung</span><b>${+A.ferien ? w(A.ferien_art) : '–'}</b></div></div>${(S.schl || []).length ? `<p style="margin-top:14px;color:#B0452F"><b>Schlüssel noch nicht zurück:</b> ${esc(S.schl.join(', '))}</p>` : ''}
 <div class="unt"><div>Büro: abgeschlossen am ${Z.datum(String(A.buero_am).slice(0, 10))}</div><div>Mitarbeiter/in «Stimmt so»${A.ma_am ? `: ${esc(A.ma_name || '')}, ${Z.datum(String(A.ma_am).slice(0, 10))}` : ''}</div></div></body></html>`; }
   const vorname = () => String(S.namen.get(S.id) || '').split(' ')[0];
   function statusTxt(st, m){ const Z = window.KGZeit, d = x => Z.datum(String(x).slice(0, 10)).replace(/\.\d{4}$/, '.'), h = Z.heute();
