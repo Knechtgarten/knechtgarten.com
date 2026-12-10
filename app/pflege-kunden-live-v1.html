@@ -1393,7 +1393,9 @@ async function planerFixVon(benutzerId){
   if(PL_FIX[benutzerId] && Date.now() - PL_FIX[benutzerId].t < 60000) return PL_FIX[benutzerId].l;
   const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', benutzerId).eq('aktiv', true).limit(1); const pid = pp?.[0]?.id;
   let l = []; if(pid){ const von = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
-    const { data } = await sb.from('planer_einsatz').select('art,titel,beginn,ende,kunde_id').eq('person_id', pid).in('art', ['termin', 'baustelle']).neq('abgemacht', false).gt('ende', von + 'T00:00:00').limit(2000); l = data || []; }
+    const { data } = await sb.from('planer_einsatz').select('art,titel,beginn,ende,kunde_id').eq('person_id', pid).in('art', ['termin', 'baustelle']).neq('abgemacht', false).gt('ende', von + 'T00:00:00').limit(2000); l = data || [];
+    const ids = [...new Set(l.map(x => x.kunde_id).filter(Boolean))];
+    if(ids.length){ const { data: kd } = await sb.from('kunde').select('id,name,vorname').in('id', ids); const n = Object.fromEntries((kd || []).map(k => [k.id, [k.name, k.vorname].filter(Boolean).join(' ')])); l.forEach(x => { x.kname = n[x.kunde_id]; }); } }
   PL_FIX[benutzerId] = { t: Date.now(), l }; return l; }
 async function planerFixKonflikt(ka, fx){
   if(!ka.zustaendig_id || !fx.length) return ''; const l = await planerFixVon(ka.zustaendig_id); if(!l.length) return '';
@@ -1401,9 +1403,27 @@ async function planerFixKonflikt(ka, fx){
   for(const f of fx){ let d = kwDatum(heute.getUTCFullYear(), f.kw, f.wt); if(d < heute) d = kwDatum(heute.getUTCFullYear() + 1, f.kw, f.wt);
     const a = d.toISOString().slice(0, 10), b = new Date(d.getTime() + 864e5).toISOString().slice(0, 10);
     const t = l.filter(x => x.beginn < b + 'T00:00:00' && x.ende > a + 'T00:00:00');
-    if(t.length) return `${zustName(ka.zustaendig_id)} hat am ${WT_NAMEN[(f.wt || 1) - 1]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}. (KW ${f.kw}) schon fix: ${t.map(x => x.titel || (x.kunde_id && kundeById(x.kunde_id)?.kunde?.name) || (x.art === 'baustelle' ? 'Auftrag' : 'Termin')).join(', ')} – anderen Tag oder andere Person wählen.`; }
+    if(t.length) return `${zustName(ka.zustaendig_id)} hat am ${WT_NAMEN[(f.wt || 1) - 1]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}. (KW ${f.kw}) schon fix: ${t.map(x => x.titel || x.kname || (x.art === 'baustelle' ? 'Auftrag' : 'Termin')).join(', ')} – anderen Tag oder andere Person wählen.`; }
   return ''; }
 async function tagSperre(ka, fx, min){ return tagZuVoll(ka, fx, min) || await planerFixKonflikt(ka, fx); }
+// Zuteilen (2026-12-10): eine Zeile = ein fixer Tag. Werden nur einzelne Tage einer Arbeit mit mehreren fixen Tagen umgeteilt,
+// wird für sie eine eigene Zeile abgespalten; gesperrte Tage (fixer Termin der neuen Person) bleiben bei der bisherigen Person.
+// tage = Teilmenge der fixen Tage [{kw, wt}] oder null = ganze Arbeit. Rückgabe { ok: [Tage], nein: [{ f, m }], ganz }
+async function zuteilen(ka, tage, v){
+  const alle = fixeTage(ka), werte = { zustaendig_id: v, ...(v ? {} : { fixe_woche: false }) }, neu = { ...ka, ...werte };
+  const sel = tage ? alle.filter(f => tage.some(t => t.kw === f.kw && (t.wt || 1) === (f.wt || 1))) : alle;
+  if(!sel.length){ const { error } = await sb.from('pflege_kunde_arbeit').update(werte).eq('id', ka.id); if(error) throw error; Object.assign(ka, werte); return { ok: [], nein: [], ganz: true }; }
+  const ok = [], nein = [];
+  for(const f of sel){ const m = v ? (tagZuVoll(neu, [f], minVon(ka)) || await planerFixKonflikt(neu, [f])) : ''; if(m) nein.push({ f, m }); else ok.push(f); }
+  if(!ok.length) return { ok, nein };
+  const rest = alle.filter(f => !ok.includes(f));
+  if(!rest.length){ const { error } = await sb.from('pflege_kunde_arbeit').update(werte).eq('id', ka.id); if(error) throw error; Object.assign(ka, werte); }
+  else { const { id, erstellt_am, ...r } = ka;
+    const { data, error } = await sb.from('pflege_kunde_arbeit').insert({ ...r, ...werte, standard_aus: true, fixe_tage: ok }).select('*').single(); if(error) throw error;
+    const { error: e2 } = await sb.from('pflege_kunde_arbeit').update({ fixe_tage: rest }).eq('id', ka.id); if(e2){ await sb.from('pflege_kunde_arbeit').delete().eq('id', data.id); throw e2; }
+    ka.fixe_tage = rest; S.ka.push(data); }
+  return { ok, nein }; }
+const tagKurz = f => `KW ${f.kw}`;
 async function planerHinweis(ka){
   if(!ka.zustaendig_id) return; const fx = fixeTage(ka); if(!fx.length) return;
   const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', ka.zustaendig_id).eq('aktiv', true).limit(1); const pid = pp?.[0]?.id; if(!pid) return;
@@ -1422,17 +1442,14 @@ function pfSelKlick(cb, shift){
   an ? S.pfSel.add(id) : S.pfSel.delete(id); S.pfSelLetzt = id;
   const y = scrollY; render(); scrollTo(0, y); }
 async function pfBulkZust(v){
-  const l = S.ka.filter(x => S.pfSel.has(x.id) && x.zustaendig_id !== v); if(!l.length){ showToast('Schon alle bei dieser Person.'); render(); return; }
-  delete PL_FIX[v]; const ok = [], nein = [], vorher = new Map();
-  for(const ka of l){ const neu = { ...ka, zustaendig_id: v, ...(v ? {} : { fixe_woche: false }) };
-    const msg = v && fixeTage(ka).length ? await tagSperre(neu, fixeTage(ka), minVon(ka)) : '';
-    if(msg){ nein.push(`KW ${fixeTage(ka)[0]?.kw ?? '–'} ${kaTitel(ka)}`); continue; }
-    vorher.set(ka.id, { zustaendig_id: ka.zustaendig_id, fixe_woche: ka.fixe_woche }); ka.zustaendig_id = v; if(!v) ka.fixe_woche = false; ok.push(ka); }
-  if(ok.length){ const { error } = await sb.from('pflege_kunde_arbeit').update({ zustaendig_id: v, ...(v ? {} : { fixe_woche: false }) }).in('id', ok.map(x => x.id));
-    if(error){ ok.forEach(ka => Object.assign(ka, vorher.get(ka.id))); showToast(friendlyError(error), true); render(); return; } }
+  const proKa = new Map(); [...S.pfSel].forEach(k => { const [id, kw, wt] = k.split('|'); const ka = S.ka.find(x => x.id === id); if(!ka) return;
+    if(!proKa.has(id)) proKa.set(id, { ka, tage: [] }); if(kw) proKa.get(id).tage.push({ kw: +kw, wt: +wt }); else proKa.get(id).tage = null; });
+  delete PL_FIX[v]; let n = 0; const nein = [];
+  try { for(const { ka, tage } of proKa.values()){ if(ka.zustaendig_id === v) continue; const r = await zuteilen(ka, tage && tage.length ? tage : null, v); n += r.ganz ? 1 : r.ok.length; r.nein.forEach(x => nein.push(x)); } }
+  catch(err){ showToast(friendlyError(err), true); render(); return; }
   S.pfSel.clear(); S.pfSelLetzt = null; render();
   const wer = v ? zustName(v) : 'niemand';
-  showToast(nein.length ? `${ok.length} an ${wer} übergeben · ${nein.length} nicht möglich, ${v ? zustName(v) : ''} hat dort schon fix etwas: ${nein.slice(0, 6).join(', ')}${nein.length > 6 ? ' …' : ''}` : `${ok.length} ${ok.length === 1 ? 'Arbeit' : 'Arbeiten'} an ${wer} übergeben.`, !!nein.length); }
+  showToast(nein.length ? `${n} an ${wer} übergeben · ${nein.length} nicht möglich (schon fix belegt): ${nein.slice(0, 6).map(x => tagKurz(x.f)).join(', ')}${nein.length > 6 ? ' …' : ''} – ${nein[0].m}` : `${n} ${n === 1 ? 'Zeile' : 'Zeilen'} an ${wer} übergeben.`, !!nein.length); }
 async function speichereZp(ka, werte){
   if(werte.fixe_tage?.length){ const msg = await tagSperre({ ...ka, ...werte }, werte.fixe_tage, minVon(ka)); if(msg){ showToast(msg, true); render(); return; } }
   if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)){ Object.assign(ka, werte); render(); if(werte.fixe_tage?.length) planerHinweis(ka); } }
@@ -1510,8 +1527,9 @@ function pflegeHtml(kks, orteM){
     const ablauf = a ? (a.ablauf || '').split('\n').map(s => s.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean) : [];
     const zuOk = !!ka.zustaendig_id, fix = !!ka.fixe_woche && zuOk; // Fix nur mit zuständiger Person sinnvoll
     const modStd = !!(a && (a.standard_kws || []).length) && !ka.standard_aus && !fixeTage(ka).length; // Zeitpunkt Standardwochen (sonst fixer Tag)
-    return oz + `<tr data-id="${ka.id}" data-kk="${kk.id}" class="kg-zeile${S.pfSel.has(ka.id) ? ' pf-gew' : ''}">
-      <td><input type="checkbox" class="pf-sel" data-sel="${ka.id}"${S.pfSel.has(ka.id) ? ' checked' : ''} aria-label="Zeile auswählen" title="Auswählen (mit Shift: alle bis hierher)">${jahr ? (occ.kw !== kwVorher ? ((kwVorher = occ.kw), `<span class="pf-kw">${occ.kw < 99 ? 'KW ' + occ.kw : 'ohne'}</span>`) : '') : erste && kat ? `<span class="pf-kat">${dot(kat)}${esc(kat.name)}</span>` : ''}</td>
+    const sk = occ.art === 'fix' ? `${ka.id}|${occ.kw}|${occ.wt || 1}` : ka.id; // Auswahl pro Zeile (fixer Tag) bzw. ganze Arbeit
+    return oz + `<tr data-id="${ka.id}" data-kk="${kk.id}"${occ.art === 'fix' ? ` data-kw="${occ.kw}" data-wt="${occ.wt || 1}"` : ''} class="kg-zeile${S.pfSel.has(sk) ? ' pf-gew' : ''}">
+      <td><input type="checkbox" class="pf-sel" data-sel="${sk}"${S.pfSel.has(sk) ? ' checked' : ''} aria-label="Zeile auswählen" title="Auswählen (mit Shift: alle bis hierher)">${jahr ? (occ.kw !== kwVorher ? ((kwVorher = occ.kw), `<span class="pf-kw">${occ.kw < 99 ? 'KW ' + occ.kw : 'ohne'}</span>`) : '') : erste && kat ? `<span class="pf-kat">${dot(kat)}${esc(kat.name)}</span>` : ''}</td>
       <td><select class="zs${zuOk ? '' : ' leer'}" data-act="arb-zust" aria-label="Zuständig"><option value="">niemand</option>${zustAuswahl(zuOk ? [ka.zustaendig_id] : []).map(b => `<option value="${b.id}"${b.id === ka.zustaendig_id ? ' selected' : ''}>${esc(zustName(b.id))}</option>`).join('')}</select></td>
       <td>${ortTag(kk)}${jahr && kat ? `<span class="pf-kdot" title="${esc(kat.name)}">${dot(kat)}</span>` : ''}${a ? `<span class="wt-n"${ablauf.length ? ` title="${esc('Ablauf:\n• ' + ablauf.join('\n• '))}"` : ''}>${esc(a.name)}</span>`
         : `<span class="wt-n wt-ed" contenteditable="plaintext-only" spellcheck="false" data-act="zus-titel" title="Klicken zum Umbenennen">${esc(ka.titel || 'Einzelarbeit')}</span>${ka.beschrieb ? `<div class="wt-bes" title="${esc(ka.beschrieb)}">${esc(ka.beschrieb.split('\n')[0])}</div>` : ''}`}</td>
@@ -1549,7 +1567,7 @@ function pflegeHtml(kks, orteM){
         <button type="button" data-act="pf-kat" data-kat="" aria-pressed="${!S.pfKat}">Alle <span>${alle.length}</span></button>
         ${katsMit.map(c => `<button type="button" data-act="pf-kat" data-kat="${c.id}" aria-pressed="${S.pfKat === c.id}">${dot(c)}${esc(c.name)} <span>${alle.filter(z => z.kk.kategorie_id === c.id).length}</span></button>`).join('')}
       </div>` : ''}</div>
-    ${(() => { const n = new Set(zeilen.filter(z => S.pfSel.has(z.ka.id)).map(z => z.ka.id)).size;
+    ${(() => { const n = [...S.pfSel].filter(k => zeilen.some(z => z.ka.id === k.split('|')[0])).length;
       return `<div class="pf-bulk${n ? '' : ' aus'}"><span class="pf-bn">${n ? `<b>${n}</b> ausgewählt` : 'Zeilen anhaken, um mehrere auf einmal zu ändern'}</span>
         <label>Zuständig <select data-act="pf-bulk-zust"${n ? '' : ' disabled'} aria-label="Zuständig für alle ausgewählten"><option value="">wählen …</option>${zustAuswahl().map(b => `<option value="${b.id}">${esc(zustName(b.id))}</option>`).join('')}<option value="-">niemand</option></select></label>
         <button type="button" class="btn btn-ghost" data-act="pf-bulk-weg"${n ? '' : ' disabled'}>Auswahl aufheben</button></div>`; })()}
@@ -2447,10 +2465,13 @@ appUndLeiste('change', async e => {
     if(await speichere('pflege_kunde', { kunde_id: kundeId }, { notiz, aktualisiert_am: new Date().toISOString() })) k.notiz = notiz;
   }
   else if(act === 'pf-bulk-zust'){ const v = el.value; if(v) await pfBulkZust(v === '-' ? null : v); }
-  else if(act === 'arb-zust'){ // Zuständig pro Arbeit; ohne Person kein «Fix»
-    const ka = S.ka.find(x => x.id === el.closest('[data-id]').dataset.id), v = el.value || null, werte = { zustaendig_id: v, ...(v ? {} : { fixe_woche: false }) };
-    if(v && fixeTage(ka).length){ const msg = await tagSperre({ ...ka, zustaendig_id: v }, fixeTage(ka), minVon(ka)); if(msg){ showToast(msg, true); render(); return; } } // Person hat an diesem Tag schon fix etwas
-    if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)){ Object.assign(ka, werte); if(v) planerHinweis(ka); }
+  else if(act === 'arb-zust'){ // Zuständig pro Zeile: bei fixem Tag nur dieser Tag (wird abgespalten), sonst die ganze Arbeit (2026-12-10)
+    const tr = el.closest('[data-id]'), ka = S.ka.find(x => x.id === tr.dataset.id), v = el.value || null;
+    const tage = tr.dataset.kw ? [{ kw: +tr.dataset.kw, wt: +tr.dataset.wt }] : null; delete PL_FIX[v];
+    try { const r = await zuteilen(ka, tage, v);
+      if(r.nein.length && !r.ok.length) showToast(r.nein[0].m, true);
+      else { showToast(r.nein.length ? `Übergeben – ${r.nein.length} Tag(e) bleiben: ${r.nein[0].m}` : 'Gespeichert.', !!r.nein.length); if(v) planerHinweis({ ...ka, zustaendig_id: v, fixe_tage: r.ok.length ? r.ok : fixeTage(ka) }); } }
+    catch(err){ showToast(friendlyError(err), true); }
     render();
   }
   else if(act === 'feld'){
