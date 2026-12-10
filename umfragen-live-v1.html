@@ -90,6 +90,7 @@ const heute = () => new Date().toISOString().slice(0, 10);
 const jahrVon = u => (u.datum || u.erstellt_am || '').slice(0, 4);
 const pName = id => (S.pers.find(p => p.id === id) || {}).name || 'ehemalige Person';
 const pGruppe = id => (S.pers.find(p => p.id === id) || {}).gruppe || '';
+const pOhne = id => !!(S.pers.find(p => p.id === id) || {}).ohne_login;   // noch ohne Login: sieht keinen Balken, Büro füllt aus
 
 function frage(titel, text, ja = 'OK', rot = false){ return new Promise(res => {
   const m = document.createElement('div'); m.className = 'umod';
@@ -183,7 +184,7 @@ function formular(main, alt, vorlage, kopie){
       <div class="ukarte">${spez}</div>
       <div class="ukarte"><h3>Wer wird gefragt? <small style="font-weight:400;color:#6B7079" id="anz">${F.T.size} Personen</small></h3>
         <div class="ugrp"><button type="button" data-alle class="${F.T.size === S.pers.length ? 'on' : ''}">Alle</button>${S.gruppen.map(g => `<button type="button" data-grp="${g.id}" class="${gZ(g)}">${esc(g.name)}</button>`).join('')}</div>
-        <div class="upers">${S.pers.map(p => `<label><input type="checkbox" data-p="${p.id}" ${F.T.has(p.id) ? 'checked' : ''}>${esc(p.name)}<small>${esc(p.gruppe || '')}</small></label>`).join('')}</div></div>
+        <div class="upers">${S.pers.map(p => `<label><input type="checkbox" data-p="${p.id}" ${F.T.has(p.id) ? 'checked' : ''}>${esc(p.name)}<small>${p.ohne_login ? 'ohne Login · ' : ''}${esc(p.gruppe || '')}</small></label>`).join('')}</div></div>
       <div class="ufuss"><button type="button" class="kgd-btn ghost" data-zurueck>Abbrechen</button><button type="button" class="kgd-btn prim" data-speichern>${alt && !kopie ? 'Speichern' : 'Umfrage starten'}</button></div></div>`;
   }
   const lies = () => { F.titel = $('ft').value.trim(); F.datum = $('fd') ? $('fd').value : ''; F.frist = $('ff').value; F.hinweis = $('fh').value; };
@@ -222,7 +223,7 @@ function formular(main, alt, vorlage, kopie){
 // ---------- Auswertung ----------
 function auswertung(main, u){
   const A = S.ant.get(u.id) || new Map(), tn = u.teilnehmer || [], E = u.einstellung || {};
-  const antw = tn.filter(id => A.has(id)), fehlt = tn.filter(id => !A.has(id)), ant = id => A.get(id)?.antwort;
+  const antw = tn.filter(id => A.has(id)), fehlt = tn.filter(id => !A.has(id)), fehltMit = fehlt.filter(id => !pOhne(id)), ant = id => A.get(id)?.antwort;
   const kach = (t, n, rot, em) => `<div class="ukachel${rot ? ' rot' : ''}"><small>${t}</small><b>${n}</b>${em ? `<em>${em}</em>` : ''}</div>`;
   let kacheln = '', extra = '';
   if(u.vorlage === 'essen'){
@@ -245,8 +246,8 @@ function auswertung(main, u){
       return `<tr><td>${esc(q.text)}</td><td>${z}</td></tr>`; }).join('')}</tbody></table></div>`; }
   const sort = ids => ids.slice().sort((a, b) => pName(a).localeCompare(pName(b), 'de'));
   const zeile = id => { const a = A.get(id), er = (u.erinnert || []).includes(id);
-    return `<tr class="${a ? '' : 'fehlt'}"><td>${esc(pName(id))}</td><td>${esc(pGruppe(id))}</td><td class="ant">${a ? esc(U.text(u, a.antwort)) : 'fehlt noch'}</td><td>${a ? dat(a.am) : er ? '<span class="kgd-hinweis">erinnert</span>' : ''}</td>
-      <td class="akt">${a ? '' : `<button type="button" class="ulink" data-erinn="${id}">${er ? 'nicht mehr erinnern' : 'erinnern'}</button> `}<button type="button" class="kg-ibtn kg-hover" data-fuer="${id}" title="Für diese Person ausfüllen" aria-label="Für diese Person ausfüllen">${ic('edit')}</button>${a ? `<button type="button" class="kg-ibtn danger kg-hover" data-aweg="${id}" title="Antwort löschen" aria-label="Antwort löschen">${ic('trash')}</button>` : ''}</td></tr>`; };
+    return `<tr class="${a ? '' : 'fehlt'}"><td>${esc(pName(id))}</td><td>${esc(pGruppe(id))}</td><td class="ant">${a ? esc(U.text(u, a.antwort)) : pOhne(id) ? 'fehlt noch · ohne Login, bitte hier ausfüllen' : 'fehlt noch'}</td><td>${a ? dat(a.am) : er ? '<span class="kgd-hinweis">erinnert</span>' : ''}</td>
+      <td class="akt">${a || pOhne(id) ? '' : `<button type="button" class="ulink" data-erinn="${id}">${er ? 'nicht mehr erinnern' : 'erinnern'}</button> `}<button type="button" class="kg-ibtn kg-hover" data-fuer="${id}" title="Für diese Person ausfüllen" aria-label="Für diese Person ausfüllen">${ic('edit')}</button>${a ? `<button type="button" class="kg-ibtn danger kg-hover" data-aweg="${id}" title="Antwort löschen" aria-label="Antwort löschen">${ic('trash')}</button>` : ''}</td></tr>`; };
   const zu = u.status === 'abgeschlossen';
   main.innerHTML = `<div class="uw"><div class="ukopf nodruck"><button type="button" class="ulink gr" data-zurueck>‹ Übersicht</button></div>
     <div class="ukopf"><h2>${esc(u.titel)}</h2><small>${[U.VORLAGEN[u.vorlage], u.datum ? dat(u.datum) : '', u.frist ? 'Antworten bis ' + dat(u.frist) : ''].filter(Boolean).join(' · ')}</small>
@@ -259,7 +260,7 @@ function auswertung(main, u){
     ${u.hinweis ? `<div class="ukarte"><span style="white-space:pre-line;font-size:14px">${esc(u.hinweis)}</span></div>` : ''}
     <div class="ukacheln">${kacheln}</div>
     <div class="${extra ? 'uzwei' : ''}">${extra}<div class="ukarte"><h3>Pro Person <small style="font-weight:400;color:#6B7079">${antw.length} von ${tn.length} beantwortet</small>
-      ${fehlt.length && !zu ? '<button type="button" class="kgd-btn ghost nodruck" data-alleerinn style="margin-left:auto">Alle Fehlenden erinnern</button>' : ''}</h3>
+      ${fehltMit.length && !zu ? '<button type="button" class="kgd-btn ghost nodruck" data-alleerinn style="margin-left:auto">Alle Fehlenden erinnern</button>' : ''}</h3>
       <table class="utab"><thead><tr><th>Name</th><th>Gruppe</th><th>Antwort</th><th>am</th><th class="akt"></th></tr></thead><tbody>${sort(fehlt).map(zeile).join('')}${sort(antw).map(zeile).join('')}</tbody></table></div></div></div>`;
   const neu = async () => { await laden(); const x = S.umf.find(y => y.id === u.id); if(x) auswertung(main, x); else geh(''); };
   const upd = async row => { const { error } = await KGD.sb.from('umfrage').update(row).eq('id', u.id); if(error){ KGD.toast('Speichern fehlgeschlagen: ' + error.message, true); return false; } await neu(); return true; };
@@ -271,7 +272,7 @@ function auswertung(main, u){
     if(d.status !== undefined){ if(!zu && fehlt.length && !await frage('Umfrage abschliessen?', `${fehlt.length} Personen haben noch nicht geantwortet. Nach dem Abschliessen kann niemand mehr antworten.`, 'Abschliessen')) return;
       if(await upd({ status: zu ? 'laeuft' : 'abgeschlossen' })) KGD.toast(zu ? 'Wieder geöffnet' : 'Abgeschlossen'); return; }
     if(d.erinn){ const s = new Set(u.erinnert || []); s.has(d.erinn) ? s.delete(d.erinn) : s.add(d.erinn); if(await upd({ erinnert: [...s] })) KGD.toast(s.has(d.erinn) ? 'Balken auf dem Handy ist jetzt rot' : 'Erinnerung weg'); return; }
-    if(d.alleerinn !== undefined){ if(await upd({ erinnert: [...new Set([...(u.erinnert || []), ...fehlt])] })) KGD.toast(`${fehlt.length} Personen erinnert (Balken rot)`); return; }
+    if(d.alleerinn !== undefined){ if(await upd({ erinnert: [...new Set([...(u.erinnert || []), ...fehltMit])] })) KGD.toast(`${fehltMit.length} Personen erinnert (Balken rot)`); return; }
     if(d.fuer) return U.ausfuellen(u, A.get(d.fuer)?.antwort, KGD.sb, d.fuer, neu);
     if(d.aweg){ if(!await frage('Antwort löschen?', `Die Antwort von ${pName(d.aweg)} wird gelöscht.`, 'Löschen', true)) return;
       const { error } = await KGD.sb.from('umfrage_antwort').delete().eq('umfrage_id', u.id).eq('benutzer_id', d.aweg); if(error) return KGD.toast('Löschen fehlgeschlagen: ' + error.message, true); return neu(); }
