@@ -8,7 +8,25 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ic = (n, s = 16) => KG.icon(n, s);
   const ARTIKEL = [['tshirt', 'T-Shirt', 1], ['pullover', 'Pullover', 1], ['jacke', 'Jacke', 1], ['hose', 'Hose', 1], ['schuhe', 'Schuhe', 1], ['handschuhe', 'Handschuhe', 1], ['baumschere', 'Baumschere', 0], ['saege', 'Säge', 0]];
-  const VORLAGEN = { kleider: 'Kleiderbestellung', essen: 'Firmenessen', ausflug: 'Firmenausflug', eigen: 'Eigene Umfrage' };
+  const VORLAGEN = { kleider: 'Kleiderbestellung', essen: 'Firmenessen', ausflug: 'Firmenausflug', eigen: 'Eigene Umfrage', bildung: 'Bildungsbericht' };
+  // Bildungsbericht (Aufbau wie SDBB-Formular, eigener Stil): Abschnitte 1–4 beurteilen die Vorarbeiter (A–D), 5–6 das Büro, 7 der Lehrling
+  const BB = [
+    { nr: 1, t: 'Fachkompetenz', p: [['1.1', 'Ausbildungsstand', 'Gesamtbeurteilung gemäss den Bildungszielen im Bildungsplan'], ['1.2', 'Arbeitsqualität', 'Genauigkeit, Sorgfalt'],
+      ['1.3', 'Arbeitsmenge, Arbeitstempo', 'Zeitaufwand für sachgerechte Ausführung der Arbeiten'], ['1.4', 'Umsetzung der Berufskenntnisse', 'Verbindung von Theorie und Praxis']] },
+    { nr: 2, t: 'Methodenkompetenz', p: [['2.1', 'Arbeitstechnik', 'Arbeitsplatz einrichten, Einsatz der Mittel, Aufträge überdenken, Rückfragen'], ['2.2', 'Vernetztes Denken und Handeln', 'Arbeitsabläufe verstehen, eigene Beiträge, Verbesserungsvorschläge'],
+      ['2.3', 'Umgang mit Mitteln und Betriebseinrichtungen', 'Ökologisches Verhalten, Materialverbrauch, Entsorgung, Pflege der Maschinen und Geräte'], ['2.4', 'Lern- und Arbeitsstrategie', 'Eigenes Lernen steuern, Abläufe erklären und zeigen']] },
+    { nr: 3, t: 'Sozialkompetenz', p: [['3.1', 'Teamfähigkeit, Konfliktfähigkeit', 'Beitrag zum Betriebsklima, Ehrlichkeit, Umgang mit Kritik'], ['3.2', 'Zusammenarbeit', 'Verständnis für andere, sich in andere einfühlen'],
+      ['3.3', 'Information und Kommunikation', 'Sich verständlich ausdrücken, Sichtweise anderer berücksichtigen, Informationen weitergeben'], ['3.4', 'Kundenorientiertes Handeln', 'Umgang mit Kunden, Kundenwünsche erfassen, Hilfsbereitschaft, Freundlichkeit']] },
+    { nr: 4, t: 'Selbstkompetenz', p: [['4.1', 'Selbstständigkeit, eigenverantwortliches Handeln', 'Eigeninitiative, Verantwortungsbewusstsein, eigene Beiträge'], ['4.2', 'Zuverlässigkeit, Belastbarkeit', 'Pünktlichkeit, Termine einhalten, Durchhaltewille'],
+      ['4.3', 'Umgangsformen', 'Verhalten und Auftreten, Freundlichkeit, äussere Erscheinung'], ['4.4', 'Motivation', 'Einstellung zum Beruf, Begeisterung, Lernbereitschaft']] },
+    { nr: 5, t: 'Lerndokumentation', buero: true, p: [['5.1', 'Sachliche Richtigkeit, Vollständigkeit', ''], ['5.2', 'Sauberkeit, Darstellung, Übersichtlichkeit', '']] },
+    { nr: 6, t: 'Leistungen in Berufsfachschule und überbetrieblichen Kursen', buero: true, p: [['6.1', 'Semesterzeugnis', ''], ['6.2', 'Überbetriebliche Kurse (üK)', ''], ['6.3', 'Freikurse, Stützkurse', '']] }
+  ];
+  const BB_ABC = { A: 'Anforderungen übertroffen', B: 'Anforderungen erfüllt', C: 'knapp erfüllt, Fördermassnahmen nötig', D: 'nicht erfüllt, besondere Massnahmen nötig' };
+  const BB7 = [['fach', 'Fachkompetenz'], ['methode', 'Methodenkompetenz'], ['klima', 'Betriebsklima'], ['foerderung', 'Persönliche Förderung']];
+  const BB7S = ['sehr gut', 'gut', 'knapp genügend', 'ungenügend'];
+  const bbVa = () => BB.filter(a => !a.buero);   // was die Vorarbeiter beurteilen
+  const bbN = () => bbVa().reduce((s, a) => s + a.p.length, 0);
   const AUSFLUG = [['halbtax', 'Halbtax'], ['ga', 'GA'], ['kein', 'Kein Abo'], ['nicht', 'Kann nicht dabei sein']];
   const datum = v => { if(!v) return ''; const [j, m, t] = String(v).slice(0, 10).split('-'); return `${+t}.${+m}.${j}`; };
   const menus = u => ((u.einstellung || {}).menus || []).map((m, i) => ({ ...m, nr: i + 1 })).filter(m => m.an);
@@ -18,6 +36,8 @@
     if(!a) return '';
     if(u.vorlage === 'essen'){ if(a.kommt === false) return 'kann nicht';
       return [a.menu ? 'Menü ' + a.menu : 'kommt', a.begl_name ? `Begleitung ${a.begl_name}${a.begl_menu ? ' (Menü ' + a.begl_menu + ')' : ''}` : ''].filter(Boolean).join(' · '); }
+    if(u.vorlage === 'bildung'){ if(a.s7) return 'Beurteilung der Ausbildung (Abschnitt 7) ausgefüllt';
+      const n = Object.values(a.r || {}).filter(Boolean).length; return `${n} von ${bbN()} Punkten beurteilt`; }
     if(u.vorlage === 'ausflug') return (AUSFLUG.find(x => x[0] === a.wahl) || [, ''])[1];
     if(u.vorlage === 'kleider'){ if(a.nichts) return 'braucht nichts';
       return ARTIKEL.filter(x => (a.art || {})[x[0]]?.n > 0).map(x => `${a.art[x[0]].n}× ${x[1]}${a.art[x[0]].gr ? ' ' + a.art[x[0]].gr : ''}`).join(', '); }
@@ -51,6 +71,10 @@
 .umf-send{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;font-size:16px;font-weight:600;padding:14px;border-radius:10px;background:#323E4E;color:#fff;margin-top:6px;}
 .umf-send[disabled]{opacity:.5;cursor:default;}
 .umf-fuss{font-size:12.5px;color:#6B7079;text-align:center;}
+.umf-bb{background:#fff;border:1px solid #E1E5E9;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;}
+.umf-bb small{color:#6B7079;font-size:12.5px;margin-top:-4px;}
+.umf-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;} .umf-4 .umf-k{min-height:40px;padding:8px 4px;font-size:13px;} .umf-4 .umf-k.on{padding:7px 3px;}
+.umf-4.abc .umf-k{font-size:17px;font-weight:600;}
 .umf-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323E4E;color:#fff;border-radius:8px;padding:9px 14px;font-size:13.5px;z-index:1500;}
 .umf-toast.err{background:#A63A52;}`;
   const css = () => { if(document.getElementById('umf-css')) return; const s = document.createElement('style'); s.id = 'umf-css'; s.textContent = CSS; document.head.appendChild(s); };
@@ -80,9 +104,12 @@
       const { data: b } = await sb.from('benutzer').select('kleider').eq('id', ich).maybeSingle(); const kl = (b && b.kleider) || {};
       a.art = {}; (E.artikel || []).forEach(k => { a.art[k] = { n: 0, gr: kl[k] || '' }; }); }
     if(u.vorlage === 'eigen') a.f = a.f || [];
+    const lern = u.vorlage === 'bildung' && E.lernender === ich;   // Lehrling selbst: nur Abschnitt 7
+    if(u.vorlage === 'bildung'){ if(lern){ a.s7 = a.s7 || {}; } else { a.r = a.r || {}; a.b = a.b || {}; } }
     const ov = document.createElement('div'); ov.className = 'umf-ov'; ov.innerHTML = '<div class="umf-sh" role="dialog" aria-modal="true"></div>'; document.body.appendChild(ov);
     const sh = ov.firstChild, zu = () => { ov.remove(); removeEventListener('keydown', esck); }, esck = e => { if(e.key === 'Escape') zu(); };
     addEventListener('keydown', esck); ov.addEventListener('click', e => { if(e.target === ov) zu(); });
+    const k_ = (attr, on, inner) => `<button type="button" class="umf-k${on ? ' on' : ''}" ${attr}>${inner}</button>`;
     const k = (attr, on, inner, cls = '') => `<button type="button" class="umf-k${on ? ' on' : ''}${cls ? ' ' + cls : ''}" ${attr}>${inner}</button>`;
     function zeichne(){
       let h = `<div class="umf-kopf"><h2>${esc(u.titel)}<small>${[u.datum ? datum(u.datum) : '', u.frist ? 'Antwort bis ' + datum(u.frist) : ''].filter(Boolean).join(' · ')}</small></h2><button type="button" class="umf-x" data-zu aria-label="Schliessen">${ic('x', 16)}</button></div>`
@@ -98,6 +125,19 @@
         if(!a.nichts) h += (E.artikel || []).map(kk => { const ar = ARTIKEL.find(x => x[0] === kk); if(!ar) return ''; const z = a.art[kk] = a.art[kk] || { n: 0, gr: '' }, max = +((E.max || {})[kk]) || 9;
           return `<div class="umf-z${ar[2] ? '' : ' ohne'}"><span>${ar[1]}${max < 9 ? ` <small style="color:#8B9097">max. ${max}</small>` : ''}</span>${ar[2] ? `<input type="text" data-gr="${kk}" value="${esc(z.gr || '')}" placeholder="Grösse" aria-label="Grösse ${ar[1]}">` : ''}
             <span class="umf-n"><button type="button" data-minus="${kk}" aria-label="weniger">−</button><b>${z.n || 0}</b><button type="button" data-plus="${kk}" data-max="${max}" aria-label="mehr">+</button></span></div>`; }).join(''); }
+      else if(u.vorlage === 'bildung' && lern){
+        h += `<div class="umf-hw">Wie beurteilst du deine Ausbildung im ${E.semester}. Semester?</div><div class="umf-t">Erhaltene betriebliche Ausbildung</div>`;
+        h += BB7.map(([k, l]) => `<div class="umf-bb"><b>${l}</b><div class="umf-4">${BB7S.map(s => k_(`data-s7="${k}" data-v="${s}"`, a.s7[k] === s, s)).join('')}</div></div>`).join('');
+        h += `<label class="umf-f">Begründungen und Ergänzungen<textarea rows="3" data-b7="b71">${esc(a.b71 || '')}</textarea></label>`;
+        h += `<div class="umf-t">Betreuung durch die Berufsbildnerin / den Berufsbildner</div><div class="umf-bb"><div class="umf-4">${BB7S.map(s => k_(`data-s7="betreuung" data-v="${s}"`, a.s7.betreuung === s, s)).join('')}</div></div>`;
+        h += `<label class="umf-f">Begründungen und Ergänzungen<textarea rows="3" data-b7="b72">${esc(a.b72 || '')}</textarea></label>`; }
+      else if(u.vorlage === 'bildung'){
+        const n = Object.values(a.r).filter(Boolean).length;
+        h += `<div class="umf-hw">Wie erlebst du ${esc(E.lernender_name || 'den Lehrling')} bei der Arbeit (${E.semester}. Semester)? A = übertroffen, B = erfüllt, C = knapp erfüllt, D = nicht erfüllt. Was du nicht beurteilen kannst, lässt du leer.</div>`;
+        bbVa().forEach(ab => { h += `<div class="umf-t">${ab.nr}. ${ab.t}</div>`;
+          ab.p.forEach(([nr, t, z]) => { h += `<div class="umf-bb"><b>${nr} ${t}</b>${z ? `<small>${z}</small>` : ''}<div class="umf-4 abc">${['A', 'B', 'C', 'D'].map(x => k_(`data-bb="${nr}" data-v="${x}"`, a.r[nr] === x, x)).join('')}</div></div>`; });
+          h += `<label class="umf-f">Bemerkung zu ${ab.t} (freiwillig)<textarea rows="2" data-bbb="${ab.nr}">${esc(a.b[ab.nr] || '')}</textarea></label>`; });
+        h += `<div class="umf-fuss">${n} von ${bbN()} Punkten beurteilt</div>`; }
       else (E.fragen || []).forEach((q, i) => { const v = a.f[i];
         h += `<div class="umf-t">${esc(q.text || 'Frage ' + (i + 1))}</div>`;
         if(q.art === 'janein') h += `<div class="umf-2">${k(`data-fj="${i}" data-v="1"`, v === true, 'Ja')}${k(`data-fj="${i}" data-v="0"`, v === false, 'Nein')}</div>`;
@@ -105,7 +145,7 @@
         else if(q.art === 'zahl') h += `<label class="umf-f"><input type="number" inputmode="decimal" data-fz="${i}" value="${v ?? ''}"></label>`;
         else h += `<label class="umf-f"><textarea rows="2" data-ft="${i}">${esc(v || '')}</textarea></label>`; });
       const ok = u.vorlage === 'essen' ? a.kommt === false || (a.kommt && (!menus(u).length || a.menu) && (!a.begl_name || !menus(u).length || a.begl_menu))
-        : u.vorlage === 'ausflug' ? !!a.wahl : true;
+        : u.vorlage === 'ausflug' ? !!a.wahl : u.vorlage === 'bildung' ? (lern ? Object.keys(a.s7).length > 0 : Object.values(a.r).some(Boolean)) : true;
       h += `<button type="button" class="umf-send" data-send${ok ? '' : ' disabled'}>${alt ? 'Änderung senden' : 'Senden'}</button><div class="umf-fuss">${u.frist ? 'Bis ' + datum(u.frist) + ' kannst du die Antwort noch ändern.' : 'Du kannst die Antwort später noch ändern.'}</div>`;
       sh.innerHTML = h;
     }
@@ -116,6 +156,8 @@
       else if(d.nichts !== undefined) a.nichts = !a.nichts;
       else if(d.minus) a.art[d.minus].n = Math.max(0, (a.art[d.minus].n || 0) - 1);
       else if(d.plus) a.art[d.plus].n = Math.min(+d.max, (a.art[d.plus].n || 0) + 1);
+      else if(d.bb) a.r[d.bb] = a.r[d.bb] === d.v ? '' : d.v;   // nochmals tippen = leer (kann ich nicht beurteilen)
+      else if(d.s7) a.s7[d.s7] = d.v;
       else if(d.fj) a.f[+d.fj] = d.v === '1'; else if(d.fa) a.f[+d.fa] = d.v;
       else if(d.send !== undefined){ if(t.disabled) return; t.disabled = true;
         if(u.vorlage === 'essen' && a.kommt === false){ delete a.menu; delete a.begl_name; delete a.begl_menu; }
@@ -125,9 +167,10 @@
       zeichne(); });
     sh.addEventListener('input', e => { const t = e.target, d = t.dataset;
       if(d.bn !== undefined){ const vorher = !!a.begl_name; a.begl_name = t.value.trim(); if(!!a.begl_name !== vorher){ zeichne(); const n = sh.querySelector('[data-bn]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
+      else if(d.bbb) a.b[d.bbb] = t.value; else if(d.b7) a[d.b7] = t.value;
       else if(d.gr) a.art[d.gr].gr = t.value.trim(); else if(d.fz) a.f[+d.fz] = t.value === '' ? null : +t.value; else if(d.ft) a.f[+d.ft] = t.value; });
     zeichne();
   }
 
-  KG.umfrage = { VORLAGEN, ARTIKEL, AUSFLUG, menus, text, datum, balken, ausfuellen };
+  KG.umfrage = { BB, BB_ABC, BB7, BB7S, bbVa, VORLAGEN, ARTIKEL, AUSFLUG, menus, text, datum, balken, ausfuellen };
 })();
