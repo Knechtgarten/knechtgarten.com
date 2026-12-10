@@ -66,6 +66,7 @@
 #kgZk .chip.ok{background:#E4F1E7;color:#2F6B3E} #kgZk .chip.blau{background:#D6E7F4;color:#323E4E} #kgZk .chip.rot{background:#FBEDEA;color:#B0452F} #kgZk .chip.grau{background:#F5F7F9;color:#8B9097}
 #kgZk .zk-box{border:1px solid #DDE2E8;border-radius:10px;overflow:hidden}
 #kgZk .zk-bk{display:flex;align-items:center;gap:14px;background:#D6E7F4;padding:9px 14px;border-bottom:1px solid #C3D7E8;flex-wrap:wrap}
+#kgZk .zk-sw{display:inline-flex;align-items:center;gap:7px}#kgZk .zk-sel,#kgZk .zk-dat{font:inherit;font-size:13px;padding:3px 6px;border:1px solid #C3D7E8;border-radius:6px;background:#fff;color:#323E4E}#kgZk .zk-fix{display:inline-flex;align-items:center;gap:5px;color:#323E4E;font-size:14px}
 #kgZk .zk-bk h3{margin:0;font-size:15px;font-weight:700}
 #kgZk .zk-bf{padding:8px 14px}
 #kgZk .vn{display:inline-flex;border:1px solid #DDE2E8;border-radius:5px;overflow:hidden;vertical-align:middle}
@@ -282,10 +283,19 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     // Start
     const sts = ko.filter(k => k.art === 'start'), s0 = sts[sts.length - 1] || null, startFest = !!s0 && ((D.visum.get(id) || []).length > 0 || (D.absch.get(id) || []).length > 0);
     const inp = (n, v, ph, w) => startFest ? `<b style="color:#323E4E;font-size:14px">${esc(v || ph)}</b>` : `<input name="${n}" value="${esc(v)}" placeholder="${esc(ph)}" ${PW} style="width:${w}px;text-align:right;padding:4px 7px;font-size:13px">`;
-    let html = `<div class="zk-box"><div class="zk-bk"><h3 style="width:140px">Start</h3>
-      <label class="zk-muted" style="font-size:13px">Startsaldo Überzeit ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 h 00' : '', '0 h 00', 96)}</label>
-      <label class="zk-muted" style="font-size:13px">Startsaldo Ferien ${inp('st_fer', s0 ? Z.tg(+s0.ferien_tage) + ' T' : '', '0 T', 70)}</label>
-      <div style="flex:1"></div><span class="zk-muted" style="font-size:12px;display:inline-flex;align-items:center;gap:5px">${startFest ? ic('lock', 13) + ' fest seit dem ersten Visum – Änderungen als allgemeine Korrektur' : 'Stand am Starttag (aus der Zeit davor). Fest ab dem ersten Visum.'}</span></div></div>`;
+    // Start/Ende des Zeitkontos: «wie Eintritt/Austritt» oder eigenes Datum (2026-12-10)
+    const visFest = (D.visum.get(id) || []).length > 0, endeFest = !!S.aus, sEff = startDatum(), eEff = b.austritt || null;
+    const fixT = (d, warum) => `<span class="zk-fix" title="${esc(warum)}"><b>${d ? Z.datum(d) : '–'}</b> ${ic('lock', 12)}</span>`;
+    const wahl = (k, eigen, d, wie, festW, titel) => festW ? fixT(d, titel) : `<select class="zk-sel" data-zse="${k}"><option value="wie"${eigen ? '' : ' selected'}>${wie}</option><option value="eigen"${eigen ? ' selected' : ''}>eigenes Datum</option></select>`
+      + (eigen ? `<input type="date" class="zk-dat" data-zsd="${k}" value="${esc(d || '')}">` : `<span class="zk-muted" style="font-size:13px">${d ? Z.datum(d) : '–'}</span>`);
+    const sEig = S.startEigen != null ? S.startEigen : !!b.zeit_start, eEig = S.endeEigen != null ? S.endeEigen : !!b.zeit_ende;
+    const sTit = b.ein_firma && b.ein_firma < Z.VISUM_AB ? ` title="Eintritt ${esc(Z.datum(b.ein_firma))} · Zeiterfassung frühestens ab ${esc(Z.datum(Z.VISUM_AB))}"` : '';
+    let html = `<div class="zk-box"><div class="zk-bk zk-start"><h3>Start</h3><span class="zk-sw"${sTit}>${wahl('start', sEig, sEig ? b.zeit_start : sEff, 'wie Eintritt', visFest, 'Fest seit dem ersten Visum')}</span>
+      <h3 style="margin-left:18px">Ende</h3><span class="zk-sw">${wahl('ende', eEig, eEig ? b.zeit_ende : eEff, 'wie Austritt', endeFest, 'Fest seit dem Austrittsabschluss')}</span>
+      <div style="flex:1"></div>
+      <label class="zk-muted" style="font-size:13px" title="Stand am Starttag (aus der Zeit davor)">Startsaldo Überzeit ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 h 00' : '', '0 h 00', 96)}</label>
+      <label class="zk-muted" style="font-size:13px" title="Stand am Starttag (aus der Zeit davor)">Startsaldo Ferien ${inp('st_fer', s0 ? Z.tg(+s0.ferien_tage) + ' T' : '', '0 T', 70)}</label>
+      ${startFest ? `<span class="zk-muted" title="Fest seit dem ersten Visum – Änderungen als allgemeine Korrektur" style="display:inline-flex">${ic('lock', 13)}</span>` : ''}</div></div>`;
     // Pensum & Ferien
     const fwA = a => a.ferien_wochen != null ? +a.ferien_wochen : Z.ferienWochen(D, id, a.ab || h, a);
     const opts = a => `<option value="std"${a.lohnart === 'stunde' ? ' selected' : ''}>Stundenlohn</option>` + [...new Set([100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, a.lohnart === 'stunde' ? 100 : +a.pensum])].sort((x, y) => y - x)
@@ -342,6 +352,8 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     S.dirty = true; await neu(); toast('Gespeichert.');
     const akt = Z.anstAm(S.D, S.id, Z.heute()); if(akt) await sb().from('benutzer').update({ pensum: akt.lohnart === 'stunde' ? 'Stundenlohn' : +akt.pensum + ' %' }).eq('id', S.id); }   // Pensum-Text für Doku-Tools
   const startDatum = () => { const b = S.D.benutzer.get(S.id) || {}; return b.eintritt && b.eintritt > window.KGZeit.VISUM_AB ? b.eintritt : window.KGZeit.VISUM_AB; };
+  async function zeitDatum(k, v){ const { error } = await sb().from('benutzer').update({ [k === 'start' ? 'zeit_start' : 'zeit_ende']: v || null }).eq('id', S.id);
+    if(error){ fehler(error); return neu(); } S.startEigen = S.endeEigen = null; S.dirty = true; await neu(); toast(k === 'start' ? 'Start gespeichert.' : 'Ende gespeichert.'); }
   async function startSpeichern(w){ const Z = window.KGZeit, v = n => (w.querySelector(`[name="${n}"]`)?.value || '').trim(), ko = S.D.korr.get(S.id) || [], s0 = ko.filter(k => k.art === 'start').slice(-1)[0];
     const datum = startDatum(), std = pm(v('st_std')), fer = v('st_fer') ? zahl(v('st_fer')) : 0;
     if(std === null) return toast('Startsaldo als «+12 h 30», «12:30» oder «15 T 7:54».', true); if(fer === null) return toast('Ferien-Rest als Zahl (Tage).', true);
@@ -402,6 +414,9 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       const { error } = await sb().from('zeit_austritt').delete().eq('id', A.id); if(error) return fehler(error); S.dirty = true; toast('Austrittsabschluss aufgehoben.'); return neu(); } }
   async function aenderung(e){ if(!S) return; const el = e.target; if(!el.closest || !el.closest('#kgZk')) return;
     if(el.name === 'st_std' || el.name === 'st_fer') return startSpeichern(el.closest('.zk-bk'));
+    if(el.dataset && el.dataset.zse){ const k = el.dataset.zse; if(el.value === 'wie') return zeitDatum(k, null);
+      if(k === 'start') S.startEigen = true; else S.endeEigen = true; return zeichnen(); }   // erst mit Datum speichern
+    if(el.dataset && el.dataset.zsd){ if(el.value) return zeitDatum(el.dataset.zsd, el.value); return; }
     const f = el.dataset && el.dataset.zf; if(!f) return; const aid = el.dataset.zid, v = el.value;
     if(f === 'ab'){ if(v) return anstSpeichern(aid, { ab: v }); return; }
     if(f === 'pensum'){ if(v === 'std') return anstSpeichern(aid, { lohnart: 'stunde', pensum: 100, min_mo: 0, min_di: 0, min_mi: 0, min_do: 0, min_fr: 0, min_sa: 0, halbtage: null });

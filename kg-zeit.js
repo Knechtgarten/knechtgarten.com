@@ -69,7 +69,7 @@
     if(!ids.length) return D;
     await Z.ladeCfg(sb);
     const [b, an, ko, ab, ty, fe, pp, fr, vi, mo] = await Promise.all([
-      alle(() => sb.from('benutzer').select('id,anzeigename,email,geburtsdatum,eintritt,austritt,aktiv,pensum').in('id', ids)),
+      alle(() => sb.from('benutzer').select('id,anzeigename,email,geburtsdatum,eintritt,austritt,zeit_start,zeit_ende,aktiv,pensum').in('id', ids)),
       alle(() => sb.from('zeit_anstellung').select('*').in('benutzer_id', ids).order('ab').order('id')),
       alle(() => sb.from('zeit_korrektur').select('*').in('benutzer_id', ids).order('datum').order('erstellt_am').order('id')),
       alle(() => sb.from('zeit_abschluss').select('*').in('benutzer_id', ids).order('jahr').order('id')),
@@ -80,7 +80,8 @@
       alle(() => sb.from('zeit_visum').select('*').in('benutzer_id', ids).order('am').order('id')).catch(() => []),
       alle(() => sb.from('zeit_monat').select('*').in('benutzer_id', ids).order('monat').order('id')).catch(() => [])]);
     const grp = (rows, k) => { const m = new Map(ids.map(i => [i, []])); rows.forEach(r => m.get(r[k])?.push(r)); return m; };
-    b.forEach(x => D.benutzer.set(x.id, x)); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id'); D.frei = grp(fr, 'benutzer_id'); D.visum = grp(vi, 'benutzer_id'); D.mon = grp(mo || [], 'benutzer_id');
+    // Gerechnet wird mit Start/Ende des Zeitkontos (Standard = Eintritt/Austritt, Sonderfall eigenes Datum); Firmendaten bleiben in ein_firma/aus_firma (2026-12-10)
+    b.forEach(x => { x.ein_firma = x.eintritt; x.aus_firma = x.austritt; if(x.zeit_start) x.eintritt = x.zeit_start; if(x.zeit_ende) x.austritt = x.zeit_ende; D.benutzer.set(x.id, x); }); D.anst = grp(an, 'benutzer_id'); D.korr = grp(ko, 'benutzer_id'); D.absch = grp(ab, 'benutzer_id'); D.frei = grp(fr, 'benutzer_id'); D.visum = grp(vi, 'benutzer_id'); D.mon = grp(mo || [], 'benutzer_id');
     ty.forEach(t => D.typen.set(t.name.toLowerCase(), t)); fe.forEach(f => D.feier.set(String(f.datum).slice(0, 10), f.name));
     pp.forEach(p => { if(!D.pers.has(p.benutzer_id)) D.pers.set(p.benutzer_id, []); D.pers.get(p.benutzer_id).push(p.id); });
     let v0 = von; ids.forEach(id => { const a = Z.anker(D, id, bis); if(a.datum && a.datum < v0) v0 = a.datum; }); D.ab = v0;
