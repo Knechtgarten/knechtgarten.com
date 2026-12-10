@@ -282,9 +282,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     // Start
     const sts = ko.filter(k => k.art === 'start'), s0 = sts[sts.length - 1] || null, startFest = !!s0 && ((D.visum.get(id) || []).length > 0 || (D.absch.get(id) || []).length > 0);
     const inp = (n, v, ph, w) => startFest ? `<b style="color:#323E4E;font-size:14px">${esc(v || ph)}</b>` : `<input name="${n}" value="${esc(v)}" placeholder="${esc(ph)}" ${PW} style="width:${w}px;text-align:right;padding:4px 7px;font-size:13px">`;
-    const sDat = s0 && startFest ? s0.datum : startDatum();
     let html = `<div class="zk-box"><div class="zk-bk"><h3 style="width:140px">Start</h3>
-      <span class="zk-muted" style="font-size:13px" title="Eintritt, frühestens Start der Zeiterfassung (${Z.datum(Z.VISUM_AB)})">ab <b style="color:#323E4E">${Z.datum(sDat)}</b></span>
       <label class="zk-muted" style="font-size:13px">Startsaldo Überzeit ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 h 00' : '', '0 h 00', 96)}</label>
       <label class="zk-muted" style="font-size:13px">Startsaldo Ferien ${inp('st_fer', s0 ? Z.tg(+s0.ferien_tage) + ' T' : '', '0 T', 70)}</label>
       <div style="flex:1"></div><span class="zk-muted" style="font-size:12px;display:inline-flex;align-items:center;gap:5px">${startFest ? ic('lock', 13) + ' fest seit dem ersten Visum – Änderungen als allgemeine Korrektur' : 'Stand am Starttag (aus der Zeit davor). Fest ab dem ersten Visum.'}</span></div></div>`;
