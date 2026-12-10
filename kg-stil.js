@@ -261,6 +261,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     rechner: '<rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3" rx=".5"/><path d="M8 13h1M11.5 13h1M15 13h1M8 17h1M11.5 17h1M15 17h1"/>',
     projekte: '<path d="M12 3.5A8.5 8.5 0 0 1 16.88 18.96" stroke-width="2" stroke-dasharray="0.1 3.6"/><path d="M16.88 18.96A8.5 8.5 0 1 1 12 3.5"/>',   // Projekte: Rand, Anfang gepunktet (läuft noch)
     zeit: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.8 1.8"/><path d="M10 3h4M12 3v3"/><path d="M18.5 6.5l1.5-1.5"/>',   // Zeit: Stoppuhr
+    umfr: '<path d="M4 4.5h16v11.5H10l-4.5 4v-4H4z"/><path d="M7.5 9.5l1.6 1.6 3-3"/><path d="M14 10h3"/>',   // Umfragen: Sprechblase mit Häkchen
     verw: P.gear,
     // Einstellungs-Kacheln ohne eigenes Tool: Verwaltung = Regler, Anbindungen = Stecker (hellgrau)
     verwaltung: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -285,6 +286,8 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // Zeit: Arbeitszeit erfassen (Handy), Saldo/Ferien; Büro: Planer › Personal, Kontakte › Anstellung & Zeit (2026-12-07, ersetzt TimeRocket)
     { k: 'zeit', n: 'Zeit', url: 'zeit-live-v1.html', farbe: PAL.erde[1], akzent: PAL.erde[3], seiten: ['zeit-live-v1'] },
     { k: 'pend', n: 'Pendenzen', url: 'pendenzen-live-v1.html', farbe: PAL.orange[1], akzent: PAL.orange[3], modul: 'pendenzen', seiten: ['pendenzen-live-v1'] },
+    // Umfragen (2026-12-10): Kleiderbestellung, Firmenessen, Ausflug, eigene Fragen; Antworten über den Balken auf dem Handy
+    { k: 'umfr', n: 'Umfragen', url: 'umfragen-live-v1.html', farbe: PAL.gold[1], akzent: PAL.gold[3], seiten: ['umfragen-live-v1'] },
     { k: 'plan', n: 'Einsatzplaner', url: 'einsatzplaner-live-v1.html', farbe: PAL.petrol[1], akzent: PAL.petrol[3], modul: 'einsatzplaner', seiten: ['einsatzplaner-live-v1', 'bauprogramm-live-v1', 'reservieren-live-v1', 'kalender-live-v1'] },
     { k: 'wissen', n: 'Nachschlagewerk', url: 'wissen-live-v1.html', farbe: PAL.violett[1], akzent: PAL.violett[3], modul: 'wissen', seiten: ['wissen-live-v1'] },
     // Maschinen & Fahrzeuge (seit 2026-11-22 wieder eigenes Tool = Inventar): gleiche Daten wie das Nachschlagewerk (Kategorien mit art 'geraet'),
