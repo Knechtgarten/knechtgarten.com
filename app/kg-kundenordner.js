@@ -116,13 +116,17 @@
   const istBild = f => /^image\//.test(f.mimeType);
   const datum = v => v ? new Date(v).toLocaleDateString('de-CH') : '';
   // alle Dateien unter einem Ordner (bis 4 Ebenen), mit Pfad; Unterordner der ersten Ebene = Gruppe
+  // Jahr einer Datei: alter Jahresordner, sonst Aufnahmedatum (Foto), Datum im Namen (20261127_…), Erstellt, Geändert
+  const dateiJahr = f => { const t = f.imageMediaMetadata && f.imageMediaMetadata.time; if(t && /^(19|20)\d\d/.test(t)) return t.slice(0, 4);
+    const m = String(f.name).match(/(?:^|\D)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?([0-3]\d)(?:\D|$)/); if(m) return m[1];
+    return String(f.createdTime || f.modifiedTime || '').slice(0, 4) || 'ohne Datum'; };
   async function einlesen(ordner, jahr){
-    const out = [], felder = 'nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,iconLink,thumbnailLink,size)';
+    const out = [], felder = 'nextPageToken,files(id,name,mimeType,modifiedTime,createdTime,imageMediaMetadata(time),webViewLink,iconLink,thumbnailLink,size)';
     const lesen = async (id, pfad, tiefe) => { let token = '', alle = [];
       do { const p = new URLSearchParams({ q: `'${id}' in parents and trashed=false`, corpora: 'drive', driveId: ROOT, includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: felder, pageSize: '1000' });
         if(token) p.set('pageToken', token); const d = await KGD.gapi('files?' + p); alle.push(...(d.files || [])); token = d.nextPageToken || ''; } while(token);
-      await Promise.all(alle.map(f => f.mimeType === ORDNER ? (tiefe < 4 ? lesen(f.id, [...pfad, f.name], tiefe + 1) : null) : out.push({ ...f, jahr, pfad, gruppe: pfad[0] || '' })));
-      if(!pfad.length) alle.filter(f => f.mimeType === ORDNER).forEach(f => out.push({ ordner: true, id: f.id, name: f.name, jahr, gruppe: f.name, pfad: [] }));
+      await Promise.all(alle.map(f => f.mimeType === ORDNER ? (tiefe < 4 ? lesen(f.id, [...pfad, f.name], tiefe + 1) : null) : out.push({ ...f, jahr: jahr || dateiJahr(f), ojahr: jahr, pfad, gruppe: pfad[0] || '' })));
+      if(!pfad.length) alle.filter(f => f.mimeType === ORDNER).forEach(f => out.push({ ordner: true, id: f.id, name: f.name, jahr: jahr || '', ojahr: jahr, gruppe: f.name, pfad: [] }));
     };
     await lesen(ordner, [], 1);
     return out;
@@ -196,22 +200,22 @@
     h.addEventListener('mousedown', e => { if(e.target === h) zu(); });
     $('[data-zu]').onclick = zu;
     try {
-      const teile = await Promise.all(ordner.map(o => einlesen(o.drive_id, o.jahr || 'Stamm')));
+      const teile = await Promise.all(ordner.map(o => einlesen(o.drive_id, o.jahr ? String(o.jahr) : '')));
       ALLE = teile.flat();
     } catch(err){ $('[data-gruppen]').innerHTML = `<span class="kab-leer">${esc(err.message)}</span>`; return; }
     const gruppen = () => { const m = new Map();
       ALLE.forEach(f => { const k = f.gruppe ? schluessel(f.gruppe) : '_'; const g = m.get(k) || { k, name: f.gruppe ? ohneNr(f.gruppe) : 'Direkt im Kundenordner', n: 0, ges: 0, da: new Set() };
-        g.da.add(String(f.jahr)); if(!f.ordner){ g.ges++; if(jahrOk(f)) g.n++; } m.set(k, g); });
+        g.da.add(String(f.ojahr)); if(!f.ordner){ g.ges++; if(jahrOk(f)) g.n++; } m.set(k, g); });
       // zuoberst die Ordner, die es in den meisten Jahren gibt, dann nach Anzahl Dateien
       return [...m.values()].filter(g => g.ges || g.k !== '_').sort((a, b) => b.da.size - a.da.size || b.ges - a.ges || a.name.localeCompare(b.name, 'de')); };
-    const alleJahre = () => [...new Set(ALLE.map(f => String(f.jahr)))].sort((a, b) => (a === 'Stamm') - (b === 'Stamm') || b.localeCompare(a));
+    const alleJahre = () => [...new Set(ALLE.filter(f => !f.ordner).map(f => String(f.jahr)))].sort((a, b) => (a === 'ohne Datum') - (b === 'ohne Datum') || b.localeCompare(a));
     const passt = f => { if(f.ordner || !jahrOk(f)) return false; if(GRUPPE && (f.gruppe ? schluessel(f.gruppe) : '_') !== GRUPPE) return false;
       if(!Q) return true; if(VOLL && VOLL.has(f.id)) return true; const t = [f.name, ...(f.pfad || [])].join(' ').toLowerCase(); return Q.split(/\s+/).every(w => t.includes(w)); };
     const zeichneGruppen = () => { const gs = gruppen(), js = alleJahre(), total = ALLE.filter(f => !f.ordner && jahrOk(f)).length;
       // Jahre: «Alle» oder ein bis mehrere Jahre zusammen
-      $('[data-jahre]').innerHTML = `<button type="button" data-jahr="" class="${JAHRE.size ? '' : 'on'}">Alle</button>` + js.map(j => `<button type="button" data-jahr="${esc(j)}" class="${JAHRE.has(j) ? 'on' : ''}">${esc(j === 'Stamm' ? 'Stamm' : j)}</button>`).join('');
+      $('[data-jahre]').innerHTML = `<button type="button" data-jahr="" class="${JAHRE.size ? '' : 'on'}">Alle</button>` + js.map(j => `<button type="button" data-jahr="${esc(j)}" class="${JAHRE.has(j) ? 'on' : ''}">${esc(j)}</button>`).join('');
       // Hauptordner = in mindestens zwei Jahren vorhanden; Einzelstücke klein unter «Weitere Ordner»
-      const viele = js.length > 1, haupt = gs.filter(g => !viele || g.da.size > 1), weitere = viele ? gs.filter(g => g.da.size <= 1) : [];
+      const viele = new Set(ALLE.map(f => String(f.ojahr))).size > 1, haupt = gs.filter(g => !viele || g.da.size > 1), weitere = viele ? gs.filter(g => g.da.size <= 1) : [];
       const zeile = (g, klein) => `<button type="button" class="kab-g${klein ? ' klein' : ''}${g.n ? '' : ' leer'}" data-g="${esc(g.k)}" aria-pressed="${GRUPPE === g.k}">${ORD_ICON.ordner(klein ? 14 : 18)}<span>${esc(g.name)}</span><small>${g.n || '–'}</small></button>`;
       $('[data-gruppen]').innerHTML = `<button type="button" class="kab-g" data-g="" aria-pressed="${!GRUPPE}">${ORD_ICON.alle}<span>Alle Dateien</span><small>${total}</small></button><div class="kab-trenn"></div>`
         + haupt.map(g => zeile(g, false)).join('')
