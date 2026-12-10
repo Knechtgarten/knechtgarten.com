@@ -141,11 +141,11 @@ Deno.serve(async (req) => {
     }
     // ------------------------------------------------------------------ struktur (2026-12-09, nur Admin)
     // Fehlende Standard-Unterordner (STRUKTUR) in Kundenordnern von «2 Kunden A–Z» ergänzen – nur leere Ordner anlegen,
-    // nichts verschieben/löschen. { id } = ein Ordner, sonst alle in A–Z ab { start } (max { max }); { trocken: true } = nur zählen.
+    // nichts verschieben/löschen. { id } = ein Ordner, sonst alle in A–Z (oder { wo: 'archiv' } = «3 Kundenarchiv», 2026-12-10) ab { start } (max { max }); { trocken: true } = nur zählen.
     if (body.aktion === 'struktur') {
       if (ich?.rolle !== 'admin') return json({ error: 'Nur Admin' }, 403);
       const norm = (s: string) => s.trim().toLowerCase();
-      const alle = body.id ? [{ id: String(body.id), name: '' }] : (await kinder(AZ, ` and mimeType='${ORDNER}'`)).sort((a, b) => a.name.localeCompare(b.name));
+      const alle = body.id ? [{ id: String(body.id), name: '' }] : (await kinder(body.wo === 'archiv' ? ARCHIV : AZ, ` and mimeType='${ORDNER}'`)).sort((a, b) => a.name.localeCompare(b.name));
       const start = Number(body.start) || 0, max = Number(body.max) || 40, teil = alle.slice(start, start + max);
       let neu = 0; const liste: string[] = [];
       const eins = async (k: { id: string; name: string }) => {

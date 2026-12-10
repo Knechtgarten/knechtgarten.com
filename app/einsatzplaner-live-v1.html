@@ -4385,6 +4385,15 @@ async function syncPflegeErledigt(){
   const { error } = await sb.from('pflege_einsatz_status').upsert(rows, { onConflict: 'kunde_kategorie_id,jahr,kw,buendel', ignoreDuplicates: true });
   if(!error) rows.forEach(r => PF.st.add(`${r.kunde_kategorie_id}_${r.jahr}_${r.kw}_${r.buendel ?? ''}`));
 }
+// Pflege-Termin weg (gelöscht oder zurück zum Vorschlag): automatisches «erledigt» wieder entfernen, sonst verschwindet der
+// Vorschlag (Termin in die Vergangenheit gelegt = sofort erledigt). Von Hand abgehakte (erledigt_von gesetzt) bleiben (2026-12-10)
+async function pflegeErledigtWeg(it){
+  if(!it.pkk || !it.pj || !it.pkw || !PF) return; const b = it.pb || null;
+  if(EINS.some(x => x !== it && x.id !== it.id && x.pkk === it.pkk && x.pj === it.pj && x.pkw === it.pkw && (x.pb || null) === b)) return;
+  let q = sb.from('pflege_einsatz_status').delete().eq('kunde_kategorie_id', it.pkk).eq('jahr', it.pj).eq('kw', it.pkw).is('erledigt_von', null);
+  q = b ? q.eq('buendel', b) : q.is('buendel', null);
+  const { error } = await q; if(!error) PF.st.delete(`${it.pkk}_${it.pj}_${it.pkw}_${b ?? ''}`);
+}
 // Bündel erledigt/verplant? Leeres Bündel (alte Einträge) gilt für die ganze Woche der Kategorie
 const pfKey = (kk, y, w, b) => `${kk}_${y}_${w}_${b}`;
 const pfErledigt = (kk, y, w, b) => PF.st.has(pfKey(kk, y, w, b)) || PF.st.has(pfKey(kk, y, w, ''));
@@ -5389,6 +5398,7 @@ function bindWindow(){
         const pv = { id: pfKey(it.pkk, it.pj, it.pkw, it.pb || ''), kk: it.pkk, y: it.pj, w: it.pkw, b: it.pb || '' };
         EINS = EINS.filter(x => x !== it); renderRows();
         const { error } = await sb.from('planer_einsatz').delete().eq('id', it.id); if(error){ fehler(error, 'Zurück zum Vorschlag'); await neuLaden(); return; }
+        await pflegeErledigtWeg(it);
         if(it.text) await vnotSpeichern(pv, { n: it.text });
         await neuLaden(); toast(`${labOf(it)}: wieder Pflege-Vorschlag`); return; }
       const vorher = { s: d.s0, e: d.e0, mid: d.mid0, ok: d.ok0, fw: d.fw0, soll: it.soll, ...(d.pz0 ? { pz: d.pz0 } : {}), ...(d.at0 ? { at: d.at0 } : {}) };
@@ -5685,7 +5695,7 @@ async function loescheEinsatz(it){
   const kopie = { ...it }; const files = it.files || [];
   const { error } = await sb.from('planer_einsatz').delete().eq('id', it.id);
   if(error){ fehler(error, 'Löschen'); return; }
-  EINS = EINS.filter(x => x.id !== it.id); closePanel(); render();
+  EINS = EINS.filter(x => x.id !== it.id); await pflegeErledigtWeg(it); closePanel(); render();
   if(!P[it.mid]?.ist_ablage && !istOffen(it)) await ausgleich(null, { s: it.s, e: it.e, mid: it.mid }); // Wirt rutscht wieder zurück
   toast(`Gelöscht: ${labOf(kopie)}`, files.length ? null : async () => {
     const row = itemToRow(kopie); row.id = kopie.id; row.erstellt_von = ME;
