@@ -30,7 +30,9 @@ Deno.serve(async (req) => {
     const nutzer = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
     const { data: { user } } = await nutzer.auth.getUser().catch(() => ({ data: { user: null } }));
     const { data: ich } = user ? await admin.from('benutzer').select('id,rolle,aktiv').eq('id', user.id).maybeSingle() : { data: null };
-    const angemeldet = !!ich?.rolle && ich.aktiv !== false;
+    // Interner Folgeaufruf (Kette beim Ergänzen der Ordnerstruktur): mit dem Service-Schlüssel der Funktion selbst (2026-12-10)
+    const intern = req.headers.get('x-kette') === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    const angemeldet = intern || (!!ich?.rolle && ich.aktiv !== false);
     if (!((body.aktion === 'laufend' || body.aktion === 'kundenordner') && body.kunde_id) && !angemeldet) return json({ error: 'Nicht angemeldet.' }, 401);
 
     // Google-Zugang Firmenkonto
@@ -143,7 +145,7 @@ Deno.serve(async (req) => {
     // Fehlende Standard-Unterordner (STRUKTUR) in Kundenordnern von «2 Kunden A–Z» ergänzen – nur leere Ordner anlegen,
     // nichts verschieben/löschen. { id } = ein Ordner, sonst alle in A–Z (oder { wo: 'archiv' } = «3 Kundenarchiv», 2026-12-10) ab { start } (max { max }); { trocken: true } = nur zählen.
     if (body.aktion === 'struktur') {
-      if (ich?.rolle !== 'admin') return json({ error: 'Nur Admin' }, 403);
+      if (!intern && ich?.rolle !== 'admin') return json({ error: 'Nur Admin' }, 403);
       const norm = (s: string) => s.trim().toLowerCase();
       const alle = body.id ? [{ id: String(body.id), name: '' }] : (await kinder(body.wo === 'archiv' ? ARCHIV : AZ, ` and mimeType='${ORDNER}'`)).sort((a, b) => a.name.localeCompare(b.name));
       const start = Number(body.start) || 0, max = Number(body.max) || 40, teil = alle.slice(start, start + max);
@@ -161,6 +163,17 @@ Deno.serve(async (req) => {
         if (fehlt.length) liste.push(`${k.name || k.id}: ${fehlt.length}`);
       };
       for (let i = 0; i < teil.length; i += 4) await Promise.all(teil.slice(i, i + 4).map(eins));
+      // { kette: true }: nächstes Paket selber anstossen (läuft auf dem Server weiter, ohne offenen Browser-Tab); Stand in app_einstellung 'drive_struktur_kette'
+      if (body.kette && !body.trocken) {
+        const naechster = start + teil.length < alle.length ? start + teil.length : null;
+        await admin.from('app_einstellung').upsert({ schluessel: 'drive_struktur_kette', wert: JSON.stringify({ wo: body.wo || 'az', naechster, total: alle.length, neu }), aktualisiert_am: new Date().toISOString() }, { onConflict: 'schluessel' }).then(() => {}, () => {});
+        if (naechster != null) {
+          const weiter = fetch(url + '/functions/v1/drive-ablage', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-kette': Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, Authorization: 'Bearer ' + Deno.env.get('SUPABASE_ANON_KEY') },
+            body: JSON.stringify({ aktion: 'struktur', wo: body.wo, start: naechster, max, kette: true }) }).catch(() => {});
+          // @ts-ignore EdgeRuntime gibt es in Supabase
+          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(new Promise((ok) => setTimeout(ok, 3000)).then(() => weiter)); else await new Promise((ok) => setTimeout(ok, 1500));
+        }
+      }
       return json({ total: alle.length, bearbeitet: teil.length, naechster: start + teil.length < alle.length ? start + teil.length : null, neu, trocken: !!body.trocken, liste });
     }
     return json({ error: 'aktion unbekannt' }, 400);
