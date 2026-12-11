@@ -86,7 +86,7 @@
     },
     // Kundenordner (ohne Jahr, neue Struktur), sonst alter Ordner des aktuellen Jahres bzw. neuster; fehlt alles: in «2 Kunden A–Z» anlegen
     // Noch kein Kundenordner verknüpft (z. B. beim Hochladen): zuerst gleichnamigen Ordner in A–Z/Archiv anbieten, sonst neu anlegen
-    async aktuell(k){ const j = new Date().getFullYear(), l = await KKO.liste(k.id), o = l.find(o => o.jahr == null) || l.find(o => o.jahr === j) || l[0]; if(o) return o;
+    async aktuell(k){ const j = new Date().getFullYear(), l = (await KKO.liste(k.id)).filter(o => !o.objekt_id), o = l.find(o => o.jahr == null) || l.find(o => o.jahr === j) || l[0]; if(o) return o; // ohne Objektordner (2026-12-11)
       const f = (await KKO.bestehend(k)).find(x => confirm(`Es gibt schon den Ordner «${x.name}» (in ${x.wo}).\n\nDiesen nehmen?`));
       return f ? KKO.verknuepfen(k.id, { id: f.id, name: f.name, jahr: null }) : KKO.anlegen(k); },
     // Dateien hochladen: Fotos in «20-Fotos Situation», alles andere in die Notizen (neu 08-Notizen, alt 06-Notizen); fehlt der Unterordner: in den Kundenordner
@@ -183,6 +183,7 @@
     h.innerHTML = `<div class="kab-fen" role="dialog" aria-label="Ablage"><aside class="kab-menu"><div class="t"><b>${esc(titel || 'Ablage')}</b><small>${esc(untertitel || '')}</small></div>
       <label class="kab-such">${ORD_ICON.lupe}<input type="search" placeholder="Was suchst du? z. B. Lieferschein Platten" aria-label="Suchen in Namen und Inhalt aller Dateien" data-q autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other">
         <button type="button" class="kab-mic" data-mic aria-label="Spracheingabe" title="Spracheingabe" hidden>${ORD_ICON.mic}</button></label>
+      <div class="kg-seg kab-jahre" role="group" aria-label="Ordner" data-quellen hidden></div>
       <div class="kg-seg kab-jahre" role="group" aria-label="Jahr" data-jahre></div>
       <div data-gruppen><span class="kab-leer">Ordner werden gelesen …</span></div></aside>
       <section class="kab-rechts"><div class="kab-kopf"><h3 data-titel>Alle Dateien</h3>
@@ -191,8 +192,10 @@
       <button type="button" class="kg-ibtn kab-zu" data-zu aria-label="Schliessen" title="Schliessen (Esc)">${x}</button></div>`;
     document.body.appendChild(h);
     const $ = s => h.querySelector(s);
-    let ALLE = [], GRUPPE = '', Q = '', BILDER = [], gross = -1, JAHRE = new Set(), WEITERE = false, VOLL = null;
-    const jahrOk = f => !JAHRE.size || JAHRE.has(String(f.jahr));
+    let ALLE = [], GRUPPE = '', Q = '', BILDER = [], gross = -1, JAHRE = new Set(), WEITERE = false, VOLL = null, QUELLE = '';
+    // Objektordner (2026-12-11): Auswahl «Alle | Kunde | Objekt …»; Kundenordner = alle ohne objekt_id (Schlüssel «k»)
+    const quelle = o => o.objekt_id || 'k';
+    const jahrOk = f => (!QUELLE || f.quelle === QUELLE) && (!JAHRE.size || JAHRE.has(String(f.jahr)));
     const zu = () => { document.removeEventListener('keydown', taste, true); h.remove(); };
     const taste = e => { if(e.key === 'Escape'){ e.stopPropagation(); if(gross >= 0) grossZu(); else zu(); }
       if(gross >= 0 && e.key === 'ArrowRight') grossZeigen(gross + 1); if(gross >= 0 && e.key === 'ArrowLeft') grossZeigen(gross - 1); };
@@ -200,8 +203,13 @@
     h.addEventListener('mousedown', e => { if(e.target === h) zu(); });
     $('[data-zu]').onclick = zu;
     try {
-      const teile = await Promise.all(ordner.map(o => einlesen(o.drive_id, o.jahr ? String(o.jahr) : '')));
+      const teile = await Promise.all(ordner.map(async o => (await einlesen(o.drive_id, o.jahr ? String(o.jahr) : '')).map(f => ({ ...f, quelle: quelle(o) }))));
       ALLE = teile.flat();
+      const qs = [...new Map(ordner.map(o => [quelle(o), o.objekt_id ? String(o.name || 'Objekt').replace(/^.*?,\s*Objekt\s+/i, '') : String(titel || 'Kunde').split(/\s+/)[0]])).entries()]
+        .sort((a, b) => (a[0] !== 'k') - (b[0] !== 'k'));
+      if(qs.length > 1){ const q = $('[data-quellen]'); q.hidden = false;
+        const zeichneQ = () => { q.innerHTML = `<button type="button" data-quelle="" class="${QUELLE ? '' : 'on'}">Alle</button>` + qs.map(([k, n]) => `<button type="button" data-quelle="${esc(k)}" class="${QUELLE === k ? 'on' : ''}" title="${esc(n)}">${esc(n.length > 18 ? n.slice(0, 17) + '…' : n)}</button>`).join(''); };
+        zeichneQ(); q.onclick = e => { const b = e.target.closest('[data-quelle]'); if(!b) return; QUELLE = b.dataset.quelle; zeichneQ(); zeichneGruppen(); zeichneInhalt(); }; }
     } catch(err){ $('[data-gruppen]').innerHTML = `<span class="kab-leer">${esc(err.message)}</span>`; return; }
     const gruppen = () => { const m = new Map();
       ALLE.forEach(f => { const k = f.gruppe ? schluessel(f.gruppe) : '_'; const g = m.get(k) || { k, name: f.gruppe ? ohneNr(f.gruppe) : 'Direkt im Kundenordner', n: 0, ges: 0, da: new Set() };
@@ -266,11 +274,11 @@
         rec.onend = rec.onerror = () => { rec = null; mic.classList.remove('an'); }; rec.start(); }; }
     // Hochladen in die gewählte Gruppe im Ordner des aktuellen Jahres (fehlt er: aus der Vorlage anlegen)
     $('[data-hoch] input').onchange = async e => { const files = [...e.target.files]; if(!files.length || !kunde) return; const lab = $('[data-hoch] span'), alt = lab.textContent;
-      try { lab.textContent = 'Lädt hoch …'; const o = await KKO.aktuell(kunde), unter = await kinder(o.drive_id, true), u = unter.find(y => schluessel(y.name) === GRUPPE), ziel = u ? u.id : o.drive_id;
+      try { lab.textContent = 'Lädt hoch …'; const o = QUELLE && QUELLE !== 'k' ? ordner.find(x => x.objekt_id === QUELLE) : await KKO.aktuell(kunde), unter = await kinder(o.drive_id, true), u = unter.find(y => schluessel(y.name) === GRUPPE), ziel = u ? u.id : o.drive_id;
         for(const [i, f] of files.entries()){ lab.textContent = `Lädt ${i + 1}/${files.length} …`; const form = new FormData();
           form.append('metadata', new Blob([JSON.stringify({ name: f.name, parents: [ziel] })], { type: 'application/json' })); form.append('file', f);
           const d = await KGD.gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,modifiedTime,webViewLink,iconLink,thumbnailLink', { method: 'POST', body: form });
-          ALLE.push({ ...d, jahr: o.jahr || new Date().getFullYear(), pfad: u ? [u.name] : [], gruppe: u ? u.name : '' }); }
+          ALLE.push({ ...d, jahr: o.jahr || new Date().getFullYear(), pfad: u ? [u.name] : [], gruppe: u ? u.name : '', quelle: quelle(o) }); }
         zeichneGruppen(); zeichneInhalt();
       } catch(err){ alert('Hochladen: ' + err.message); } finally { lab.textContent = alt; e.target.value = ''; } };
     zeichneGruppen(); zeichneInhalt(); $('[data-q]').focus();
