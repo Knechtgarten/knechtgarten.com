@@ -40,6 +40,8 @@ Deno.serve(async (req) => {
     const { data: ich } = await admin.from('benutzer').select('id,anzeigename,email,rolle,aktiv').eq('id', user.id).maybeSingle();
     if (!ich?.rolle || ich.aktiv === false) return json({ error: 'Konto nicht freigeschaltet.' }, 403);
     const body = await req.json();
+    // Objektordner (2026-12-11): Ziel «kunde_id|objekt_id» → Fotos in den Ordner des Objekts (Handy kennt nur eine ID pro Ziel)
+    if (String(body.kunde_id || '').includes('|')) { const [kid, oid] = String(body.kunde_id).split('|'); body.kunde_id = kid; body.objekt_id = oid; }
 
     // Koordinaten eines Kunden (geo.admin), einmal gemerkt
     const koordinaten = async (k: any) => {
@@ -51,6 +53,20 @@ Deno.serve(async (req) => {
         if (a) { k.geo_lat = a.lat; k.geo_lon = a.lon; await admin.from('kunde').update({ geo_lat: a.lat, geo_lon: a.lon, geo_stand: new Date().toISOString() }).eq('id', k.id); }
       } catch (_) { /* ohne Koordinaten weiter */ }
       return k;
+    };
+    // Objekte mit eigenem Ordner als weitere Ziele direkt nach ihrem Kunden (Distanz zum Objekt)
+    const mitObjekten = async (liste: any[], lat?: number, lon?: number) => {
+      const kids = [...new Set(liste.map(z => z.kunde_id))]; if (!kids.length) return liste;
+      const { data: ko } = await admin.from('kunde_ordner').select('kunde_id,objekt_id').in('kunde_id', kids).not('objekt_id', 'is', null);
+      if (!ko?.length) return liste;
+      const { data: obs } = await admin.from('kunde_objekt').select('id,kunde_id,name,strasse,plz,ort,lat,lon,inaktiv').in('id', ko.map((x: any) => x.objekt_id));
+      const out: any[] = [];
+      for (const z of liste) { out.push(z);
+        for (const o of (obs || []).filter((o: any) => o.kunde_id === z.kunde_id && !o.inaktiv)) {
+          const wo = [o.strasse || o.name, ortOhnePlz(o.ort)].filter(Boolean).join(', ');
+          out.push({ kunde_id: `${z.kunde_id}|${o.id}`, name: `${String(z.name).split(',')[0]} · Objekt ${wo}`, adresse: [o.strasse, [o.plz, ortOhnePlz(o.ort)].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+            info: z.info, distanz: lat && lon && o.lat && o.lon ? Math.round(distanz(lat, lon, Number(o.lat), Number(o.lon))) : null }); } }
+      return out;
     };
     const ziel = (k: any, info: string, lat?: number, lon?: number) => ({ kunde_id: k.id, name: [kName(k), ortOhnePlz(k.ort)].filter(Boolean).join(', '),
       adresse: [k.strasse, [k.plz, ortOhnePlz(k.ort)].filter(Boolean).join(' ')].filter(Boolean).join(', '), info,
@@ -83,6 +99,7 @@ Deno.serve(async (req) => {
           }
         } catch (_) { /* Gebäuderegister nicht erreichbar: nur Einsätze */ }
       }
+      liste.splice(0, liste.length, ...(await mitObjekten(liste, lat, lon).catch(() => liste)));
       liste.sort((a, b) => (a.distanz ?? 9e9) - (b.distanz ?? 9e9));
       return json({ ziele: liste, naechste: liste[0] && liste[0].distanz != null && liste[0].distanz <= 150 ? liste[0].kunde_id : null });
     }
@@ -94,7 +111,7 @@ Deno.serve(async (req) => {
       const w = [...woerter].sort((a, b) => b.length - a.length)[0];
       const { data } = await admin.from('kunde').select(KFELDER).or(`name.ilike.%${w}%,nachname.ilike.%${w}%,vorname.ilike.%${w}%,firma.ilike.%${w}%,ort.ilike.%${w}%,strasse.ilike.%${w}%`).limit(200);
       const treffer = (data || []).filter((k: any) => { const t = [k.name, k.vorname, k.nachname, k.firma, k.ort, k.strasse, k.plz].join(' ').toLowerCase(); return woerter.every(x => t.includes(x)); }).slice(0, 12);
-      return json({ ziele: treffer.map((k: any) => ziel(k, '')) });
+      return json({ ziele: await mitObjekten(treffer.map((k: any) => ziel(k, ''))).catch(() => treffer.map((k: any) => ziel(k, ''))) });
     }
 
     // Kein Kundenordner: eine Pendenz «Ordner fehlt» an den Zuständigen (nur eine offene pro Kunde, 2026-11-29)
@@ -160,7 +177,8 @@ Deno.serve(async (req) => {
       // Fotos legen NIE selbst einen Kundenordner an. Ohne Ordner: Warteordner «_Fotos ohne Kundenordner › Kunde» + Pendenz; nachliefern, sobald verknüpft.
       const jahr = new Date().getFullYear();
       const { data: alle } = await admin.from('kunde_ordner').select('*').eq('kunde_id', k.id).is('objekt_id', null); // Objektordner nicht (2026-12-11)
-      const ko = (alle || []).find((o: any) => o.jahr === jahr) || (alle || []).find((o: any) => o.jahr == null)
+      const { data: oko } = body.objekt_id ? await admin.from('kunde_ordner').select('*').eq('kunde_id', k.id).eq('objekt_id', String(body.objekt_id)).limit(1) : { data: [] };
+      const ko = (oko || [])[0] || (alle || []).find((o: any) => o.jahr === jahr) || (alle || []).find((o: any) => o.jahr == null)
         || (alle || []).filter((o: any) => o.jahr).sort((a: any, b: any) => b.jahr - a.jahr)[0] || null;
       const fotoOrdner = async (koId: string) => { const unter = await kinder(koId);
         // neue Struktur (Drive-Umbau 2026-12): «21-Fotos Bauablauf»; alte Jahresordner: «22-Fotos-Bauablauf und Schluss» (neu ist 22 = Fertiggestellt)
@@ -184,7 +202,7 @@ Deno.serve(async (req) => {
         const u0 = await fotoOrdner(ko.drive_id); return json({ ok: true, verschoben: await nachliefern(u0.id) });
       }
       let u: any, ordnerText: string, wartend = false;
-      if (ko) { u = await fotoOrdner(ko.drive_id); ordnerText = `${ko.jahr || ko.name} › ${u.name}`; await nachliefern(u.id).catch(() => 0); }
+      if (ko) { u = await fotoOrdner(ko.drive_id); ordnerText = `${ko.jahr || ko.name} › ${u.name}`; if (!ko.objekt_id) await nachliefern(u.id).catch(() => 0); }
       else {
         const top = await kinder(ROOT), w = top.find(f => f.name === WARTE) || await neu(WARTE, ROOT);
         const kn = [kName(k), ortOhnePlz(k.ort)].filter(Boolean).join(' ').trim() || 'Kunde';
