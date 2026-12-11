@@ -181,6 +181,7 @@ Deno.serve(async (req) => {
       const norm = (s: string) => s.trim().toLowerCase();
       const alle = body.id ? [{ id: String(body.id), name: '' }] : (await kinder(body.wo === 'archiv' ? ARCHIV : AZ, ` and mimeType='${ORDNER}'`)).sort((a, b) => a.name.localeCompare(b.name));
       const start = Number(body.start) || 0, max = Number(body.max) || 40, teil = alle.slice(start, start + max);
+      if (body.kette && start) { const { data: st } = await admin.from('app_einstellung').select('wert').eq('schluessel', 'drive_struktur_kette').maybeSingle(); if (JSON.parse(st?.wert || '{}').naechster !== start) return json({ abgebrochen: true }); }
       let neu = 0; const liste: string[] = [];
       const eins = async (k: { id: string; name: string }) => {
         const da = new Map((await kinder(k.id, ` and mimeType='${ORDNER}'`)).map((f) => [norm(f.name), f.id]));
@@ -207,6 +208,54 @@ Deno.serve(async (req) => {
         }
       }
       return json({ total: alle.length, bearbeitet: teil.length, naechster: start + teil.length < alle.length ? start + teil.length : null, neu, trocken: !!body.trocken, liste });
+    }
+    // ------------------------------------------------------------------ doppelt (2026-12-11, nur Admin)
+    // Gleichnamige Unterordner in Kundenordnern zusammenführen (entstanden 2026-12-10, als die Struktur-Kette doppelt lief):
+    // Inhalt des zweiten Ordners in den ersten verschieben (gleichnamige Unterordner rekursiv), leeren Ordner in den Papierkorb (wiederherstellbar).
+    if (body.aktion === 'doppelt') {
+      if (!intern && ich?.rolle !== 'admin') return json({ error: 'Nur Admin' }, 403);
+      const norm = (s: string) => s.trim().toLowerCase(), tr = !!body.trocken;
+      const alle = body.id ? [{ id: String(body.id), name: '' }] : (await kinder(body.wo === 'archiv' ? ARCHIV : AZ, ` and mimeType='${ORDNER}'`)).sort((a, b) => a.name.localeCompare(b.name));
+      const start = Number(body.start) || 0, max = Number(body.max) || 10, teil = alle.slice(start, start + max);
+      // nie zwei Ketten gleichzeitig: ein Paket, das nicht dran ist, hört auf (so entstanden die doppelten Ordner)
+      if (body.kette && start) { const { data: st } = await admin.from('app_einstellung').select('wert').eq('schluessel', 'drive_doppelt_kette').maybeSingle(); if (JSON.parse(st?.wert || '{}').naechster !== start) return json({ abgebrochen: true }); }
+      let weg = 0, verschoben = 0; const liste: string[] = [];
+      const zusammen = async (keepId: string, otherId: string) => {
+        const [ki, oi] = await Promise.all([kinder(keepId), kinder(otherId)]);
+        const kOrd = new Map(ki.filter((f) => f.mimeType === ORDNER).map((f) => [norm(f.name), f.id]));
+        for (const f of oi) {
+          const gleich = f.mimeType === ORDNER ? kOrd.get(norm(f.name)) : null;
+          if (gleich) await zusammen(gleich, f.id);
+          else { if (!tr) await gapi(`files/${f.id}?supportsAllDrives=true&addParents=${keepId}&removeParents=${otherId}&fields=id`, { method: 'PATCH', body: '{}' }); verschoben++; }
+        }
+        if (!tr) await gapi(`files/${otherId}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ trashed: true }) }); weg++;
+      };
+      const ordnen = async (id: string, tiefe: number): Promise<number> => {
+        const ord = (await kinder(id, ` and mimeType='${ORDNER}'`)); const g = new Map<string, any[]>(); ord.forEach((f) => { const k = norm(f.name); g.set(k, [...(g.get(k) || []), f]); });
+        let n = 0;
+        for (const l of g.values()) { if (l.length < 2) continue;
+          // behalten: der mit dem meisten Inhalt
+          const mit = await Promise.all(l.map(async (f) => ({ f, n: (await kinder(f.id)).length }))); mit.sort((a, b) => b.n - a.n);
+          for (const x of mit.slice(1)) { await zusammen(mit[0].f.id, x.f.id); n++; } }
+        // eine Ebene tiefer nur, wo die Vorlage Unterordner hat (01/02/03 › Archiv …)
+        if (tiefe > 0) for (const f of (n ? await kinder(id, ` and mimeType='${ORDNER}'`) : ord).filter((f) => /^0[123]\b/.test(f.name))) n += await ordnen(f.id, tiefe - 1);
+        return n;
+      };
+      const eins = async (k: { id: string; name: string }) => { const n = await ordnen(k.id, 1); if (n) liste.push(`${k.name || k.id}: ${n}`); };
+      for (let i = 0; i < teil.length; i += 3) await Promise.all(teil.slice(i, i + 3).map(eins));
+      if (body.kette && !tr) {
+        const naechster = start + teil.length < alle.length ? start + teil.length : null;
+        const { data: alt } = await admin.from('app_einstellung').select('wert').eq('schluessel', 'drive_doppelt_kette').maybeSingle();
+        const a0 = start ? JSON.parse(alt?.wert || '{}') : {};
+        await admin.from('app_einstellung').upsert({ schluessel: 'drive_doppelt_kette', wert: JSON.stringify({ wo: body.wo || 'az', naechster, total: alle.length, weg: (a0.weg || 0) + weg, verschoben: (a0.verschoben || 0) + verschoben, kunden: (a0.kunden || 0) + liste.length }), aktualisiert_am: new Date().toISOString() }, { onConflict: 'schluessel' });
+        if (naechster != null) {
+          const weiter = fetch(url + '/functions/v1/drive-ablage', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-kette': Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, Authorization: 'Bearer ' + Deno.env.get('SUPABASE_ANON_KEY') },
+            body: JSON.stringify({ aktion: 'doppelt', wo: body.wo, start: naechster, max, kette: true }) }).catch(() => {});
+          // @ts-ignore EdgeRuntime gibt es in Supabase
+          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(new Promise((ok) => setTimeout(ok, 3000)).then(() => weiter)); else await new Promise((ok) => setTimeout(ok, 1500));
+        }
+      }
+      return json({ total: alle.length, bearbeitet: teil.length, naechster: start + teil.length < alle.length ? start + teil.length : null, weg, verschoben, trocken: tr, liste });
     }
     return json({ error: 'aktion unbekannt' }, 400);
   } catch (e) { return json({ error: String((e as Error).message) }, 500); }
