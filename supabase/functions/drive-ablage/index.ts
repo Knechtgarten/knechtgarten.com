@@ -157,7 +157,9 @@ Deno.serve(async (req) => {
       if (!ob) return json({ error: 'Objekt nicht gefunden' }, 404);
       const { data: k } = await admin.from('kunde').select('name,vorname,nachname,firma').eq('id', ob.kunde_id).maybeSingle();
       if (!k) return json({ error: 'Kunde nicht gefunden' }, 404);
-      const wer = k.nachname ? [k.nachname, k.vorname].filter(Boolean).join(' ') : (k.firma || k.name || 'Kunde');
+      // Kunde wie im Namen des Kundenordners (damit der Objektordner in A–Z direkt darunter steht), sonst wie beim Anlegen
+      const haupt = await kundenordner(ob.kunde_id), vorne = String(haupt?.name || '').split(',')[0].trim();
+      const wer = vorne || (k.nachname ? [k.nachname, k.vorname].filter(Boolean).join(' ') : (k.firma || k.name || 'Kunde'));
       const wo = [String(ob.strasse || ob.name || '').trim(), String(ob.ort || '').replace(/^\d{4}\s*/, '').trim()].filter(Boolean).join(', ');
       if (!wo) return json({ error: 'Objekt ohne Adresse' }, 400);
       const basis = `${wer}, Objekt ${wo}`.replace(/[\/\\:*?"<>|]/g, '-');
