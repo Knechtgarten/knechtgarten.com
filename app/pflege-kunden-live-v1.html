@@ -1424,6 +1424,17 @@ async function zuteilen(ka, tage, v){
     ka.fixe_tage = rest; S.ka.push(data); }
   return { ok, nein }; }
 const tagKurz = f => `KW ${f.kw}`;
+// Fixer Tag auf einem Feiertag (dieses oder nächstes Jahr, nur künftige Tage): Hinweis, nichts gesperrt (2026-12-11).
+// Im Planer rutscht ein nicht terminierter Besuch auf den nächsten Arbeitstag; terminiert bleibt er dort und ist rot.
+async function feiertagHinweis(ka){
+  const fx = fixeTage(ka); if(!fx.length) return; const heute = new Date(), j = heute.getFullYear(), iso = d => d.toISOString().slice(0, 10);
+  const tage = []; fx.forEach(f => [j, j + 1].forEach(y => { const d = kwDatum(y, f.kw, f.wt); if(d >= heute) tage.push({ f, y, d }); }));
+  if(!tage.length) return;
+  const { data } = await sb.from('planer_feiertag').select('datum,name').in('datum', tage.map(t => iso(t.d))); if(!data?.length) return;
+  const m = new Map(data.map(x => [String(x.datum).slice(0, 10), x.name]));
+  const l = tage.filter(t => m.has(iso(t.d))).map(t => { let n = new Date(t.d); do n = new Date(n.getTime() + 864e5); while([0, 6].includes(n.getUTCDay()));
+    return `${WT_NAMEN[(t.f.wt || 1) - 1]} KW ${t.f.kw} ist ${t.y} ${m.get(iso(t.d))}${ka.fixe_woche ? ' – terminiert: im Planer rot' : ` – im Planer am ${WT_NAMEN[(n.getUTCDay() + 6) % 7]}`}`; });
+  if(l.length) showToast(l.join(' · '), true); }
 async function planerHinweis(ka){
   if(!ka.zustaendig_id) return; const fx = fixeTage(ka); if(!fx.length) return;
   const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', ka.zustaendig_id).eq('aktiv', true).limit(1); const pid = pp?.[0]?.id; if(!pid) return;
@@ -1452,7 +1463,7 @@ async function pfBulkZust(v){
   showToast(nein.length ? `${n} an ${wer} übergeben · ${nein.length} nicht möglich (schon fix belegt): ${nein.slice(0, 6).map(x => tagKurz(x.f)).join(', ')}${nein.length > 6 ? ' …' : ''} – ${nein[0].m}` : `${n} ${n === 1 ? 'Zeile' : 'Zeilen'} an ${wer} übergeben.`, !!nein.length); }
 async function speichereZp(ka, werte){
   if(werte.fixe_tage?.length){ const msg = await tagSperre({ ...ka, ...werte }, werte.fixe_tage, minVon(ka)); if(msg){ showToast(msg, true); render(); return; } }
-  if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)){ Object.assign(ka, werte); render(); if(werte.fixe_tage?.length) planerHinweis(ka); } }
+  if(await speichere('pflege_kunde_arbeit', { id: ka.id }, werte)){ Object.assign(ka, werte); render(); if(werte.fixe_tage?.length){ planerHinweis(ka); feiertagHinweis(ka).catch(() => {}); } } }
 async function altErledigt(ka){ const { error } = await sb.from('pflege_kunde_arbeit_alt').update({ erledigt: true }).eq('kunde_arbeit_id', ka.id); if(error){ showToast(friendlyError(error), true); return false; } delete S.alt[ka.id]; return true; }
 // ---------------------------------------------------------------------------
 // Wochenstreifen: 52/53 Kaestchen, Klick schaltet eine Woche. Beim Kunden zeigt er die
