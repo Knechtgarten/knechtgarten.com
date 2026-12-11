@@ -6,7 +6,7 @@
 <script src="/kg-stil.js?v=129"></script>
 <script>/* Handy: eigene Kontakte-Ansicht (ausser mit ?voll=1 oder einem anderen Modus) */ if((matchMedia("(max-width:760px)").matches || screen.width <= 760) && !/[?&](voll|modus)=/.test(location.search)) location.replace("kontakte-handy-live-v1.html");</script>
 <script src="/kg-doku.js?v=10"></script>
-<script src="/kg-kundenordner.js?v=12"></script>
+<script src="/kg-kundenordner.js?v=13"></script>
 <script src="/kg-karte.js?v=4"></script>
 <script src="/kg-kunde.js?v=7"></script>
 <script src="/kg-zeit.js?v=18"></script>
@@ -186,7 +186,7 @@ tr.offertenrow td{padding:0;border-bottom:1px solid var(--soft);}
 .ozv{display:grid;grid-template-columns:minmax(0,2fr) 110px minmax(0,1fr) 60px;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid #EEF1F3;font-size:12.5px;cursor:pointer;} .ozv:hover{background:#F5F9FC;} .ozv.ozk{cursor:default;font-size:11px;color:var(--muted);font-weight:600;background:#F5F7F9;position:sticky;top:0;z-index:1;} .ozv b{font-weight:600;color:var(--primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .ozr{text-align:right;}
 .ozvd{flex-direction:column;gap:6px;} .ozvd > div{display:flex;flex-wrap:wrap;gap:4px 14px;} .ozvd a{color:var(--primary);} .ozvs{margin-left:auto;width:200px;}
 .ozd{display:grid;grid-template-columns:190px 1fr;gap:10px;padding:8px 10px;border-bottom:1px solid #EEF1F3;font-size:12.5px;} .ozd.an{background:#F5F9FC;} .ozdk{display:flex;gap:6px;align-items:center;cursor:pointer;} .ozdz{padding:1px 0;} .ozdz span{color:#4F5358;}
-.ordhaken{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:12.5px;color:var(--muted);cursor:pointer;width:max-content;} .ordhaken input{width:14px;height:14px;margin:0;accent-color:var(--primary);cursor:pointer;}
+.ordhaken{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:12.5px;color:var(--muted);cursor:pointer;width:max-content;} .ordhaken input{width:14px;height:14px;margin:0;accent-color:var(--primary);cursor:pointer;} .ordobjs{margin-top:10px;padding-top:8px;border-top:1px solid #EEF1F3;display:grid;gap:6px;} .ordobj .kkz{grid-template-columns:auto minmax(0,1fr);} .ordobj .kkz svg,.ordobj-k svg{color:#8B9097;} .ordobj-k{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:3px 4px;font-size:12.5px;color:#232B35;} .ordobj-k .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .ordobj-h{display:flex;align-items:center;gap:10px;padding-left:25px;} .ordobj-h .ordhaken{margin:0;}
 .ovlmsg{font-size:15px;font-weight:700;color:var(--primary);margin-bottom:16px;}
 .ovlbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;}
 
@@ -1746,22 +1746,41 @@ async function ordnerLaden(id){ if(ORDNER_K[id]?.laedt) return; ORDNER_K[id] = {
   catch(e){ ORDNER_K[id] = { liste: [], fehler: e.message }; }
   if(geoeffneterKunde === id) renderKundenTable(); }
 // Seltene Ablage-Aktionen stehen unten in der Kachel (Kopf hat nur «Öffnen»): mit Ordner «Ins Archiv verschieben», ohne Ordner «Kundenordner anlegen»
+const ordHaupt = o => (o.liste || []).filter(x => !x.objekt_id); // Kundenordner ohne Objektordner (2026-12-11)
 function ordnerKnoepfe(k){ const o = ORDNER_K[k.id]; if(!o || o.laedt) return []; if(!GOOGLE_OK) return [`<button type="button" class="kklink" data-gverb="1">Google verbinden</button>`];
-  return o.liste.length ? [`<button type="button" class="kklink" data-ordarch="${k.id}" title="Dateien direkt in 01-Offerten, 02-Rechnungen und 03-Pläne in deren Unterordner «Archiv»">Ins Archiv verschieben</button>`]
+  return ordHaupt(o).length ? [`<button type="button" class="kklink" data-ordarch="${k.id}" title="Dateien direkt in 01-Offerten, 02-Rechnungen und 03-Pläne in deren Unterordner «Archiv»">Ins Archiv verschieben</button>`]
     : [`<button type="button" class="kklink" data-ordneu="${k.id}">Kundenordner anlegen</button>`]; }
 // «1 Laufende Projekte» von Hand ein/aus (auch bei offenem Projekt) / Unterlagen ins Archiv – beides über die Edge Function drive-ablage (Firmenkonto)
-async function ordnerAktion(id, was){ const o = ORDNER_K[id]; if(!o) return;
+async function ordnerAktion(id, was, objId){ const o = ORDNER_K[id]; if(!o) return;
+  // Objektordner (2026-12-11): Häkchen «Laufende Projekte» steht am Objekt (kunde_objekt.drive_laufend)
+  if(was === 'olauf'){ const ob = (OBJ.objekte.get(id) || []).find(x => x.id === objId); if(!ob) return; const neu = !ob.drive_laufend;
+    const { error } = await sb.from('kunde_objekt').update({ drive_laufend: neu }).eq('id', objId); if(error){ renderKundenTable(); return showToast(error.message, true); }
+    ob.drive_laufend = neu; renderKundenTable(); return showToast(neu ? 'Kommt in «1 Laufende Projekte» (dauert ein paar Sekunden).' : 'Wird aus «1 Laufende Projekte» entfernt.'); }
   if(was === 'lauf'){ const neu = !o.laufend, { error } = await sb.from('kunde').update({ drive_laufend: neu }).eq('id', id); if(error){ renderKundenTable(); return showToast(error.message, true); }
     o.laufend = neu; renderKundenTable(); return showToast(neu ? 'Kommt in «1 Laufende Projekte» (dauert ein paar Sekunden).' : 'Wird aus «1 Laufende Projekte» entfernt.'); }
   if(!confirm('Unterlagen ins Archiv verschieben?\n\nAlle Dateien, die direkt in 01-Offerten, 02-Rechnungen und 03-Pläne liegen, kommen in deren Unterordner «Archiv».')) return;
   showToast('Verschiebt ins Archiv …');
-  const { data, error } = await sb.functions.invoke('drive-ablage', { body: { aktion: 'archivieren', kunde_id: id } });
+  const { data, error } = await sb.functions.invoke('drive-ablage', { body: objId ? { aktion: 'archivieren', objekt_id: objId } : { aktion: 'archivieren', kunde_id: id } });
   if(error || data?.error) return showToast('Drive: ' + (data?.error || error.message), true);
   showToast(data.verschoben ? `${data.verschoben} Dateien ins Archiv verschoben (${data.wo.join(', ')}).` : 'Nichts zu verschieben – alles schon im Archiv.'); }
 function ordnerKachel(k){ const o = ORDNER_K[k.id]; if(!o){ ordnerLaden(k.id); return leerT('Lädt …'); } if(o.laedt) return leerT(o.text || 'Lädt …');
-  const l = o.liste.map(x => `<a class="kkz" href="${KKO.link(x.drive_id)}" target="_blank" rel="noopener"><span class="t">${escHtml(x.name || 'Ordner')}</span><span class="d">${x.jahr || ''}</span></a>`).join('');
+  const l = ordHaupt(o).map(x => `<a class="kkz" href="${KKO.link(x.drive_id)}" target="_blank" rel="noopener"><span class="t">${escHtml(x.name || 'Ordner')}</span><span class="d">${x.jahr || ''}</span></a>`).join('');
   const haken = l ? `<label class="ordhaken" title="Mit offenem Projekt automatisch an – ein neues Projekt stellt wieder auf automatisch"><input type="checkbox" data-ordlauf="${k.id}"${o.laufend ? ' checked' : ''}>Verknüpfung Laufende Projekte</label>` : '';
-  return (l || leerT(GOOGLE_OK ? 'Noch kein Kundenordner.' : 'Für die Ordner einmal «Google verbinden».')) + haken + (o.fehler ? `<div class="kkleer">${escHtml(o.fehler)}</div>` : ''); }
+  // Objekte (2026-12-11): eigener Ordner nur auf Klick; ohne eigenen Ordner landet alles im Kundenordner
+  const obs = GOOGLE_OK ? (OBJ.objekte.get(k.id) || []).filter(x => !x.inaktiv) : [];
+  const objHtml = obs.map(ob => { const f = (o.liste || []).find(x => x.objekt_id === ob.id), wo = KGKunde.adrText(ob) || ob.name || 'Objekt';
+    if(o.objNeu === ob.id) return `<div class="ordobj"><div class="ordobj-k">${KG.icon('haus', 13)}<span class="t">${escHtml(wo)}</span><span class="kkleer">wird angelegt …</span></div></div>`;
+    if(!f) return `<div class="ordobj"><div class="ordobj-k">${KG.icon('haus', 13)}<span class="t">${escHtml(wo)}</span><button type="button" class="kklink" data-objord="${ob.id}" data-kd="${k.id}" title="Eigener Ordner in «2 Kunden A–Z»: «Kunde, Objekt Strasse, Ort»">Ordner anlegen</button></div></div>`;
+    return `<div class="ordobj"><a class="kkz" href="${KKO.link(f.drive_id)}" target="_blank" rel="noopener">${KG.icon('haus', 13)}<span class="t">${escHtml(f.name || wo)}</span></a>
+      <div class="ordobj-h"><label class="ordhaken"><input type="checkbox" data-objlauf="${ob.id}" data-kd="${k.id}"${ob.drive_laufend ? ' checked' : ''}>Verknüpfung Laufende Projekte</label>
+      <button type="button" class="kklink" data-objarch="${ob.id}" data-kd="${k.id}" title="Dateien direkt in 01-Offerten, 02-Rechnungen und 03-Pläne in deren Unterordner «Archiv»">Ins Archiv verschieben</button></div></div>`; }).join('');
+  return (l || leerT(GOOGLE_OK ? 'Noch kein Kundenordner.' : 'Für die Ordner einmal «Google verbinden».')) + haken + (objHtml ? `<div class="ordobjs">${objHtml}</div>` : '') + (o.fehler ? `<div class="kkleer">${escHtml(o.fehler)}</div>` : ''); }
+// Objektordner anlegen (Server prüft gleichnamige Ordner in A–Z/Archiv und übernimmt sie)
+async function objektOrdnerAnlegen(kid, oid){ const o = ORDNER_K[kid]; if(!o || o.objNeu) return; o.objNeu = oid; renderKundenTable();
+  const { data, error } = await sb.functions.invoke('drive-ablage', { body: { aktion: 'objektordner', objekt_id: oid } });
+  if(error || data?.error) showToast('Drive: ' + (data?.error || error.message), true);
+  else showToast(data.schon ? 'Objektordner war schon verknüpft.' : data.neu ? `Ordner «${data.name}» im Drive angelegt.` : `Ordner «${data.name}» übernommen (aus ${data.wo}).`);
+  delete ORDNER_K[kid]; ordnerLaden(kid); }
 // Anlegen: zuerst schauen, ob es den Ordner (gleicher Name) in A–Z oder im Archiv schon gibt → nehmen statt doppelt anlegen
 async function ordnerAnlegen(k){ ORDNER_K[k.id] = { laedt: true, text: 'Sucht im Drive …' }; renderKundenTable();
   try {
@@ -1770,7 +1789,10 @@ async function ordnerAnlegen(k){ ORDNER_K[k.id] = { laedt: true, text: 'Sucht im
     else { ORDNER_K[k.id].text = 'Kundenordner wird in «2 Kunden A–Z» angelegt …'; renderKundenTable(); const o = await KKO.anlegen(k); showToast(`Ordner «${o.name}» im Drive angelegt.`); }
   } catch(e){ showToast('Drive: ' + e.message, true); }
   delete ORDNER_K[k.id]; ordnerLaden(k.id); }
-document.addEventListener('click', async e => { const b = e.target.closest('[data-gverb],[data-ordneu],[data-ordlauf],[data-ordarch]'); if(!b) return; e.stopPropagation();
+document.addEventListener('click', async e => { const b = e.target.closest('[data-gverb],[data-ordneu],[data-ordlauf],[data-ordarch],[data-objord],[data-objlauf],[data-objarch]'); if(!b) return; e.stopPropagation();
+  if(b.dataset.objord) return objektOrdnerAnlegen(b.dataset.kd, b.dataset.objord);
+  if(b.dataset.objlauf) return ordnerAktion(b.dataset.kd, 'olauf', b.dataset.objlauf);
+  if(b.dataset.objarch) return ordnerAktion(b.dataset.kd, 'arch', b.dataset.objarch);
   if(b.dataset.ordlauf || b.dataset.ordarch) return ordnerAktion(b.dataset.ordlauf || b.dataset.ordarch, b.dataset.ordlauf ? 'lauf' : 'arch');
   if(b.dataset.gverb){ try { await KGD.googleVerbinden(); GOOGLE_OK = true; Object.keys(ORDNER_K).forEach(id => delete ORDNER_K[id]); renderKundenTable(); } catch(err){ showToast(err.message, true); } return; }
   const k = KUNDEN.find(x => x.id === b.dataset.ordneu); if(k) ordnerAnlegen(k); }, true);

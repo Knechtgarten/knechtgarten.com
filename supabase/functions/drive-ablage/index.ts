@@ -58,7 +58,9 @@ Deno.serve(async (req) => {
       return out; };
     const ordnerNeu = (name: string, parent: string) => gapi('files?supportsAllDrives=true&fields=id', { method: 'POST', body: JSON.stringify({ name, mimeType: ORDNER, parents: [parent] }) });
     // Kundenordner: der ohne Jahr (neue Struktur), sonst der neuste
-    const kundenordner = async (kid: string) => { const { data } = await admin.from('kunde_ordner').select('drive_id,name,jahr').eq('kunde_id', kid).order('jahr', { ascending: false, nullsFirst: true }).limit(1); return data?.[0] || null; };
+    const kundenordner = async (kid: string) => { const { data } = await admin.from('kunde_ordner').select('drive_id,name,jahr').eq('kunde_id', kid).is('objekt_id', null).order('jahr', { ascending: false, nullsFirst: true }).limit(1); return data?.[0] || null; };
+    // Objektordner (2026-12-11): eigener Ordner eines Objekts des Kunden
+    const objektordner = async (oid: string) => { const { data } = await admin.from('kunde_ordner').select('drive_id,name,kunde_id').eq('objekt_id', oid).limit(1); return data?.[0] || null; };
 
     // ------------------------------------------------------------------ laufend
     if (body.aktion === 'laufend') {
@@ -72,7 +74,8 @@ Deno.serve(async (req) => {
       else {
         const { data: pj } = await admin.from('projekt').select('kunde_id').is('archiviert_am', null).not('kunde_id', 'is', null).limit(5000);
         const { data: kl } = await admin.from('kunde').select('id').eq('drive_laufend', true).limit(5000);
-        kunden.push(...new Set([...(pj || []).map((x: any) => x.kunde_id), ...(kl || []).map((x: any) => x.id)]));
+        const { data: ol } = await admin.from('kunde_objekt').select('kunde_id').eq('drive_laufend', true).limit(5000);
+        kunden.push(...new Set([...(pj || []).map((x: any) => x.kunde_id), ...(kl || []).map((x: any) => x.id), ...(ol || []).map((x: any) => x.kunde_id)]));
       }
       const soll = new Map<string, { id: string; name: string }>(); // drive_id → Ordner
       const gepruefteOrdner = new Set<string>();
@@ -80,6 +83,9 @@ Deno.serve(async (req) => {
         const { data: ko } = await admin.from('kunde_ordner').select('drive_id').eq('kunde_id', kid); (ko || []).forEach((x: any) => gepruefteOrdner.add(x.drive_id));
         const { count } = await admin.from('projekt').select('id', { count: 'exact', head: true }).eq('kunde_id', kid).is('archiviert_am', null);
         const { data: k } = await admin.from('kunde').select('drive_laufend').eq('id', kid).maybeSingle();
+        // Objektordner mit Häkchen (kunde_objekt.drive_laufend) gelten unabhängig vom Hauptordner (2026-12-11)
+        const { data: ob } = await admin.from('kunde_objekt').select('id').eq('kunde_id', kid).eq('drive_laufend', true);
+        for (const x of ob || []) { const oo = await objektordner(x.id); if (oo) soll.set(oo.drive_id, { id: oo.drive_id, name: oo.name || (await gapi(`files/${oo.drive_id}?supportsAllDrives=true&fields=name`)).name }); }
         if (!k || !(k.drive_laufend ?? count > 0)) continue; // null = automatisch (offenes Projekt), true/false = von Hand
         const o = await kundenordner(kid); if (!o) continue;
         const name = o.name || (await gapi(`files/${o.drive_id}?supportsAllDrives=true&fields=name`)).name;
@@ -101,7 +107,7 @@ Deno.serve(async (req) => {
 
     // ------------------------------------------------------------------ archivieren
     if (body.aktion === 'archivieren') {
-      const o = body.kunde_id ? await kundenordner(String(body.kunde_id)) : null;
+      const o = body.objekt_id ? await objektordner(String(body.objekt_id)) : body.kunde_id ? await kundenordner(String(body.kunde_id)) : null;
       if (!o) return json({ error: 'Kein Kundenordner verknüpft.' }, 400);
       let n = 0; const wo: string[] = [];
       for (const u of (await kinder(o.drive_id, ` and mimeType='${ORDNER}'`)).filter((f) => /^0[123]\b/.test(f.name))) {
@@ -140,6 +146,30 @@ Deno.serve(async (req) => {
       if (await kundenordner(kid)) return json({ schon: true }); // inzwischen von anderswo verknüpft
       const { error } = await admin.from('kunde_ordner').insert({ kunde_id: kid, jahr: null, drive_id: id, name }); if (error) throw error;
       return json({ id, name, neu, wo: neu ? '2 Kunden A–Z' : treffer[0].wo === AZ ? '2 Kunden A–Z' : '3 Kundenarchiv' });
+    }
+    // ------------------------------------------------------------------ objektordner (2026-12-11)
+    // Eigener Ordner für ein Objekt des Kunden in «2 Kunden A–Z»: «Kunde, Objekt Strasse, Ort» (Kunde wie beim Kundenordner, ohne dessen Adresse).
+    // Gleichnamigen Ordner in A–Z/Archiv übernehmen, sonst mit allen Unterordnern anlegen.
+    if (body.aktion === 'objektordner') {
+      const oid = String(body.objekt_id || ''); if (!oid) return json({ error: 'objekt_id fehlt' }, 400);
+      const schon = await objektordner(oid); if (schon) return json({ schon: true, id: schon.drive_id, name: schon.name });
+      const { data: ob } = await admin.from('kunde_objekt').select('id,kunde_id,name,strasse,ort').eq('id', oid).maybeSingle();
+      if (!ob) return json({ error: 'Objekt nicht gefunden' }, 404);
+      const { data: k } = await admin.from('kunde').select('name,vorname,nachname,firma').eq('id', ob.kunde_id).maybeSingle();
+      if (!k) return json({ error: 'Kunde nicht gefunden' }, 404);
+      const wer = k.nachname ? [k.nachname, k.vorname].filter(Boolean).join(' ') : (k.firma || k.name || 'Kunde');
+      const wo = [String(ob.strasse || ob.name || '').trim(), String(ob.ort || '').replace(/^\d{4}\s*/, '').trim()].filter(Boolean).join(', ');
+      if (!wo) return json({ error: 'Objekt ohne Adresse' }, 400);
+      const basis = `${wer}, Objekt ${wo}`.replace(/[\/\\:*?"<>|]/g, '-');
+      const wort = basis.split(/[\s,]+/)[0].replace(/['\\]/g, '\\$&');
+      const treffer = (await Promise.all([AZ, ARCHIV].map(async (p) => (await kinder(p, ` and mimeType='${ORDNER}' and name contains '${wort}'`)).map((f) => ({ ...f, wo: p })))))
+        .flat().filter((f) => f.name.toLowerCase() === basis.toLowerCase()).sort((a, b) => (a.wo === AZ ? 0 : 1) - (b.wo === AZ ? 0 : 1));
+      let id = '', name = basis, neu = false;
+      if (treffer.length) { id = treffer[0].id; name = treffer[0].name; }
+      else { id = (await ordnerNeu(name, AZ)).id; neu = true; await Promise.all(STRUKTUR.map(async ([u, unter]) => { const o = await ordnerNeu(u, id); for (const x of unter) await ordnerNeu(x, o.id); })); }
+      if (await objektordner(oid)) return json({ schon: true });
+      const { error } = await admin.from('kunde_ordner').insert({ kunde_id: ob.kunde_id, objekt_id: oid, jahr: null, drive_id: id, name }); if (error) throw error;
+      return json({ id, name, neu, wo: neu || treffer[0]?.wo === AZ ? '2 Kunden A–Z' : '3 Kundenarchiv' });
     }
     // ------------------------------------------------------------------ struktur (2026-12-09, nur Admin)
     // Fehlende Standard-Unterordner (STRUKTUR) in Kundenordnern von «2 Kunden A–Z» ergänzen – nur leere Ordner anlegen,

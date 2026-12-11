@@ -159,7 +159,7 @@ Deno.serve(async (req) => {
       // Welcher Ordner (2026-11-29): 1. Kundenordner des aktuellen Jahres, 2. Stammordner ohne Jahr (Kunden aktiv/inaktiv), 3. neuster ältere Jahresordner.
       // Fotos legen NIE selbst einen Kundenordner an. Ohne Ordner: Warteordner «_Fotos ohne Kundenordner › Kunde» + Pendenz; nachliefern, sobald verknüpft.
       const jahr = new Date().getFullYear();
-      const { data: alle } = await admin.from('kunde_ordner').select('*').eq('kunde_id', k.id);
+      const { data: alle } = await admin.from('kunde_ordner').select('*').eq('kunde_id', k.id).is('objekt_id', null); // Objektordner nicht (2026-12-11)
       const ko = (alle || []).find((o: any) => o.jahr === jahr) || (alle || []).find((o: any) => o.jahr == null)
         || (alle || []).filter((o: any) => o.jahr).sort((a: any, b: any) => b.jahr - a.jahr)[0] || null;
       const fotoOrdner = async (koId: string) => { const unter = await kinder(koId);
