@@ -90,8 +90,28 @@
       const f = (await KKO.bestehend(k)).find(x => confirm(`Es gibt schon den Ordner «${x.name}» (in ${x.wo}).\n\nDiesen nehmen?`));
       return f ? KKO.verknuepfen(k.id, { id: f.id, name: f.name, jahr: null }) : KKO.anlegen(k); },
     // Dateien hochladen: Fotos in «20-Fotos Situation», alles andere in die Notizen (neu 08-Notizen, alt 06-Notizen); fehlt der Unterordner: in den Kundenordner
-    async hochladen(k, files){
-      const o = await KKO.aktuell(k), unter = await kinder(o.drive_id, true), erg = [];
+    // Hat der Kunde Objektordner (2026-12-11): erst wählen, wohin (vorgewählt: opt.objektId); Abbrechen → null
+    async zielWaehlen(k, opt = {}){
+      const obs = (await KKO.liste(k.id)).filter(o => o.objekt_id); if(!obs.length) return KKO.aktuell(k);
+      const haupt = (await KKO.liste(k.id)).filter(o => !o.objekt_id)[0] || null;
+      const wahl = [...(haupt ? [{ o: haupt, t: haupt.name || 'Kundenordner', d: 'Kundenordner' }] : [{ o: null, t: 'Kundenordner', d: 'wird angelegt' }]),
+        ...obs.map(o => ({ o, t: String(o.name || 'Objekt').replace(/^.*?,\s*Objekt\s+/i, ''), d: 'Objektordner' }))];
+      let sel = Math.max(0, wahl.findIndex(w => w.o && w.o.objekt_id === opt.objektId));
+      if(!document.getElementById('kab-css')){ const s = document.createElement('style'); s.id = 'kab-css'; s.textContent = CSS; document.head.appendChild(s); }
+      return new Promise(fertig => {
+        const h = document.createElement('div'); h.className = 'kab-ovl';
+        const zeichne = () => { h.innerHTML = `<div class="kab-wahl" role="dialog" aria-label="Ablegen in"><b>Ablegen in</b>
+          ${wahl.map((w, i) => `<button type="button" class="kab-wz" data-i="${i}" aria-pressed="${i === sel}">${ORD_ICON.ordner(16)}<span><span class="t">${esc(w.t)}</span><small>${esc(w.d)}</small></span></button>`).join('')}
+          <div class="kab-wf"><button type="button" class="btn btn-ghost btn-sm" data-nein>Abbrechen</button><button type="button" class="btn btn-primary btn-sm" data-ja>Hochladen</button></div></div>`; };
+        const zu = w => { document.removeEventListener('keydown', taste, true); h.remove(); fertig(w); };
+        const taste = e => { if(e.key === 'Escape'){ e.stopPropagation(); zu(null); } if(e.key === 'Enter'){ e.preventDefault(); h.querySelector('[data-ja]').click(); } };
+        h.addEventListener('click', async e => { if(e.target === h || e.target.closest('[data-nein]')) return zu(null);
+          const b = e.target.closest('[data-i]'); if(b){ sel = +b.dataset.i; zeichne(); return; }
+          if(e.target.closest('[data-ja]')){ const w = wahl[sel]; zu(w.o || await KKO.aktuell(k)); } });
+        document.addEventListener('keydown', taste, true); zeichne(); document.body.appendChild(h); });
+    },
+    async hochladen(k, files, opt = {}){
+      const o = await KKO.zielWaehlen(k, opt); if(!o) return null; const unter = await kinder(o.drive_id, true), erg = [];
       for(const f of files){
         const u = unter.find(x => /^image\//.test(f.type) ? /^20\b/.test(x.name) : /notiz/i.test(x.name)), ziel = u ? u.id : o.drive_id;
         const form = new FormData();
@@ -139,6 +159,12 @@
     pfeil: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>' };
   const CSS = `
 .kab-ovl{position:fixed;inset:0;z-index:300;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.kab-wahl{background:#fff;border-radius:10px;padding:16px;width:min(380px,100%);display:grid;gap:6px;box-shadow:0 12px 40px rgba(35,43,53,.25);font-size:13px;color:#232B35}
+.kab-wahl>b{font-size:14px;margin-bottom:4px}
+.kab-wz{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #E3E7EA;border-radius:8px;color:#8B9097}
+.kab-wz:hover{background:#F5F7F9}.kab-wz[aria-pressed="true"]{border-color:#323E4E;background:#F5F7F9;color:#323E4E}
+.kab-wz>span{display:grid;min-width:0}.kab-wz .t{color:#232B35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kab-wz small{font-size:11.5px;color:#8B9097}
+.kab-wf{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .kab-fen{width:min(1240px,100%);height:min(820px,100%);background:#fff;border-radius:14px;overflow:hidden;display:flex;box-shadow:0 20px 60px rgba(0,0,0,.3);position:relative}
 .kab-menu{width:300px;flex:none;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:3px;border-right:1px solid #e1e5e9;font-size:13px}
 .kab-menu .t b{color:#323e4e;font-size:14px;display:block}.kab-menu .t small{color:#6b7079;font-size:11.5px}
