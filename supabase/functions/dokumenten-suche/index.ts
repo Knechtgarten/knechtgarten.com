@@ -39,7 +39,8 @@ function json(body: unknown, status = 200) {
 // Oeffentliche Client-ID (unproblematisch im Code der Erweiterung) - fuer den
 // serverseitigen Token-Austausch/-Refresh hier zusaetzlich gebraucht, siehe
 // oauthAction-Handling in Deno.serve weiter unten.
-const GOOGLE_CLIENT_ID_ALT = '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com';
+// Alte Erweiterungen (bis 0.35, alter OAuth-Client, REST) werden seit 2026-12-12 abgewiesen.
+const VERALTET = 'Die Erweiterung «Knechtgarten» wird auf Version 0.36 aktualisiert (kommt automatisch über den Chrome Web Store). Danach einmal neu mit Google verbinden.';
 
 async function googleTokenRequest(params: Record<string, string>) {
   const res = await fetch('https://oauth2.googleapis.com/token', {
@@ -81,15 +82,6 @@ function escapeDriveQuery(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
-// Drive liefert das Vorschaubild standardmaessig sehr klein (~220px, endet
-// auf "=s220") - fuer die Lightbox-Grossansicht viel zu unscharf. Dieselbe
-// Bild-Adresse akzeptiert aber eine deutlich groessere Grioesenangabe, ohne
-// dass ein zusaetzlicher API-Aufruf noetig ist.
-function vergroessereThumbnail(url?: string): string | undefined {
-  if (!url) return undefined;
-  return /=s\d+$/.test(url) ? url.replace(/=s\d+$/, '=s1600') : `${url}=s1600`;
-}
-
 // Dateiformat-Filter (Erweiterung: "Alle"/PDF/Google Docs/Google Sheets/Mail/
 // Bild) - fuer Drive als harte mimeType-Bedingung, fuer Gmail als Anhang-
 // Dateiendungs-Hinweis (siehe sucheGmail). "mail" selbst betrifft nur Gmail
@@ -107,152 +99,8 @@ const GMAIL_DATEIENDUNGEN: Record<string, string[]> = {
   bild: ['jpg', 'jpeg', 'png'],
 };
 
-async function sucheDrive(begriff: string, token: string, zeitraumVon?: string, zeitraumBis?: string, dateiformate?: string[]): Promise<RohTreffer[]> {
-  const bedingungen = [`fullText contains '${escapeDriveQuery(begriff)}'`, 'trashed = false'];
-  if (zeitraumVon) bedingungen.push(`modifiedTime >= '${zeitraumVon}'`);
-  if (zeitraumBis) bedingungen.push(`modifiedTime <= '${zeitraumBis}'`);
-  if (dateiformate?.length) {
-    const mimeBedingungen = dateiformate.map((f) => DRIVE_MIME_BEDINGUNG[f]).filter(Boolean);
-    // Wurden ausschliesslich Formate gewaehlt, die es in Drive gar nicht geben
-    // kann (aktuell nur "mail"), gibt es absichtlich keine Drive-Treffer.
-    if (!mimeBedingungen.length) return [];
-    bedingungen.push(`(${mimeBedingungen.join(' or ')})`);
-  }
-  const params = new URLSearchParams({
-    q: bedingungen.join(' and '),
-    fields: 'files(id,name,mimeType,modifiedTime,webViewLink,thumbnailLink)',
-    pageSize: '10',
-  });
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error(`Drive-Suche fehlgeschlagen (${res.status}): ${await res.text()}`);
-  const data = await res.json();
-  return (data.files || []).map((f: any) => ({
-    quelle: 'drive' as const,
-    id: f.id,
-    titel: f.name,
-    snippet: '',
-    datum: f.modifiedTime ?? null,
-    link: f.webViewLink,
-    dateityp: f.mimeType,
-    // Google generiert bei den meisten Dateitypen (PDF/Bild/Docs/Sheets) ein
-    // Vorschaubild - reicht fuer eine schnelle Ansicht, ohne die eigentliche
-    // Datei/den Tab zu wechseln. Braucht eine aktive Google-Session im
-    // Browser zum Laden (kein separater API-Aufruf, einfacher <img src>).
-    vorschauBild: vergroessereThumbnail(f.thumbnailLink),
-  }));
-}
-
-// Base64url (Gmail-Format) -> Bytes.
-function base64UrlZuBytes(b64url: string): Uint8Array {
-  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-// Gmail verschachtelt MIME-Teile mehrstufig (z.B. bei weitergeleiteten Mails
-// steckt der eigentliche Anhang oft eine oder mehrere Ebenen tiefer, unter
-// einem multipart/mixed- oder message/rfc822-Teil) - deshalb rekursiv statt
-// nur die oberste Ebene absuchen.
-function findeAlleTeile(teile: any[]): any[] {
-  const ergebnis: any[] = [];
-  for (const teil of teile || []) {
-    ergebnis.push(teil);
-    if (teil.parts) ergebnis.push(...findeAlleTeile(teil.parts));
-  }
-  return ergebnis;
-}
-
 function entferneHtmlTags(html: string): string {
   return html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
-// Vollen Mailtext (nicht nur das kurze Snippet) aus der Payload-Struktur
-// holen - bevorzugt text/plain, sonst text/html (Tags grob entfernt). Nur
-// fuer Mails OHNE PDF-Anhang gedacht (siehe sucheGmail), damit die Vorschau
-// im Seitenpanel bei reinen Text-Mails trotzdem etwas Sinnvolles zeigt.
-function extrahiereMailText(payload: any): string {
-  if (!payload) return '';
-  if (payload.body?.data && (payload.mimeType === 'text/plain' || payload.mimeType === 'text/html')) {
-    const text = new TextDecoder().decode(base64UrlZuBytes(payload.body.data));
-    return payload.mimeType === 'text/html' ? entferneHtmlTags(text) : text;
-  }
-  const teile = findeAlleTeile(payload.parts || []);
-  const plain = teile.find((p) => p.mimeType === 'text/plain' && p.body?.data);
-  if (plain) return new TextDecoder().decode(base64UrlZuBytes(plain.body.data));
-  const html = teile.find((p) => p.mimeType === 'text/html' && p.body?.data);
-  if (html) return entferneHtmlTags(new TextDecoder().decode(base64UrlZuBytes(html.body.data)));
-  return '';
-}
-
-async function sucheGmail(begriff: string, token: string, zeitraumVon?: string, zeitraumBis?: string, papierkorbSpam = false, dateiformate?: string[]): Promise<RohTreffer[]> {
-  let gmailQuery = begriff;
-  if (zeitraumVon) gmailQuery += ` after:${zeitraumVon.slice(0, 10).replace(/-/g, '/')}`;
-  if (zeitraumBis) gmailQuery += ` before:${zeitraumBis.slice(0, 10).replace(/-/g, '/')}`;
-  if (papierkorbSpam) gmailQuery += ' in:anywhere';
-  if (dateiformate?.length && !dateiformate.includes('mail')) {
-    const endungen = [...new Set(dateiformate.flatMap((f) => GMAIL_DATEIENDUNGEN[f] || []))];
-    gmailQuery += endungen.length
-      ? ` has:attachment (${endungen.map((e) => `filename:${e}`).join(' OR ')})`
-      : ' has:attachment';
-  }
-  // 30 statt vorher 10: Claude sieht sonst nur die obersten 10 Gmail-Treffer
-  // und uebersieht dadurch Mails, bei denen der Suchbegriff nur im Text
-  // (nicht Betreff/Anhang) vorkommt, wenn es insgesamt viele Treffer gibt.
-  const listParams = new URLSearchParams({ q: gmailQuery, maxResults: '30' });
-  const listRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${listParams}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!listRes.ok) throw new Error(`Gmail-Suche fehlgeschlagen (${listRes.status}): ${await listRes.text()}`);
-  const liste = await listRes.json();
-  const ids: string[] = (liste.messages || []).map((m: any) => m.id);
-
-  const details = await Promise.all(ids.map(async (id) => {
-    // "full" statt "metadata" - liefert zusaetzlich die MIME-Teile-Struktur
-    // (Dateiname/attachmentId pro Anhang), OHNE die eigentlichen Anhang-Bytes
-    // mitzuladen (die kommen nur ueber einen separaten Aufruf - siehe
-    // Anhang-Vorschau im Seitenpanel). Noetig fuer die scharfe PDF-Anhang-
-    // Vorschau (attachmentId muss bekannt sein).
-    const params = new URLSearchParams({ format: 'full' });
-    const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return null;
-    const msg = await res.json();
-    const betreff = msg.payload?.headers?.find((h: any) => h.name === 'Subject')?.value || '(kein Betreff)';
-    const absender = msg.payload?.headers?.find((h: any) => h.name === 'From')?.value || '';
-    const pdfAnhang = findeAlleTeile(msg.payload?.parts || []).find(
-      (p: any) => p.mimeType === 'application/pdf' && p.body?.attachmentId,
-    );
-    // Gmails eigener "snippet" ist nur der Textanfang (~100 Zeichen) - ein
-    // Treffer weiter unten in der Mail (z.B. in der Signatur/Fusszeile, wie
-    // eine Firmenbezeichnung) taucht darin oft gar nicht auf. Deshalb den
-    // echten Mailtext IMMER auslesen (kostet keinen weiteren API-Aufruf, die
-    // Mail ist ja schon geladen) und Claude einen laengeren Ausschnitt davon
-    // mitgeben - unabhaengig davon, ob ein PDF-Anhang existiert.
-    const mailText = extrahiereMailText(msg.payload);
-    const snippet = [msg.snippet || '', mailText ? mailText.slice(0, 600) : ''].filter(Boolean).join(' … ');
-    return {
-      quelle: 'gmail' as const,
-      id: msg.id,
-      titel: betreff,
-      snippet,
-      datum: msg.internalDate ? new Date(Number(msg.internalDate)).toISOString() : null,
-      link: `https://mail.google.com/mail/u/0/#all/${msg.id}`,
-      anhangId: pdfAnhang?.body?.attachmentId || undefined,
-      anhangDateiname: pdfAnhang?.filename || undefined,
-      absender: absender || undefined,
-      // Immer mitgeben, auch wenn ein PDF-Anhang existiert - manchmal ist der
-      // Mailtext genauso wichtig wie der Anhang. Das Seitenpanel zeigt in dem
-      // Fall beides ueber einen Umschalter "Anhang/Mailtext" an, statt eins
-      // von beidem zu verstecken.
-      mailInhalt: mailText ? mailText.slice(0, 4000) : undefined,
-    };
-  }));
-  return details.filter((d): d is RohTreffer => d !== null);
 }
 
 // ---------------------------------------------------------------------------
@@ -477,20 +325,11 @@ Deno.serve(async (req) => {
   if (body?.aktion === 'kurzinfos') {
     const token = body.googleAccessToken;
     if (!token || typeof token !== 'string') return json({ error: 'googleAccessToken fehlt.' }, 400);
-    let email = '';
-    if (body.client === 'ki') {
-      // KI-Client: Adresse aus dem Token (Scope email), kein Gmail-REST-Aufruf
-      const ti = await fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(token));
-      if (!ti.ok) return json({ error: 'Google-Anmeldung ungueltig oder abgelaufen.' }, 401);
-      email = String((await ti.json())?.email || '').toLowerCase();
-    } else {
-      const profilRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!profilRes.ok) return json({ error: 'Google-Anmeldung ungueltig oder abgelaufen.' }, 401);
-      const profil = await profilRes.json();
-      email = String(profil?.emailAddress || '').toLowerCase();
-    }
+    if (body.client !== 'ki') return json({ error: VERALTET }, 426);
+    // Adresse aus dem Token (Scope email), kein Gmail-REST-Aufruf
+    const ti = await fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(token));
+    if (!ti.ok) return json({ error: 'Google-Anmeldung ungueltig oder abgelaufen.' }, 401);
+    const email = String((await ti.json())?.email || '').toLowerCase();
     if (!email.endsWith('@knechtgarten.ch')) return json({ error: 'Nur fuer @knechtgarten.ch-Konten.' }, 403);
 
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -514,10 +353,10 @@ Deno.serve(async (req) => {
   // verbinden" erzwang). Das Google-Client-Secret bleibt ausschliesslich hier
   // serverseitig (GOOGLE_CLIENT_SECRET), nie im Code der Erweiterung.
   if (body?.oauthAction === 'exchange' || body?.oauthAction === 'refresh') {
-    // Ab Erweiterung 0.36.0 (client: 'ki') eigener OAuth-Client «KI-Agent» (MCP-Pflicht ab 1.2.2027)
-    const ki = body.client === 'ki';
-    const GOOGLE_CLIENT_ID = ki ? (Deno.env.get('GOOGLE_AGENT_CLIENT_ID') ?? '') : GOOGLE_CLIENT_ID_ALT;
-    const clientSecret = Deno.env.get(ki ? 'GOOGLE_AGENT_CLIENT_SECRET' : 'GOOGLE_CLIENT_SECRET');
+    // Ab Erweiterung 0.36.0 (client: 'ki') nur noch OAuth-Client «KI-Agent» (MCP-Pflicht ab 1.2.2027)
+    if (body.client !== 'ki') return json({ error: VERALTET }, 426);
+    const GOOGLE_CLIENT_ID = Deno.env.get('GOOGLE_AGENT_CLIENT_ID') ?? '';
+    const clientSecret = Deno.env.get('GOOGLE_AGENT_CLIENT_SECRET');
     if (!clientSecret || !GOOGLE_CLIENT_ID) return json({ error: 'Google-Client ist serverseitig nicht eingerichtet.' }, 500);
     try {
       if (body.oauthAction === 'exchange') {
@@ -571,10 +410,10 @@ Deno.serve(async (req) => {
     console.error('Dokumentarten-Abfrage fehlgeschlagen:', e);
   }
 
-  // Erweiterung ab 0.36.0 meldet client 'ki': Token vom KI-Client → Suche über MCP
-  const viaMcp = body?.client === 'ki';
-  const mcpDrive = viaMcp ? new McpClient(MCP_URL.drive, googleAccessToken) : null;
-  const mcpGmail = viaMcp ? new McpClient(MCP_URL.gmail, googleAccessToken) : null;
+  // Nur noch Erweiterung ab 0.36.0 (client 'ki'): Suche über Google MCP
+  if (body?.client !== 'ki') return json({ error: VERALTET }, 426);
+  const mcpDrive = new McpClient(MCP_URL.drive, googleAccessToken);
+  const mcpGmail = new McpClient(MCP_URL.gmail, googleAccessToken);
 
   const gesehen = new Map<string, RohTreffer>();
   const suchschritte: { quelle: string; begriff: string }[] = [];
@@ -584,14 +423,10 @@ Deno.serve(async (req) => {
     try {
       let treffer: RohTreffer[] = [];
       if (name === 'drive_suchen' && gewuenschteQuellen.includes('drive')) {
-        treffer = mcpDrive
-          ? await sucheDriveMcp(mcpDrive, input.begriff, zeitraumVon, zeitraumBis, dateiformate)
-          : await sucheDrive(input.begriff, googleAccessToken, zeitraumVon, zeitraumBis, dateiformate);
+        treffer = await sucheDriveMcp(mcpDrive, input.begriff, zeitraumVon, zeitraumBis, dateiformate);
         suchschritte.push({ quelle: 'drive', begriff: input.begriff });
       } else if (name === 'gmail_suchen' && gewuenschteQuellen.includes('gmail')) {
-        treffer = mcpGmail
-          ? await sucheGmailMcp(mcpGmail, input.begriff, zeitraumVon, zeitraumBis, !!papierkorbSpam, dateiformate)
-          : await sucheGmail(input.begriff, googleAccessToken, zeitraumVon, zeitraumBis, !!papierkorbSpam, dateiformate);
+        treffer = await sucheGmailMcp(mcpGmail, input.begriff, zeitraumVon, zeitraumBis, !!papierkorbSpam, dateiformate);
         suchschritte.push({ quelle: 'gmail', begriff: input.begriff });
       } else {
         return 'Diese Quelle ist fuer diese Suche nicht ausgewaehlt.';
