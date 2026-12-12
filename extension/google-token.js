@@ -11,6 +11,9 @@
 
 const EDGE_FUNCTION_URL = 'https://oalapdxinqlnzwxhyuzy.supabase.co/functions/v1/dokumenten-suche';
 const SUPABASE_ANON_KEY = 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P';
+// Ab 0.36.0: Token stammt vom OAuth-Client «KI-Agent (MCP)». Ältere Tokens
+// (alter Client) werden nicht mehr erneuert → einmal neu «Mit Google verbinden».
+const GOOGLE_CLIENT_ART = 'ki';
 
 // Speichert Access-Token + Ablaufzeit, behaelt einen vorhandenen Refresh-Token
 // bei, falls die aktuelle Antwort (z.B. eine reine Erneuerung) keinen neuen
@@ -23,6 +26,7 @@ async function speichereToken({ accessToken, expiresIn, refreshToken }) {
       accessToken,
       ablaufZeit: Date.now() + (Number(expiresIn) || 3600) * 1000,
       refreshToken: refreshToken || vorhandenes.refreshToken || null,
+      client: GOOGLE_CLIENT_ART,
     },
   });
 }
@@ -30,6 +34,7 @@ async function speichereToken({ accessToken, expiresIn, refreshToken }) {
 async function holeGespeichertenToken() {
   const { googleToken } = await chrome.storage.local.get('googleToken');
   if (!googleToken) return null;
+  if (googleToken.client !== GOOGLE_CLIENT_ART) return null;   // Token vom alten Client: neu verbinden
   // 60 Sekunden Puffer vor dem eigentlichen Ablauf.
   if (googleToken.ablaufZeit > Date.now() + 60_000) return googleToken.accessToken;
   if (!googleToken.refreshToken) return null;
@@ -40,7 +45,7 @@ async function holeGespeichertenToken() {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-      body: JSON.stringify({ oauthAction: 'refresh', refreshToken: googleToken.refreshToken }),
+      body: JSON.stringify({ oauthAction: 'refresh', client: GOOGLE_CLIENT_ART, refreshToken: googleToken.refreshToken }),
     });
     const data = await res.json();
     if (!res.ok || !data.accessToken) throw new Error(data.error || 'Refresh fehlgeschlagen.');
@@ -65,7 +70,7 @@ async function ladeKuerzel() {
     const res = await fetch(EDGE_FUNCTION_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-      body: JSON.stringify({ aktion: 'kurzinfos', googleAccessToken: token }),
+      body: JSON.stringify({ aktion: 'kurzinfos', client: GOOGLE_CLIENT_ART, googleAccessToken: token }),
     });
     const data = await res.json();
     if (!res.ok || !Array.isArray(data.kuerzel)) throw new Error(data.error || `Fehler ${res.status}`);

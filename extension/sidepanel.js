@@ -21,8 +21,12 @@
 // vorausgefuellten Begriff geoeffnet.
 // ============================================================================
 
-const GOOGLE_CLIENT_ID = '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com';
+// Ab 0.36.0: OAuth-Client «KI-Agent (MCP)» – die KI-Suche liest Drive/Gmail
+// über Googles MCP-Server (Pflicht für KI-Agenten ab 1.2.2027).
+const GOOGLE_CLIENT_ID = '689526517764-do0tvh5mg82ptn15ve8v0ad5nl5lnte3.apps.googleusercontent.com';
 const GOOGLE_SCOPES = [
+  'openid',
+  'email',
   'https://www.googleapis.com/auth/drive.readonly',
   'https://www.googleapis.com/auth/gmail.readonly',
 ];
@@ -94,7 +98,7 @@ async function verbindenAblauf() {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-    body: JSON.stringify({ oauthAction: 'exchange', code, codeVerifier, redirectUri }),
+    body: JSON.stringify({ oauthAction: 'exchange', client: GOOGLE_CLIENT_ART, code, codeVerifier, redirectUri }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
@@ -965,6 +969,7 @@ async function suchen() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
       body: JSON.stringify({
         query,
+        client: GOOGLE_CLIENT_ART,
         mitarbeiterEmail: profil?.email || 'unbekannt',
         googleAccessToken: token,
         quellen,
@@ -1021,5 +1026,11 @@ $('peaxDetailsFeld').addEventListener('keydown', (e) => { if (e.key === 'Enter')
 // ---------------------------------------------------------------------------
 (async () => {
   const token = await holeGespeichertenToken();
-  if (token) zeigeSuche();
+  if (token) return zeigeSuche();
+  // Update auf 0.36.0: alter Google-Zugang gilt nicht mehr
+  const { googleToken } = await chrome.storage.local.get('googleToken');
+  if (googleToken && googleToken.client !== GOOGLE_CLIENT_ART) {
+    $('connectStatus').textContent = 'Neue Version: Bitte einmal neu mit Google verbinden.';
+    $('connectStatus').className = 'status-line';
+  }
 })();

@@ -155,6 +155,9 @@ async function kiLesen(pdf: string) {
 }
 
 async function googleEmail(token: string) {
+  // Erweiterung ab 0.36.0 (KI-Client, Scope email): Adresse aus dem Token, ohne Gmail-Aufruf
+  const ti = await fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(token)).catch(() => null);
+  if (ti?.ok) { const t = await ti.json(); if (t?.email) return String(t.email).toLowerCase(); }
   const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) return null; const p = await r.json(); return String(p?.emailAddress || '').toLowerCase();
 }
