@@ -22,6 +22,7 @@
 // ============================================================================
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { MCP_URL, McpClient } from '../_shared/google-mcp.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,7 +39,7 @@ function json(body: unknown, status = 200) {
 // Oeffentliche Client-ID (unproblematisch im Code der Erweiterung) - fuer den
 // serverseitigen Token-Austausch/-Refresh hier zusaetzlich gebraucht, siehe
 // oauthAction-Handling in Deno.serve weiter unten.
-const GOOGLE_CLIENT_ID = '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID_ALT = '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com';
 
 async function googleTokenRequest(params: Record<string, string>) {
   const res = await fetch('https://oauth2.googleapis.com/token', {
@@ -255,6 +256,79 @@ async function sucheGmail(begriff: string, token: string, zeitraumVon?: string, 
 }
 
 // ---------------------------------------------------------------------------
+// Google MCP (ab Erweiterung 0.36.0, Client «KI-Agent»): gleiche Treffer wie
+// oben, aber Drive/Gmail über Googles MCP-Server (Pflicht ab 1.2.2027).
+// ---------------------------------------------------------------------------
+async function mcpDaten(c: McpClient, name: string, args: Record<string, unknown>): Promise<any> {
+  const r = await c.aufruf(name, args);
+  if (r.fehler) throw new Error(`${name}: ${r.text.slice(0, 300)}`);
+  return r.daten ?? {};
+}
+
+async function sucheDriveMcp(c: McpClient, begriff: string, zeitraumVon?: string, zeitraumBis?: string, dateiformate?: string[]): Promise<RohTreffer[]> {
+  const bedingungen = [`fullText contains '${escapeDriveQuery(begriff)}'`, 'trashed = false'];
+  if (zeitraumVon) bedingungen.push(`modifiedTime >= '${zeitraumVon}'`);
+  if (zeitraumBis) bedingungen.push(`modifiedTime <= '${zeitraumBis}'`);
+  if (dateiformate?.length) {
+    const mimeBedingungen = dateiformate.map((f) => DRIVE_MIME_BEDINGUNG[f]).filter(Boolean);
+    if (!mimeBedingungen.length) return [];
+    bedingungen.push(`(${mimeBedingungen.join(' or ')})`);
+  }
+  const d = await mcpDaten(c, 'search_files', { query: bedingungen.join(' and '), pageSize: 10, excludeContentSnippets: true });
+  return (d.files || []).map((f: any) => ({
+    quelle: 'drive' as const,
+    id: f.id,
+    titel: f.title,
+    snippet: '',
+    datum: f.modifiedTime ?? null,
+    link: f.viewUrl || `https://drive.google.com/file/d/${f.id}/view`,
+    dateityp: f.mimeType,
+    // MCP liefert kein thumbnailLink – Drive-Vorschau über die Datei-ID (braucht Google-Session im Browser)
+    vorschauBild: f.mimeType === 'application/vnd.google-apps.folder' ? undefined : `https://drive.google.com/thumbnail?id=${f.id}&sz=w1600`,
+  }));
+}
+
+async function sucheGmailMcp(c: McpClient, begriff: string, zeitraumVon?: string, zeitraumBis?: string, papierkorbSpam = false, dateiformate?: string[]): Promise<RohTreffer[]> {
+  let gmailQuery = begriff;
+  if (zeitraumVon) gmailQuery += ` after:${zeitraumVon.slice(0, 10).replace(/-/g, '/')}`;
+  if (zeitraumBis) gmailQuery += ` before:${zeitraumBis.slice(0, 10).replace(/-/g, '/')}`;
+  if (papierkorbSpam) gmailQuery += ' in:anywhere';
+  if (dateiformate?.length && !dateiformate.includes('mail')) {
+    const endungen = [...new Set(dateiformate.flatMap((f) => GMAIL_DATEIENDUNGEN[f] || []))];
+    gmailQuery += endungen.length
+      ? ` has:attachment (${endungen.map((e) => `filename:${e}`).join(' OR ')})`
+      : ' has:attachment';
+  }
+  const liste = await mcpDaten(c, 'search_threads', { query: gmailQuery, pageSize: 25, includeTrash: !!papierkorbSpam });
+  // pro Thread die neueste Nachricht
+  const ids: string[] = (liste.threads || []).map((th: any) => {
+    const m = [...(th.messages || [])].sort((a: any, b: any) => Number(b.internalDate || 0) - Number(a.internalDate || 0))[0];
+    return m?.id || th.id;
+  }).filter(Boolean);
+  const details = await Promise.all(ids.map(async (id) => {
+    try {
+      const msg = await mcpDaten(c, 'get_message', { messageId: id, messageFormat: 'FULL_CONTENT' });
+      const mailText = String(msg.plaintextBody || '') || (msg.htmlBody ? entferneHtmlTags(String(msg.htmlBody)) : '');
+      const pdf = (msg.attachments || []).find((a: any) => a.mimeType === 'application/pdf' && a.id);
+      const snippet = [msg.snippet || '', mailText ? mailText.slice(0, 600) : ''].filter(Boolean).join(' … ');
+      return {
+        quelle: 'gmail' as const,
+        id: msg.id,
+        titel: msg.subject || '(kein Betreff)',
+        snippet,
+        datum: msg.internalDate ? new Date(Number(msg.internalDate)).toISOString() : (msg.date ?? null),
+        link: `https://mail.google.com/mail/u/0/#all/${msg.id}`,
+        anhangId: pdf?.id || undefined,
+        anhangDateiname: pdf?.filename || undefined,
+        absender: msg.sender || undefined,
+        mailInhalt: mailText ? mailText.slice(0, 4000) : undefined,
+      } as RohTreffer;
+    } catch { return null; }
+  }));
+  return details.filter((d): d is RohTreffer => d !== null);
+}
+
+// ---------------------------------------------------------------------------
 // Claude-Orchestrierung
 // ---------------------------------------------------------------------------
 const TOOLS = [
@@ -403,12 +477,20 @@ Deno.serve(async (req) => {
   if (body?.aktion === 'kurzinfos') {
     const token = body.googleAccessToken;
     if (!token || typeof token !== 'string') return json({ error: 'googleAccessToken fehlt.' }, 400);
-    const profilRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!profilRes.ok) return json({ error: 'Google-Anmeldung ungueltig oder abgelaufen.' }, 401);
-    const profil = await profilRes.json();
-    const email = String(profil?.emailAddress || '').toLowerCase();
+    let email = '';
+    if (body.client === 'ki') {
+      // KI-Client: Adresse aus dem Token (Scope email), kein Gmail-REST-Aufruf
+      const ti = await fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(token));
+      if (!ti.ok) return json({ error: 'Google-Anmeldung ungueltig oder abgelaufen.' }, 401);
+      email = String((await ti.json())?.email || '').toLowerCase();
+    } else {
+      const profilRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!profilRes.ok) return json({ error: 'Google-Anmeldung ungueltig oder abgelaufen.' }, 401);
+      const profil = await profilRes.json();
+      email = String(profil?.emailAddress || '').toLowerCase();
+    }
     if (!email.endsWith('@knechtgarten.ch')) return json({ error: 'Nur fuer @knechtgarten.ch-Konten.' }, 403);
 
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -432,8 +514,11 @@ Deno.serve(async (req) => {
   // verbinden" erzwang). Das Google-Client-Secret bleibt ausschliesslich hier
   // serverseitig (GOOGLE_CLIENT_SECRET), nie im Code der Erweiterung.
   if (body?.oauthAction === 'exchange' || body?.oauthAction === 'refresh') {
-    const clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET');
-    if (!clientSecret) return json({ error: 'GOOGLE_CLIENT_SECRET ist serverseitig nicht gesetzt.' }, 500);
+    // Ab Erweiterung 0.36.0 (client: 'ki') eigener OAuth-Client «KI-Agent» (MCP-Pflicht ab 1.2.2027)
+    const ki = body.client === 'ki';
+    const GOOGLE_CLIENT_ID = ki ? (Deno.env.get('GOOGLE_AGENT_CLIENT_ID') ?? '') : GOOGLE_CLIENT_ID_ALT;
+    const clientSecret = Deno.env.get(ki ? 'GOOGLE_AGENT_CLIENT_SECRET' : 'GOOGLE_CLIENT_SECRET');
+    if (!clientSecret || !GOOGLE_CLIENT_ID) return json({ error: 'Google-Client ist serverseitig nicht eingerichtet.' }, 500);
     try {
       if (body.oauthAction === 'exchange') {
         const { code, codeVerifier, redirectUri } = body;
@@ -486,6 +571,11 @@ Deno.serve(async (req) => {
     console.error('Dokumentarten-Abfrage fehlgeschlagen:', e);
   }
 
+  // Erweiterung ab 0.36.0 meldet client 'ki': Token vom KI-Client → Suche über MCP
+  const viaMcp = body?.client === 'ki';
+  const mcpDrive = viaMcp ? new McpClient(MCP_URL.drive, googleAccessToken) : null;
+  const mcpGmail = viaMcp ? new McpClient(MCP_URL.gmail, googleAccessToken) : null;
+
   const gesehen = new Map<string, RohTreffer>();
   const suchschritte: { quelle: string; begriff: string }[] = [];
   const fehler: string[] = [];
@@ -494,10 +584,14 @@ Deno.serve(async (req) => {
     try {
       let treffer: RohTreffer[] = [];
       if (name === 'drive_suchen' && gewuenschteQuellen.includes('drive')) {
-        treffer = await sucheDrive(input.begriff, googleAccessToken, zeitraumVon, zeitraumBis, dateiformate);
+        treffer = mcpDrive
+          ? await sucheDriveMcp(mcpDrive, input.begriff, zeitraumVon, zeitraumBis, dateiformate)
+          : await sucheDrive(input.begriff, googleAccessToken, zeitraumVon, zeitraumBis, dateiformate);
         suchschritte.push({ quelle: 'drive', begriff: input.begriff });
       } else if (name === 'gmail_suchen' && gewuenschteQuellen.includes('gmail')) {
-        treffer = await sucheGmail(input.begriff, googleAccessToken, zeitraumVon, zeitraumBis, !!papierkorbSpam, dateiformate);
+        treffer = mcpGmail
+          ? await sucheGmailMcp(mcpGmail, input.begriff, zeitraumVon, zeitraumBis, !!papierkorbSpam, dateiformate)
+          : await sucheGmail(input.begriff, googleAccessToken, zeitraumVon, zeitraumBis, !!papierkorbSpam, dateiformate);
         suchschritte.push({ quelle: 'gmail', begriff: input.begriff });
       } else {
         return 'Diese Quelle ist fuer diese Suche nicht ausgewaehlt.';

@@ -33,6 +33,16 @@ Deno.serve(async (req) => {
 
     if (aktion === 'clientId') return json({ clientId });
 
+    if (aktion === 'clientPruefen') {
+      // Prüft Client-ID/Secret mit einem ungültigen Refresh-Token: invalid_grant = Client ok, invalid_client = Secret falsch
+      const r = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ refresh_token: 'x', client_id: clientId, client_secret: secret, grant_type: 'refresh_token' }),
+      });
+      const t = await r.json().catch(() => ({}));
+      return json({ google: t.error || 'ok', laenge: secret.length, beginn: secret.slice(0, 7) });
+    }
+
     if (aktion === 'tauschen') {
       if (!body.code) return json({ error: 'code fehlt.' }, 400);
       const r = await fetch('https://oauth2.googleapis.com/token', {
@@ -73,6 +83,14 @@ Deno.serve(async (req) => {
       const { data } = await admin.from('google_verbindung_ki').select('refresh_token').eq('benutzer_id', user.id).maybeSingle();
       if (!data) return json({ error: 'Nicht verbunden.' }, 400);
       const token = await agentToken(data.refresh_token);
+      if (body.dokumentensuche) {
+        // Test der Dokumentensuche über MCP mit dem KI-Token (Token bleibt serverseitig)
+        const r = await fetch(url + '/functions/v1/dokumenten-suche', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + Deno.env.get('SUPABASE_ANON_KEY') },
+          body: JSON.stringify({ ...body.dokumentensuche, client: 'ki', googleAccessToken: token, mitarbeiterEmail: user.email }),
+        });
+        return json({ status: r.status, antwort: await r.json().catch(() => null) });
+      }
       const aus: Record<string, unknown> = {};
       for (const [k, u] of Object.entries(MCP_URL)) {
         try {
