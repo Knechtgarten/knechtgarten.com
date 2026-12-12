@@ -201,10 +201,10 @@ Deno.serve(async (req) => {
       .from('offerte')
       .select(`
         id, titel, offertnummer, kosten_snapshot, easybill_document_id, easybill_document_number,
-        beschreibung_block, optionen_text_liste,
+        beschreibung_block, optionen_text_liste, schlusstext,
         korrespondenz_stamm, adresse_fix, objekt:objekt_id ( name, strasse, plz, ort ),
         kunde:kunde_id ( id, easybill_id, name, strasse, plz, ort ),
-        ersteller:erstellt_von ( email )
+        ersteller:erstellt_von ( email, name_dokumente, anzeigename )
       `)
       .eq('id', offerte_id)
       .single();
@@ -301,9 +301,20 @@ Deno.serve(async (req) => {
       const adr = [o?.strasse, [o?.plz, o?.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       items.unshift({ type: 'TEXT', description: `<b>Betrifft:</b> ${[kunde.name, (offerte as any).objekt?.name, adr].filter(Boolean).join(', ')}` });
     }
+    // «Text unter dem Total» (Easybill-Feld text): eigener Text der Offerte, sonst Standard aus Einstellungen › Offerten;
+    // {Name} = wer die Offerte erstellt hat
+    let schluss = String((offerte as any).schlusstext || '').trim();
+    if (!schluss) {
+      const { data: st } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'offerte_schlusstext').maybeSingle();
+      schluss = String(st?.wert || '').trim();
+    }
+    const erstellerName = (offerte.ersteller as any)?.name_dokumente || (offerte.ersteller as any)?.anzeigename || '';
+    const textUnten = schluss.replace(/\{Name\}/g, erstellerName)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
     const payload = {
       type: 'OFFER',
       title: offerte.titel || undefined,
+      text: textUnten,
       customer_id: kunde.easybill_id,
       contact_id: kontaktId, // Korrespondenz an Stammkontakt (sonst null = Kundenadresse)
       currency: 'CHF',
