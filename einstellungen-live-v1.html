@@ -511,6 +511,14 @@ input[type=number]{-moz-appearance:textfield;}
           <textarea id="schlussStd" rows="10" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" style="width:100%;font:inherit;font-size:13px;line-height:1.5;padding:8px 10px;border:1px solid var(--line);border-radius:6px;resize:vertical;box-sizing:border-box"></textarea>
           <div class="status" id="schlussStatus"></div>
         </div>
+        <div class="card admin-only" id="googleKiCard">
+          <div class="cardlabel">Google für KI-Funktionen</div>
+          <div class="hint" style="margin:-2px 0 8px">Eigene Verbindung für Dokumentensuche und KI-Offerte. Die KI liest Drive und Gmail über die neue Google-Schnittstelle (MCP), Pflicht ab 1.2.2027. Mit dem Firmenkonto verbinden.</div>
+          <div id="googleKiStand" class="hint" style="margin-bottom:8px">…</div>
+          <button class="btn btn-primary" id="googleKiVerbinden" type="button">Mit Google verbinden</button>
+          <button class="btn btn-ghost hidden" id="googleKiTrennen" type="button">Trennen</button>
+          <div class="status" id="googleKiStatus"></div>
+        </div>
         <div class="card hidden"><!-- «Offerten laut Artikeln» ausgeblendet (15.11.2026), ersetzt durch Easy -->
           <div class="cardlabel">Offerten laut Artikeln</div>
           <table style="table-layout:fixed;">
@@ -1276,6 +1284,35 @@ const OT_MODELL_LABEL = { formel: 'Mengenberechnung', tagessatz: 'Tagesberechnun
 // Offerten Easy: fertige Vorlagen (easy_vorlage). Bearbeiten = Blatt im Offerten-Tool (tool-a?easyvorlage=…)
 // ---------------------------------------------------------------------------
 // Standardtext unter dem Total (app_einstellung offerte_schlusstext), gespeichert beim Verlassen des Felds
+// Google für KI-Funktionen (MCP, Client «KI-Agent») – 2026-12-12
+async function googleKiStand(){
+  const el = document.getElementById('googleKiStand'); if(!el) return;
+  const { data, error } = await sb.functions.invoke('google-ki', { body: { aktion: 'status' } });
+  if(error || data?.error){ el.textContent = 'Stand unbekannt: ' + (data?.error || error.message); return; }
+  el.textContent = data.verbunden ? `Verbunden${data.email ? ' mit ' + data.email : ''} seit ${new Date(data.seit).toLocaleDateString('de-CH')}.` : 'Nicht verbunden.';
+  document.getElementById('googleKiVerbinden').textContent = data.verbunden ? 'Neu verbinden' : 'Mit Google verbinden';
+  document.getElementById('googleKiTrennen').classList.toggle('hidden', !data.verbunden);
+}
+async function googleKiVerbinden(){
+  const st = document.getElementById('googleKiStatus'); st.textContent = '';
+  try {
+    if(!(window.google && google.accounts && google.accounts.oauth2)) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = ok; s.onerror = () => no(new Error('Google-Anmeldung konnte nicht geladen werden.')); document.head.appendChild(s); });
+    const { data: c, error: ce } = await sb.functions.invoke('google-ki', { body: { aktion: 'clientId' } });
+    if(ce || c?.error) throw new Error(c?.error || ce.message);
+    const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: c.clientId,
+      scope: 'openid email https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/gmail.readonly',
+      ux_mode: 'popup', enable_granular_consent: false,
+      callback: r => r.error ? no(new Error('Google: ' + r.error)) : ok(r.code), error_callback: () => no(new Error('Google-Fenster geschlossen.')) }).requestCode());
+    const { data, error } = await sb.functions.invoke('google-ki', { body: { aktion: 'tauschen', code } });
+    if(error || data?.error) throw new Error(data?.error || error.message);
+    st.textContent = 'Verbunden.'; googleKiStand();
+  } catch(e){ st.textContent = String(e.message || e); }
+}
+document.getElementById('googleKiVerbinden')?.addEventListener('click', googleKiVerbinden);
+document.getElementById('googleKiTrennen')?.addEventListener('click', async () => {
+  const { error } = await sb.functions.invoke('google-ki', { body: { aktion: 'trennen' } });
+  document.getElementById('googleKiStatus').textContent = error ? error.message : 'Getrennt.'; googleKiStand();
+});
 async function ladeSchlusstextStd(){
   const t = $('schlussStd'); if(!t || t.dataset.an) return; t.dataset.an = '1';
   const { data } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'offerte_schlusstext').maybeSingle();
@@ -1286,7 +1323,7 @@ async function ladeSchlusstextStd(){
   });
 }
 async function ladeEasyListe(){
-  ladeSchlusstextStd();
+  ladeSchlusstextStd(); googleKiStand();
   const body = $('easyBody'); if(!body) return;
   const easyOt = OFFERTENTYPEN.find(o => o.berechnungsmodell === 'easy');
   if(!easyOt){ body.innerHTML = '<tr><td colspan="4" class="hint">Offertentyp «Easy» fehlt.</td></tr>'; return; }
