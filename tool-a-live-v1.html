@@ -1145,6 +1145,10 @@ html.doklaedt #emptystate{display:none !important}
               <span id="totalLabel">Total</span>
               <span class="ctotalval" id="total">–</span>
             </div>
+            <div class="descwrap schlusswrap">
+              <div class="dokbeschriebkopf">Text unter dem Total</div>
+              <textarea class="descblock" id="schlusstextBlock" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other"></textarea>
+            </div>
           </div>
           <div class="status" id="status"></div>
           <div class="status" id="saveStatus" style="margin-top:14px;"></div>
@@ -1445,6 +1449,25 @@ const $total = document.getElementById('total');
 const $costwrap = document.getElementById('costwrap');
 const $beschreibungBlock = document.getElementById('beschreibungBlock');
 const $optionenTextBlock = document.getElementById('optionenTextBlock');
+const $schlusstextBlock = document.getElementById('schlusstextBlock');
+// «Text unter dem Total» (Easybill-Feld text): leer = Standardtext aus Einstellungen › Offerten (grau als Platzhalter),
+// {Name} = wer die Offerte erstellt hat. Beim Hineinklicken wird der Standard zum Anpassen eingesetzt, unverändert wieder leer.
+let SCHLUSS_STD = null, schlusstextName = '';
+async function schlusstextFuer(benutzerId){
+  try {
+    if(SCHLUSS_STD === null){ const { data } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'offerte_schlusstext').maybeSingle(); SCHLUSS_STD = String(data?.wert || ''); }
+    const id = benutzerId || (await sb.auth.getSession()).data.session?.user?.id || null;
+    const { data: b } = id ? await sb.from('benutzer').select('name_dokumente, anzeigename').eq('id', id).maybeSingle() : { data: null };
+    schlusstextName = b?.name_dokumente || b?.anzeigename || '';
+  } catch(e){ console.error(e); }
+  schlusstextPlatzhalter();
+}
+function schlusstextStandard(){ return String(SCHLUSS_STD || '').replace(/\{Name\}/g, schlusstextName || '{Name}'); }
+function schlusstextPlatzhalter(){
+  $schlusstextBlock.placeholder = easyVorlageModus ? 'Eigener Text dieser Vorlage – kommt in der Offerte vor den Standardtext' : schlusstextStandard();
+}
+$schlusstextBlock.addEventListener('focus', () => { if(!easyVorlageModus && !$schlusstextBlock.value.trim()) $schlusstextBlock.value = schlusstextStandard(); });
+$schlusstextBlock.addEventListener('blur', () => { if(!easyVorlageModus && $schlusstextBlock.value.trim() === schlusstextStandard().trim()) $schlusstextBlock.value = ''; });
 const $teilbereiche = document.getElementById('teilbereiche');
 const $offlist = document.getElementById('offlist');
 const $neueOfferteBtn = document.getElementById('neueOfferteBtn');
@@ -3236,7 +3259,7 @@ function easyMeldung(text, fehler){ const m = document.createElement('div'); m.c
 // ---------------------------------------------------------------------------
 async function ladeEasyVorlagen(otId){
   const { data, error } = await sb.from('easy_vorlage')
-    .select('id, name, reihenfolge, hinweis_text, quelle, easy_vorlage_zeile(id, reihenfolge, typ, kategorie, artikel_id, bezeichnung, menge, einheit, preis, optional, fahrt, artikel(vp_knecht, einheit))')
+    .select('id, name, reihenfolge, hinweis_text, schlusstext, quelle, easy_vorlage_zeile(id, reihenfolge, typ, kategorie, artikel_id, bezeichnung, menge, einheit, preis, rabatt, rabatt_art, optional, fahrt, artikel(vp_knecht, einheit))')
     .eq('offertentyp_id', otId).eq('ausgeblendet', false).order('reihenfolge');
   if(error){ console.error(error); easyVorlagen = []; return; }
   easyVorlagen = (data || []).map(v => ({ ...v, zeilen: (v.easy_vorlage_zeile || []).sort((a, b) => a.reihenfolge - b.reihenfolge) }));
@@ -3249,7 +3272,8 @@ function easyNeueZeile(f){
 }
 function easyEinfuegen(v){
   v.zeilen.forEach(z => easyNeueZeile({
-    kategorie: z.kategorie || 'material', bezeichnung: String(z.bezeichnung || '').replace(/\s*\n\s*/g, ' / '), menge: Number(z.menge) || 0,
+    kategorie: z.kategorie || 'material', bezeichnung: String(z.bezeichnung || '').trim(), menge: Number(z.menge) || 0,
+    ...(Number(z.rabatt) ? { rabatt: Number(z.rabatt), rabattArt: z.rabatt_art || 'prozent' } : {}),
     einheit: z.einheit || z.artikel?.einheit || '',
     // mit Artikel: aktueller Preis aus dem Artikelstamm, sonst der Preis der Vorlage
     preis: z.artikel?.vp_knecht != null ? Number(z.artikel.vp_knecht) : (Number(z.preis) || 0),
@@ -3262,6 +3286,12 @@ function easyEinfuegen(v){
     const alt = $optionenTextBlock.value.trim();
     if(!alt.includes(hin)) $optionenTextBlock.value = alt ? alt + '\n' + hin : hin;
     optionenTextManuellBearbeitet = true;
+  }
+  // eigener Schlusstext der Vorlage kommt vor den Standardtext (bzw. vor den schon angepassten Text)
+  const schluss = (v.schlusstext || '').trim();
+  if(schluss && !$schlusstextBlock.value.includes(schluss)){
+    const rest = $schlusstextBlock.value.trim() || schlusstextStandard();
+    $schlusstextBlock.value = schluss + (rest ? '\n\n' + rest : '');
   }
   recalc(); planAutosave();
   easyMeldung(`Vorlage «${v.name}» eingefügt.`);
@@ -3302,7 +3332,7 @@ async function oeffneEasyVorlageBearbeiten(vid){
   zeigeBauteilCard(); setMode('new');
   await ladeDatenFuerOffertentyp(ot.id);
   const v = easyVorlagen.find(x => x.id === vid) || (await (async () => {
-    const { data } = await sb.from('easy_vorlage').select('id, name, hinweis_text, quelle, easy_vorlage_zeile(*)').eq('id', vid).single();
+    const { data } = await sb.from('easy_vorlage').select('id, name, hinweis_text, schlusstext, quelle, easy_vorlage_zeile(*)').eq('id', vid).single();
     return data ? { ...data, zeilen: (data.easy_vorlage_zeile || []).sort((a, b) => a.reihenfolge - b.reihenfolge) } : null;
   })());
   if(!v){ $saveStatus.textContent = 'Vorlage nicht gefunden.'; $saveStatus.className = 'status err'; return; }
@@ -3310,9 +3340,11 @@ async function oeffneEasyVorlageBearbeiten(vid){
   eigeneZeilen = []; eigeneZeileCounter = 0; zeilenKorrekturen = {};
   // hier ohne aktuelle Artikelpreise: die Vorlage zeigt ihre eigenen Werte
   v.zeilen.forEach(z => easyNeueZeile({ kategorie: z.kategorie || 'material', bezeichnung: z.bezeichnung || '', menge: Number(z.menge) || 0, mengeBasis: z.fahrt ? (Number(z.menge) || null) : undefined,
-    einheit: z.einheit || '', preis: Number(z.preis) || 0, optional: !!z.optional, fahrt: !!z.fahrt, artikelId: z.artikel_id || null, ...(z.typ === 'text' ? { typ: 'text' } : {}) }));
+    einheit: z.einheit || '', preis: Number(z.preis) || 0, optional: !!z.optional, fahrt: !!z.fahrt, artikelId: z.artikel_id || null, ...(z.typ === 'text' ? { typ: 'text' } : {}),
+    ...(Number(z.rabatt) ? { rabatt: Number(z.rabatt), rabattArt: z.rabatt_art || 'prozent' } : {}) }));
   $offerteTitel.value = v.name;
   $optionenTextBlock.value = v.hinweis_text || ''; optionenTextManuellBearbeitet = true;
+  $schlusstextBlock.value = v.schlusstext || ''; schlusstextPlatzhalter();
   $beschreibungBlock.value = '';
   renderTagessatzInhalt();
   await recalc();
@@ -3325,9 +3357,10 @@ async function speichereEasyVorlageAusBlatt(){
   const zeilen = eigeneZeilen.filter(z => !z.geloescht && z.typ !== 'zw' && (z.bezeichnung || '').trim() && z.bezeichnung !== 'Text')
     .sort((a, b) => (pos.get(a.schluessel) ?? 1e6) - (pos.get(b.schluessel) ?? 1e6));
   const rows = zeilen.map((z, i) => ({ vorlage_id: v.id, reihenfolge: i + 1, typ: z.typ === 'text' ? 'text' : 'position', kategorie: z.kategorie || 'material',
-    artikel_id: z.artikelId || null, bezeichnung: z.bezeichnung.trim(), menge: z.fahrt ? (Number(z.mengeBasis) || 0) : (z.menge || 0), einheit: z.einheit || '', preis: z.preis || 0, optional: !!z.optional, fahrt: !!z.fahrt }));
+    artikel_id: z.artikelId || null, bezeichnung: z.bezeichnung.trim(), menge: z.fahrt ? (Number(z.mengeBasis) || 0) : (z.menge || 0), einheit: z.einheit || '', preis: z.preis || 0, optional: !!z.optional, fahrt: !!z.fahrt,
+    rabatt: Number(z.rabatt) || null, rabatt_art: Number(z.rabatt) ? (z.rabattArt || 'prozent') : null }));
   $saveStatus.textContent = 'Speichere Vorlage …'; $saveStatus.className = 'status';
-  const { error: e1 } = await sb.from('easy_vorlage').update({ name, hinweis_text: $optionenTextBlock.value.trim() || null, geaendert_am: new Date().toISOString() }).eq('id', v.id);
+  const { error: e1 } = await sb.from('easy_vorlage').update({ name, hinweis_text: $optionenTextBlock.value.trim() || null, schlusstext: $schlusstextBlock.value.trim() || null, geaendert_am: new Date().toISOString() }).eq('id', v.id);
   const { error: e2 } = e1 ? { error: null } : await sb.from('easy_vorlage_zeile').delete().eq('vorlage_id', v.id);
   const { error: e3 } = (e1 || e2 || !rows.length) ? { error: null } : await sb.from('easy_vorlage_zeile').insert(rows);
   const err = e1 || e2 || e3;
@@ -5356,7 +5389,7 @@ function setMode(neu){
 
 async function ladeBestehendeOfferte(offerteId){
   const { data: offerte, error: oErr } = await sb
-    .from('offerte').select('id, titel, datum, status, notiz, offertentyp_id, lieferwagen_modus, lieferwagen_budget, lieferwagen_frequenz, vorarbeiter_frequenz, vorarbeiter_typ, gartenarbeiter_frequenz, zugaenglichkeit_stufe, beschreibung_block, beschreibung_manuell, optionen_text_liste, optionen_text_manuell, kosten_snapshot, offertnummer, easybill_document_id, easybill_document_number, vorauswahl_id, transport_werk_kies_id, transport_werk_beton_id, formen_daten, bereich_id, noch_offen, markierte_zeilen').eq('id', offerteId).single();
+    .from('offerte').select('id, titel, datum, status, notiz, offertentyp_id, lieferwagen_modus, lieferwagen_budget, lieferwagen_frequenz, vorarbeiter_frequenz, vorarbeiter_typ, gartenarbeiter_frequenz, zugaenglichkeit_stufe, beschreibung_block, beschreibung_manuell, optionen_text_liste, optionen_text_manuell, kosten_snapshot, offertnummer, easybill_document_id, easybill_document_number, vorauswahl_id, transport_werk_kies_id, transport_werk_beton_id, formen_daten, bereich_id, noch_offen, markierte_zeilen, schlusstext, erstellt_von').eq('id', offerteId).single();
   if(oErr){ console.error(oErr); $saveStatus.textContent = 'Fehler beim Laden: ' + oErr.message; $saveStatus.className='status err'; return; }
   if(window.KG && KG.pruefeOfferteBearbeiten) KG.pruefeOfferteBearbeiten(offerteId); // Gruppen & Rechte: «Nur ansehen», wenn man diese Offerte nicht bearbeiten darf
   await arbeitsortAnwenden(offerteId); // Objekt / frühere Adresse vor dem Rechnen setzen
@@ -5463,6 +5496,7 @@ async function ladeBestehendeOfferte(offerteId){
   $beschreibungBlock.value = offerte.beschreibung_block || '';
   optionenTextManuellBearbeitet = offerte.optionen_text_manuell || false;
   $optionenTextBlock.value = offerte.optionen_text_liste || '';
+  $schlusstextBlock.value = offerte.schlusstext || ''; schlusstextFuer(offerte.erstellt_von);
 
   $offerteTitel.value = offerte.titel;
   $offerteDatum.value = offerte.datum;
@@ -5534,6 +5568,7 @@ async function starteNeueOfferte(otId){
   $beschreibungBlock.value = '';
   optionenTextManuellBearbeitet = false;
   $optionenTextBlock.value = '';
+  $schlusstextBlock.value = ''; schlusstextFuer(null);
   currentOffertnummer = null;
   renderOffertnummerBadge();
   currentEasybillDocumentId = null;
@@ -5694,7 +5729,7 @@ async function speichereNeueOfferte(titelVal){
       zugaenglichkeit_stufe: bereichZugaenglichkeitStufe ?? 2, vorauswahl_id: aktiveVorauswahlId, transport_werk_kies_id: transportWahl.kies || null, transport_werk_beton_id: transportWahl.beton || null,
       formen_daten: formenDatenFuerSpeichern(),
       beschreibung_block: $beschreibungBlock.value.trim() || null, beschreibung_manuell: beschreibungManuellBearbeitet,
-      optionen_text_liste: $optionenTextBlock.value.trim() || null, optionen_text_manuell: optionenTextManuellBearbeitet,
+      optionen_text_liste: $optionenTextBlock.value.trim() || null, optionen_text_manuell: optionenTextManuellBearbeitet, schlusstext: $schlusstextBlock.value.trim() || null,
       kosten_snapshot: letzterKostenSnapshot, offertnummer
     }).select().single();
   if(oErr) throw oErr;
@@ -5761,7 +5796,7 @@ async function speichereAenderungen(titelVal){
     zugaenglichkeit_stufe: bereichZugaenglichkeitStufe ?? 2, vorauswahl_id: aktiveVorauswahlId, transport_werk_kies_id: transportWahl.kies || null, transport_werk_beton_id: transportWahl.beton || null,
     formen_daten: formenDatenFuerSpeichern(),
     beschreibung_block: $beschreibungBlock.value.trim() || null, beschreibung_manuell: beschreibungManuellBearbeitet,
-    optionen_text_liste: $optionenTextBlock.value.trim() || null, optionen_text_manuell: optionenTextManuellBearbeitet,
+    optionen_text_liste: $optionenTextBlock.value.trim() || null, optionen_text_manuell: optionenTextManuellBearbeitet, schlusstext: $schlusstextBlock.value.trim() || null,
     kosten_snapshot: letzterKostenSnapshot
   }).eq('id', currentOfferteId);
   if(oErr) throw oErr;
@@ -6333,7 +6368,7 @@ function renderEigeneZeilenFuerKategorie(kat, container){
       <td style="text-align:right"><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" class="ez-preis" type="number" step="0.01" value="${(z.preis || 0).toFixed(2)}"></td>
       <td class="cbetrag"><button type="button" class="cbetrag-val dbklick${kiQuelleMarkiert(z.kiQuelle) || (!z.kiQuelle && z.kiGeschaetzt) ? ' kiq' : ''}" title="${escHtml(z.kiQuelle ? kiQuelleText(z.kiQuelle) + ' – klicken: Quelle, Optional, Rabatt, MwSt' : (z.kiGeschaetzt ? 'Von der KI geschätzt – bitte prüfen' : 'Klicken: Optional, Rabatt, MwSt'))}">${fmtCHF(betrag)}</button>${zeilenInfo(z.rabatt, z.rabattArt || 'prozent', z.einheit, zMwstArt, zMwstSatz)}</td>`;
     container.appendChild(tr);
-    { const bz = tr.querySelector('.ez-bez'); const hoch = () => { bz.style.height = 'auto'; bz.style.height = bz.scrollHeight + 'px'; }; requestAnimationFrame(hoch); bz.addEventListener('input', hoch); bz.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); bz.blur(); } }); bz.addEventListener('change', e => { z.bezeichnung = e.target.value.replace(/\s*\n\s*/g, ' / '); recalc(); }); }
+    { const bz = tr.querySelector('.ez-bez'); const hoch = () => { bz.style.height = 'auto'; bz.style.height = bz.scrollHeight + 'px'; }; requestAnimationFrame(hoch); bz.addEventListener('input', hoch); bz.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); bz.blur(); } }); bz.addEventListener('change', e => { z.bezeichnung = e.target.value.replace(/[ \t]+\n/g, '\n').trim(); recalc(); }); }
     tr.querySelector('.ez-menge').addEventListener('change', e => { z.menge = parseFloat(e.target.value) || 0; if(mitFahrt) z.fahrtManuell = true; recalc(); planAutosave(); });
     tr.querySelector('.ez-basis')?.addEventListener('change', e => { const v = String(e.target.value).trim(); z.mengeBasis = v === '' ? null : (parseFloat(v) || 0); z.fahrtManuell = false; recalc(); planAutosave(); });
     tr.querySelector('.ez-einheit').addEventListener('change', e => { z.einheit = e.target.value; recalc(); });
@@ -8705,10 +8740,10 @@ function dokNotizKnopf(offen){
 /* Textfelder unten wachsen mit dem Inhalt (auch wenn der Text automatisch gesetzt wird) */
 (function(){
   const passe = el => { if(!el) return; el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; };
-  const felder = () => ['beschreibungBlock', 'optionenTextBlock'].map(id => document.getElementById(id));
+  const felder = () => ['beschreibungBlock', 'optionenTextBlock', 'schlusstextBlock'].map(id => document.getElementById(id));
   document.addEventListener('input', e => { if(e.target.classList?.contains('descblock')) passe(e.target); });
   let letzte = '';
-  setInterval(() => { const f = felder(), s = f.map(x => x ? x.value + '|' + x.clientWidth : '').join('#'); if(s !== letzte){ letzte = s; f.forEach(passe); } }, 500);
+  setInterval(() => { const f = felder(), s = f.map(x => x ? x.value + '|' + x.placeholder + '|' + x.clientWidth : '').join('#'); if(s !== letzte){ letzte = s; f.forEach(passe); } }, 500);
 })();
 </script>
 <style id="dokEasyStil">

@@ -505,6 +505,12 @@ input[type=number]{-moz-appearance:textfield;}
           </table>
           <button class="btnlink admin-only" id="addEasyBtn" style="margin-top:12px;">+ Easy-Vorlage hinzufügen</button>
         </div>
+        <div class="card" id="schlussCard">
+          <div class="cardlabel">Text unter dem Total</div>
+          <div class="hint" style="margin:-2px 0 8px">Steht in Easybill unter dem Total jeder Offerte. {Name} = wer die Offerte erstellt hat. In der Offerte lässt er sich anpassen, Easy-Vorlagen können einen eigenen Text davor setzen.</div>
+          <textarea id="schlussStd" rows="10" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" style="width:100%;font:inherit;font-size:13px;line-height:1.5;padding:8px 10px;border:1px solid var(--line);border-radius:6px;resize:vertical;box-sizing:border-box"></textarea>
+          <div class="status" id="schlussStatus"></div>
+        </div>
         <div class="card hidden"><!-- «Offerten laut Artikeln» ausgeblendet (15.11.2026), ersetzt durch Easy -->
           <div class="cardlabel">Offerten laut Artikeln</div>
           <table style="table-layout:fixed;">
@@ -1269,7 +1275,18 @@ const OT_MODELL_LABEL = { formel: 'Mengenberechnung', tagessatz: 'Tagesberechnun
 // ---------------------------------------------------------------------------
 // Offerten Easy: fertige Vorlagen (easy_vorlage). Bearbeiten = Blatt im Offerten-Tool (tool-a?easyvorlage=…)
 // ---------------------------------------------------------------------------
+// Standardtext unter dem Total (app_einstellung offerte_schlusstext), gespeichert beim Verlassen des Felds
+async function ladeSchlusstextStd(){
+  const t = $('schlussStd'); if(!t || t.dataset.an) return; t.dataset.an = '1';
+  const { data } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'offerte_schlusstext').maybeSingle();
+  t.value = data?.wert || '';
+  t.addEventListener('change', async () => {
+    const { error } = await sb.from('app_einstellung').upsert({ schluessel: 'offerte_schlusstext', wert: t.value.trim(), aktualisiert_am: new Date().toISOString() });
+    const s = $('schlussStatus'); s.textContent = error ? 'Nicht gespeichert: ' + error.message : 'Gespeichert.'; s.className = 'status ' + (error ? 'err' : 'ok');
+  });
+}
 async function ladeEasyListe(){
+  ladeSchlusstextStd();
   const body = $('easyBody'); if(!body) return;
   const easyOt = OFFERTENTYPEN.find(o => o.berechnungsmodell === 'easy');
   if(!easyOt){ body.innerHTML = '<tr><td colspan="4" class="hint">Offertentyp «Easy» fehlt.</td></tr>'; return; }
@@ -1297,10 +1314,10 @@ async function ladeEasyListe(){
     if(e.target.closest('[data-easycopy]')){
       const { data: neu, error: ce } = await sb.from('easy_vorlage').insert({ offertentyp_id: easyOt.id, name: v.name + ' (Kopie)', reihenfolge: (data || []).length + 1 }).select('id').single();
       if(ce){ alert(ce.message); return; }
-      const { data: zs } = await sb.from('easy_vorlage_zeile').select('reihenfolge, typ, kategorie, artikel_id, bezeichnung, menge, einheit, preis, optional, fahrt').eq('vorlage_id', v.id);
+      const { data: zs } = await sb.from('easy_vorlage_zeile').select('reihenfolge, typ, kategorie, artikel_id, bezeichnung, menge, einheit, preis, rabatt, rabatt_art, optional, fahrt').eq('vorlage_id', v.id);
       if(zs && zs.length) await sb.from('easy_vorlage_zeile').insert(zs.map(z => ({ ...z, vorlage_id: neu.id })));
-      const { data: alt } = await sb.from('easy_vorlage').select('hinweis_text').eq('id', v.id).single();
-      if(alt?.hinweis_text) await sb.from('easy_vorlage').update({ hinweis_text: alt.hinweis_text }).eq('id', neu.id);
+      const { data: alt } = await sb.from('easy_vorlage').select('hinweis_text, schlusstext').eq('id', v.id).single();
+      if(alt?.hinweis_text || alt?.schlusstext) await sb.from('easy_vorlage').update({ hinweis_text: alt.hinweis_text, schlusstext: alt.schlusstext }).eq('id', neu.id);
       return ladeEasyListe();
     }
     oeffne(v.id);
