@@ -361,6 +361,9 @@ td.kats{white-space:normal;}
 .kklink{all:unset;box-sizing:border-box;cursor:pointer;font-size:11.5px;font-weight:600;color:#4C5C70;padding:2px 7px;border-radius:6px;text-decoration:none;white-space:nowrap;} .kklink:hover{background:#F5F7F9;color:#323E4E;}
 .kki{flex:1;overflow:auto;min-height:0;}
 /* Grundstück in der Übersicht nur zur Orientierung: grau, füllt die Kachel ohne Scrollen */
+.kkkbox{display:flex;flex-direction:column;gap:6px;height:100%;} .kkkbild{flex:1;min-height:0;}
+.kkkwahl{display:flex;flex-wrap:wrap;gap:4px;} .kkkwahl button{all:unset;cursor:pointer;font-size:11px;line-height:1;padding:4px 8px;border:1px solid var(--line,#DDE2E7);border-radius:999px;color:#8B9097;background:#fff;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.kkkwahl button:hover{color:#323E4E;border-color:#8B9097;} .kkkwahl button.an{background:#323E4E;border-color:#323E4E;color:#fff;}
 .kkkarte{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;height:100%;} .kkkarte .kgk-vor{aspect-ratio:auto;height:100%;filter:grayscale(1);opacity:.8;} .kkkarte:hover .kgk-vor{opacity:1;}
 .kkz{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:8px;width:100%;padding:3px 4px;border-radius:5px;font-size:12.5px;color:#232B35;text-decoration:none;}
 .kkz:hover{background:#F5F7F9;} div.kkz{cursor:default;} div.kkz:hover{background:none;}
@@ -2001,7 +2004,7 @@ function kundeDetail(k){
     Offerten: (OFFERTEN_PRO_KUNDE[k.id] || []).length ? `tool-start-live-v1.html?kunde=${k.id}` : null,
     Projekte: PJ.geladen && PJ.liste.some(p => p.kunde_id === k.id) ? `data-pjkunde="${k.id}"` : null,
     Bauprogramm: bps0.length === 1 ? `bauprogramm-live-v1.html?programm=${bps0[0].id}` : null,   // mehrere: jede Zeile öffnet ihr eigenes
-    Grundstück: KARTE_K[k.id] ? `data-karte="${k.id}"` : null,
+    Grundstück: karteBereit(k) ? `data-karte="${k.id}"` : null,
     Ablage: ord && ord.liste && ord.liste.length ? `data-ablage="${k.id}"` : null,
     'Doku-Tool': null,   // Titel = nur «Öffnen» (eigene Sachen), nie Neu oder eine Gesamtliste
   };
@@ -2034,7 +2037,7 @@ function kundeDetail(k){
       : leerT(AB_SET.has(k.id) ? 'Noch keines. Im Einsatzplaner: Rechtsklick auf den Baustellen-Balken › «Bauprogramm erstellen».' : 'Keines.')));
     const doks = DOKU_PRO_KUNDE[k.id];
     const karteH = karteKachel(k);   // zuerst: «Öffnen» nur, wenn die Adresse auf der Karte gefunden wurde
-    T.push(kachel('Grundstück', kkKopf(null, KARTE_K[k.id] ? `data-karte="${k.id}"` : null), karteH));
+    T.push(kachel('Grundstück', kkKopf(null, karteBereit(k) ? `data-karte="${k.id}"` : null), karteH));
     T.push(kachel('Ablage (Drive)', kkKopf(null, KK_ZIEL.Ablage), ordnerKachel(k) + kkFuss(ordnerKnoepfe(k))));
     T.push(kachel(`Doku-Tool${doks && doks.length ? ` <small>${doks.length}</small>` : ''}`, kkKopf(`data-dokneu="${k.id}"`, null),
       dokKachel(k) + kkFuss([doks && doks.length > 8 ? `<button type="button" class="kklink" data-dokalle>${DOK_ALLE ? 'Weniger zeigen' : `Alle ${doks.length} zeigen`}</button>` : ''])));
@@ -2048,19 +2051,32 @@ function kundeDetail(k){
   return `<div class="det">${T.join('')}</div>`;
 }
 // Grundstück: Luftbild mit Grenzen als Vorschau, Klick öffnet die Karte (kg-karte.js: Messen, Höhenlinien …)
-const KARTE_K = {};
+// Hat der Kunde Objekte: oben Auswahl Kontaktadresse / Objekte (vorgewählt das erste Objekt, dort wird meist gearbeitet)
+const KARTE_K = {};      // Adresse → { e, n, label, html } | null (nicht gefunden) | undefined (lädt)
+const KARTE_WAHL = {};   // Kunde → 'k' (Kontaktadresse) oder Objekt-ID
 const kundeAdresse = k => [k.strasse, [k.plz, String(k.ort || '').replace(/^\d{4}\s*/, '')].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-function karteKachel(k){
-  const a = kundeAdresse(k); if(!k.strasse || !a) return leerT('Keine Adresse.');
-  if(!(k.id in KARTE_K)){ KARTE_K[k.id] = undefined; KGK.koordinaten(a).then(async p => { KARTE_K[k.id] = p ? { ...p, html: await KGK.vorschau(p) } : null; if(geoeffneterKunde === k.id) renderKundenTable(); }); }
-  const p = KARTE_K[k.id];
-  if(p === undefined) return leerT('Lädt …');
-  if(!p) return leerT('Adresse auf der Karte nicht gefunden.');
-  return `<button type="button" class="kkkarte" data-karte="${k.id}" title="Karte öffnen">${p.html}</button>`;
+function karteOrt(k){
+  const name = [anzeigename(k), k.vorname].filter(Boolean).join(' '), l = [];
+  if(k.strasse && kundeAdresse(k)) l.push({ id: 'k', kurz: k.strasse, adr: kundeAdresse(k), titel: name });
+  (OBJ.objekte.get(k.id) || []).forEach(o => { if(o.strasse && o.ort) l.push({ id: o.id, kurz: o.strasse, adr: [o.strasse, [o.plz, o.ort].filter(Boolean).join(' ')].join(', '), titel: [o.name || 'Objekt', name].join(' – ') }); });
+  let w = KARTE_WAHL[k.id]; if(!l.some(x => x.id === w)) w = (l.find(x => x.id !== 'k') || l[0])?.id;
+  return { l, ort: l.find(x => x.id === w) || null };
 }
+const karteBereit = k => { const { ort } = karteOrt(k); return !!(ort && KARTE_K[ort.adr]); };
+function karteKachel(k){
+  const { l, ort } = karteOrt(k); if(!ort) return leerT('Keine Adresse.');
+  const a = ort.adr;
+  if(!(a in KARTE_K)){ KARTE_K[a] = undefined; KGK.koordinaten(a).then(async p => { KARTE_K[a] = p ? { ...p, html: await KGK.vorschau(p) } : null; if(geoeffneterKunde === k.id) renderKundenTable(); }).catch(() => { KARTE_K[a] = null; if(geoeffneterKunde === k.id) renderKundenTable(); }); }
+  const p = KARTE_K[a];
+  const bild = p === undefined ? leerT('Lädt …') : !p ? leerT('Adresse auf der Karte nicht gefunden.') : `<button type="button" class="kkkarte" data-karte="${k.id}" title="Karte öffnen">${p.html}</button>`;
+  if(l.length < 2) return bild;
+  return `<div class="kkkbox"><div class="kkkwahl">${l.map(x => `<button type="button" data-kwahl="${k.id}" data-kort="${x.id}" class="${x.id === ort.id ? 'an' : ''}" title="${escHtml(x.adr)}">${escHtml(x.kurz)}</button>`).join('')}</div><div class="kkkbild">${bild}</div></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-kwahl]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+  KARTE_WAHL[b.dataset.kwahl] = b.dataset.kort; renderKundenTable(); }, true);
 document.addEventListener('click', async e => { const b = e.target.closest('[data-karte]'); if(!b) return; e.preventDefault(); e.stopPropagation();
-  const k = KUNDEN.find(x => x.id === b.dataset.karte), p = KARTE_K[b.dataset.karte]; if(!k || !p) return;
-  try { await KGK.oeffnen({ e: p.e, n: p.n, titel: [anzeigename(k), k.vorname].filter(Boolean).join(' '), untertitel: p.label }); } catch(err){ showToast('Karte: ' + err.message, true); } });
+  const k = KUNDEN.find(x => x.id === b.dataset.karte); if(!k) return; const { ort } = karteOrt(k), p = ort && KARTE_K[ort.adr]; if(!p) return;
+  try { await KGK.oeffnen({ e: p.e, n: p.n, titel: ort.titel, untertitel: p.label }); } catch(err){ showToast('Karte: ' + err.message, true); } });
 // Ablage-Fenster: alle Ordner des Kunden über alle Jahre, Fotos als Raster, Suche (kg-kundenordner.js)
 document.addEventListener('click', async e => { const b = e.target.closest('[data-ablage]'); if(!b) return; e.preventDefault(); e.stopPropagation();
   const k = KUNDEN.find(x => x.id === b.dataset.ablage), o = ORDNER_K[b.dataset.ablage]; if(!k || !o?.liste?.length) return;
