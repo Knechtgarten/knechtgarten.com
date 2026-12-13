@@ -187,6 +187,7 @@ body.buero-rolle .admin-only{display:none !important;}
 .ebaunr{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:#6B7079;max-width:260px;}
 .ebauleer{flex:1;border:1.5px dashed #D5DBE1;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A3B0BE;font-size:13px;min-height:300px;}
 .ebauchecks{display:flex;flex-direction:column;gap:8px;}
+.ebauaus{flex:1;display:flex;flex-direction:column;gap:14px;} .ebauknopf{display:flex;align-items:center;gap:12px;flex-wrap:wrap;} .ebauknopf .klein{flex:1 1 220px;}
 /* Dokument-Ansicht wie in den Doku-Tools: Blatt (verkleinert) mit dem Fenster «Angaben» darüber */
 .dokkopf{display:flex;align-items:center;gap:8px;margin-bottom:8px;} .dokkopf h3{margin:0;font-size:13px;color:var(--primary);flex:1;}
 .blattwrap{position:relative;background:#E3E7EC;border-radius:10px;padding:14px;min-height:420px;}
@@ -644,11 +645,84 @@ function angabenHtml(b){
       <button type="button" class="kg-ibtn danger" data-abweg="${j}" title="Abstand entfernen" aria-label="Abstand entfernen">${K('trash', 12)}</button></div>`).join('')}
       <button type="button" class="btn btn-ghost btn-sm" data-abneu style="align-self:flex-start">+ Abstand</button></div>` : ''}${fuss}</div>`;
 }
+// eBau ausfüllen (2026-12-13): Antworten für das Caluma-Formular «Baugesuch» (Slugs aus Dossier 295933 gelesen).
+// Die Erweiterung «Knechtgarten» (ab 0.37, ebau-content.js) speichert sie im geöffneten Dossier – nur leere Felder, nie einreichen.
+const EBAU_URL = 'https://www.portal.ebau.apps.be.ch/instances', EBAU_EXT = 37000;
+const extVer = () => { const v = document.documentElement.dataset.kgExt; return v ? v.split('.').map(Number).reduce((s, x) => s * 1000 + x, 0) : 0; };
+function strNr(s){ const t = String(s || '').trim(), m = t.match(/^(.*?)[\s,]+(\d+\s*[a-zA-Z]?(?:\s*[-\/+]\s*\d+[a-zA-Z]?)?)$/); return m ? [m[1].trim(), m[2].replace(/\s+/g, '')] : [t, '']; }
+function ebauAntworten(b, k, p){
+  const A = [], g = b.geodaten || {}, leer = w => w == null || w === '' || (Array.isArray(w) && !w.length);
+  const add = (frage, name, wert) => { if(!leer(wert)) A.push({ frage, name, wert }); };
+  const zeile = o => Object.fromEntries(Object.entries(o).filter(([, w]) => !leer(w)));
+  if(k){
+    const [str, nr] = strNr(k.strasse), kd = k.kontaktdaten || {}, jur = !!k.firma;
+    A.push({ frage: 'personalien-gesuchstellerin', name: 'Gesuchsteller/in', zeilen: [zeile({
+      'juristische-person-gesuchstellerin': 'juristische-person-gesuchstellerin-' + (jur ? 'ja' : 'nein'), 'name-juristische-person-gesuchstellerin': jur ? k.firma : '',
+      'name-gesuchstellerin': k.nachname || (jur ? '' : k.name), 'vorname-gesuchstellerin': k.vorname, 'strasse-gesuchstellerin': str, 'nummer-gesuchstellerin': nr,
+      'plz-gesuchstellerin': k.plz, 'ort-gesuchstellerin': k.ort, 'telefon-oder-mobile-gesuchstellerin': kd.mobil || kd.telefon1 || kd.telefon2, 'e-mail-gesuchstellerin': (kd.emails || [])[0] })] });
+  }
+  if(p){
+    const n = String(p.name_dokumente || p.anzeigename || '').trim().split(/\s+/), name = n.length > 1 ? n.pop() : n[0], vorname = n.join(' ');
+    add('weitere-personen', 'Weitere Personen', ['weitere-personen-projektverfasserin']);
+    A.push({ frage: 'personalien-projektverfasserin', name: 'Projektverfasser/in', zeilen: [zeile({
+      'juristische-person-projektverfasserin': 'juristische-person-projektverfasserin-ja', 'name-juristische-person-projektverfasserin': 'Knecht AG Naturnahe Gärten',
+      'name-projektverfasserin': name, 'vorname-projektverfasserin': vorname, 'strasse-projektverfasserin': 'Badhaus', 'nummer-projektverfasserin': '42',
+      'plz-projektverfasserin': 3615, 'ort-projektverfasserin': 'Heimenschwand', 'telefon-oder-mobile-projektverfasserin': p.telefon || '033 453 10 20',
+      'e-mail-projektverfasserin': p.mail_dokumente || p.email || 'info@knechtgarten.ch' })] });
+  }
+  const [gs, gn] = strNr(b.strasse);
+  if(b.parzelle || b.egrid) A.push({ frage: 'parzelle', name: 'Parzelle', zeilen: [zeile({ parzellennummer: b.parzelle, 'e-grid-nr': b.egrid, 'strasse-parzelle': gs, 'nummer-parzelle': gn,
+    'plz-parzelle': b.plz, 'ort-parzelle': b.ort, 'lagekoordinaten-ost': b.e, 'lagekoordinaten-nord': b.n })] });
+  if(b.gemeinde || g.gemeinde) A.push({ frage: 'gemeinde', name: 'Gemeinde', wahlText: b.gemeinde || g.gemeinde });
+  add('strasse-flurname', 'Strasse/Flurname', gs); add('nr', 'Nr.', gn); add('plz-grundstueck-v5', 'PLZ', b.plz); add('ort-grundstueck', 'Ort', b.ort);
+  add('nutzungszone', 'Nutzungszone', g.zone);
+  const gws = String(g.gewaesserschutz || '');
+  add('gewaesserschutzbereich-v2', 'Gewässerschutzbereich', [/üB/.test(gws) && 'ueb', /\bA[oₒ]\b|Aₒ/.test(gws) && 'ao', /\bA[uᵤ]\b|Aᵤ/.test(gws) && 'au'].filter(Boolean).map(x => 'gewaesserschutzbereich-v2-' + x));
+  const gw = String(g.grundwasserschutz || '');
+  add('grundwasserschutzzonen-v2', 'Grundwasserschutzzonen', [/\bS1\b/.test(gw) && 's1', /\bS2\b/.test(gw) && 's2', /\bS3/.test(gw) && 's3-s3zu', /\bS[hₕ]\b/.test(gw) && 'sh',
+    /\bS[mₘ]\b/.test(gw) && 'sm', /\bSA\b/.test(gw) && 'sa', /\bSBW\b/.test(gw) && 'sbw'].filter(Boolean).map(x => 'grundwasserschutzzonen-v2-' + x));
+  add('beschreibung-bauvorhaben', 'Beschreibung Bauvorhaben', b.bauvorhaben);
+  return A;
+}
+async function ebauStarten(b, knopf){
+  if(!document.documentElement.dataset.kgExt || extVer() < EBAU_EXT) return toast('Dafür braucht es die Chrome-Erweiterung «Knechtgarten» ab Version 0.37.', true);
+  knopf.disabled = true;
+  try {
+    const [{ data: k }, { data: p }] = await Promise.all([
+      b.kunde_id ? sb.from('kunde').select('name,vorname,nachname,firma,strasse,plz,ort,kontaktdaten').eq('id', b.kunde_id).maybeSingle() : { data: null },
+      b.projektleiter_id ? sb.from('benutzer').select('anzeigename,name_dokumente,mail_dokumente,email,telefon').eq('id', b.projektleiter_id).maybeSingle() : { data: null }]);
+    const antworten = ebauAntworten(b, k, p);
+    const titel = [b.kunde?.firma || [b.kunde?.vorname, b.kunde?.nachname].filter(Boolean).join(' ') || b.kunde?.name, [b.strasse, b.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    const nr = crypto.randomUUID();
+    const antwort = await new Promise((ok, nein) => {
+      const f = e => { if(e.source !== window || e.data?.kanal !== 'kg-ext' || e.data.typ !== 'antwort' || e.data.nr !== nr) return; removeEventListener('message', f); clearTimeout(t); ok(e.data.antwort || {}); };
+      const t = setTimeout(() => { removeEventListener('message', f); nein(new Error('Die Erweiterung antwortet nicht.')); }, 10000);
+      addEventListener('message', f);
+      postMessage({ kanal: 'kg-ext', typ: 'anfrage', nr, auftrag: 'ebauAuftrag', daten: { titel, bewilligung_id: b.id, antworten } }, location.origin);
+    });
+    if(antwort.fehler) throw new Error(antwort.fehler);
+    window.open(EBAU_URL, 'ebau');
+    toast(`${antworten.length} Angaben bereit. Im eBau das Dossier öffnen und unten rechts «Ausfüllen» klicken.`);
+  } catch(e){ toast('eBau: ' + (e.message || e), true); }
+  finally { knopf.disabled = false; }
+}
 function ebauKarte(b){
   const st = k => b.schritte?.[k], chk = (k, t) => `<label class="kchk"><input type="checkbox" data-haken="${k}"${st(k)?.erledigt ? ' checked' : ''}>${t}${st(k)?.erledigt && st(k).am ? ` <span class="klein">${datum(st(k).am)}</span>` : ''}</label>`;
-  return `<div class="kar ebaukarte"><h3><span>eBau</span><a class="btn btn-ghost btn-sm" href="https://www.be.ch/ebau" target="_blank" rel="noopener" style="text-decoration:none">eBau öffnen</a></h3>
+  const k = b.kunde || {}, g = b.geodaten || {}, pl = PL.find(x => x.id === b.projektleiter_id);
+  const zeile = (t, w) => `<li><span class="pt${w ? ' ok' : ''}"></span><span class="dn">${t}<small>${w ? esc(w) : 'fehlt'}</small></span></li>`;
+  return `<div class="kar ebaukarte"><h3><span>eBau</span><a class="btn btn-ghost btn-sm" href="${EBAU_URL}" target="_blank" rel="noopener" style="text-decoration:none">eBau öffnen</a></h3>
     <label class="fl ebaunr">eBau-Nummer<input type="text" data-feld="ebau_nr" value="${esc(b.ebau_nr || '')}" placeholder="z. B. 295933" ${att}></label>
-    <div class="ebauleer">eBau-Angaben folgen</div>
+    <div class="ebauaus"><ul class="dliste">
+      ${zeile('Gesuchsteller/in', k.firma || [k.vorname, k.nachname].filter(Boolean).join(' ') || k.name)}
+      ${zeile('Projektverfasser/in', pl ? 'Knecht AG Naturnahe Gärten · ' + pl.name : '')}
+      ${zeile('Grundstück', [b.strasse, [b.plz, b.ort].filter(Boolean).join(' ')].filter(Boolean).join(', '))}
+      ${zeile('Parzelle / EGRID', [b.parzelle, b.egrid].filter(Boolean).join(' · '))}
+      ${zeile('Gemeinde', b.gemeinde || g.gemeinde)}
+      ${zeile('Nutzungszone', g.zone)}
+      ${zeile('Gewässerschutz', g.gewaesserschutz)}
+      ${zeile('Beschreibung Bauvorhaben', b.bauvorhaben)}</ul>
+      <div class="ebauknopf"><button type="button" class="btn btn-primary" data-act="ebau">In eBau ausfüllen</button>
+      <small class="klein">Im eBau ein neues Dossier «Baugesuch» anlegen und öffnen, dann unten rechts «Ausfüllen».</small></div></div>
     <div class="ebauchecks">${chk('ebau', 'Im eBau eingereicht')}${chk('papier', 'Papier-Exemplare an die Gemeinde (2-fach)')}${chk('bewilligung', 'Bewilligung erhalten')}</div></div>`;
 }
 const DOK_TITEL = { datenblatt: 'Datenblatt Wärmepumpe', nbr: 'Näherbaurecht', zust: 'Zustimmung Nachbarn ringsum', zustw: 'Zustimmung Grundeigentümer', laerm: 'Lärmschutznachweis Wärmepumpe' };
@@ -759,6 +833,7 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('[data-act],[data-haken],[data-ab],[data-pdf],[data-nbweg],[data-abneu],[data-abweg],[data-plweg],[data-nbrweg],[data-dokhaken],[data-dateioeffnen],[data-pdfurl]'); if(!a) return;
   const d = a.dataset;
   if(d.act === 'zu') return schliessen();
+  if(d.act === 'ebau') return ebauStarten(b, a);
   if(d.act === 'geo'){ a.disabled = true; await geodatenHolen(b); return zeichneFenster(); }
   if(d.act === 'kopier'){ const t = `Parzelle ${b.parzelle || ''}, ${b.gemeinde || b.ort || ''}${b.egrid ? ', EGRID ' + b.egrid : ''}`; try { await navigator.clipboard.writeText(t); toast('Kopiert: ' + t); } catch(_){ toast(t); } return; }
   if(d.act === 'nachbarn' || d.act === 'dok' || d.act === 'nbrneu'){ AKT_TEIL = 'dok'; ANG_ZU = false;
