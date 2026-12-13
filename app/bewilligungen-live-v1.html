@@ -197,6 +197,8 @@ body.buero-rolle .admin-only{display:none !important;}
 .ebaunr{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:#6B7079;max-width:260px;}
 .ebauleer{flex:1;border:1.5px dashed #D5DBE1;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A3B0BE;font-size:13px;min-height:300px;}
 .ebauchecks{display:flex;flex-direction:column;gap:8px;}
+.ebaudoks{display:flex;flex-direction:column;gap:6px;}
+.uebertragen{display:block;width:100%;box-sizing:border-box;margin-bottom:12px;padding:11px 14px;font-size:13.5px;}
 .ebauaus{flex:1;display:flex;flex-direction:column;gap:14px;} .ebauknopf{display:flex;align-items:center;gap:12px;flex-wrap:wrap;} .ebauknopf .klein{flex:1 1 220px;}
 /* Dokument-Ansicht wie in den Doku-Tools: Blatt (verkleinert) mit dem Fenster «Angaben» darüber */
 .dokkopf{display:flex;align-items:center;gap:8px;margin-bottom:8px;} .dokkopf h3{margin:0;font-size:13px;color:var(--primary);flex:1;}
@@ -592,6 +594,7 @@ function zeichneFenster(){
       </div>
       <aside>
         ${themenHtml(b)}
+        <button type="button" class="btn btn-primary uebertragen" data-act="schritte">Ins eBau übertragen</button>
         ${b.parzelle ? `<a class="btn btn-primary bestellen" href="https://be-geo.ch/de/shop/order/details#kg=${encodeURIComponent(JSON.stringify({ s: [b.gemeinde, b.parzelle].filter(Boolean).join(' '), g: b.gemeinde || '', p: String(b.parzelle) }))}" target="_blank" rel="noopener" title="be-geo: mit der Knechtgarten-Erweiterung werden Gemeinde und Parzelle ${esc(b.parzelle)} ausgefüllt">Situationsplan beglaubigt bestellen</a>` : ''}
         <div class="kar"><h3><span>Dokumente</span><span class="klein" style="flex:none">${dok.filter(d => d.st === 'ok').length} / ${dok.filter(d => !d.kopf).length}</span></h3>
           <label class="dkdatum"><span>Datum aller Dokumente</span><input type="date" data-feld="dok_datum" value="${esc(b.dok_datum || '')}"></label><ul class="dliste">${dok.map(d => d.kopf ? `<li class="dkopf"><span>${esc(d.kopf)}</span>${d.plus ? `<button type="button" class="kg-ibtn" data-act="${d.plus}" title="${esc(d.kopf)} hinzufügen" aria-label="${esc(d.kopf)} hinzufügen">${K('plus', 12)}</button>` : ''}</li>` : `<li title="${esc(d.tip || '')}">
@@ -734,19 +737,56 @@ async function ebauStarten(b, knopf){
       b.kunde_id ? sb.from('kunde').select('name,vorname,nachname,firma,strasse,plz,ort,kontaktdaten').eq('id', b.kunde_id).maybeSingle() : { data: null },
       b.projektleiter_id ? sb.from('benutzer').select('anzeigename,name_dokumente,mail_dokumente,email,telefon').eq('id', b.projektleiter_id).maybeSingle() : { data: null }]);
     const antworten = ebauAntworten(b, k, p);
+    knopf.textContent = 'Dokumente vorbereiten …';
+    const dateien = await ebauDateienVorbereiten(b);
     const titel = [b.kunde?.firma || [b.kunde?.vorname, b.kunde?.nachname].filter(Boolean).join(' ') || b.kunde?.name, [b.strasse, b.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     const nr = crypto.randomUUID();
     const antwort = await new Promise((ok, nein) => {
       const f = e => { if(e.source !== window || e.data?.kanal !== 'kg-ext' || e.data.typ !== 'antwort' || e.data.nr !== nr) return; removeEventListener('message', f); clearTimeout(t); ok(e.data.antwort || {}); };
       const t = setTimeout(() => { removeEventListener('message', f); nein(new Error('Die Erweiterung antwortet nicht.')); }, 10000);
       addEventListener('message', f);
-      postMessage({ kanal: 'kg-ext', typ: 'anfrage', nr, auftrag: 'ebauAuftrag', daten: { titel, bewilligung_id: b.id, antworten } }, location.origin);
+      postMessage({ kanal: 'kg-ext', typ: 'anfrage', nr, auftrag: 'ebauAuftrag', daten: { titel, bewilligung_id: b.id, antworten, dateien } }, location.origin);
     });
     if(antwort.fehler) throw new Error(antwort.fehler);
     window.open(EBAU_URL, 'ebau');
-    toast(`${antworten.length} Angaben bereit. Im eBau das Dossier öffnen und unten rechts «Ausfüllen» klicken.`);
+    toast(`${antworten.length} Angaben und ${dateien.length} Dokumente bereit. Im eBau das Dossier öffnen und unten rechts «Ausfüllen» klicken.`);
   } catch(e){ toast('eBau: ' + (e.message || e), true); }
-  finally { knopf.disabled = false; }
+  finally { knopf.disabled = false; knopf.textContent = 'Ins eBau übertragen'; }
+}
+// Dokumente fürs eBau: Kategorie = Upload-Feld im eBau (Abschnitt Dokumente). Erzeugte PDFs landen kurz in bew-unterlagen/gesuch/<id>/ebau/,
+// die Erweiterung holt sie über einen signierten Link (1 Tag) und lädt sie ins Dossier (nur Dateien, die dort noch nicht liegen).
+const EBAU_KAT = { plan: 'dokument-projektplane-projektbeschrieb', nachweis: 'dokument-gutachten-nachweise-begrundungen', weitere: 'dokument-weitere-gesuchsunterlagen' };
+let PDF_SAMMLER = null, EBAU_OHNE = new Set();
+function ebauDateiListe(b){
+  const a = b.abklaerung || {}, nb = b.nachbarn || [], dat = b.dateien || {}, l = [], haupt = nb.filter(x => !x.weitere);
+  [['situation', 'Situationsplan beglaubigt'], ['projekt', 'Situationsplan Projekt'], ['wp', 'Situationsplan Wärmepumpe'], ['umgebung', 'Umgebungsplan']]
+    .forEach(([k, n]) => { if(dat[k]?.pfad && (k !== 'wp' || a.waermepumpe)) l.push({ id: 'd-' + k, n, kat: 'plan', pfad: dat[k].pfad, datei: dat[k].name }); });
+  if(b.e && b.n) l.push({ id: 'hoehen', n: 'Grundstücksplan mit Höhen', kat: 'plan', erzeuge: () => pdfHoehenplan(b, null) });
+  if(a.waermepumpe){ const L = laermDaten(b), w = WPK.find(x => x.id === L.wp_id);
+    if(L.lwa2) l.push({ id: 'lsn', n: 'Lärmschutznachweis Wärmepumpe', kat: 'nachweis', erzeuge: () => pdfLaerm(b) });
+    if(w?.datenblatt_pfad?.startsWith('/')) l.push({ id: 'db', n: 'Datenblatt Wärmepumpe', kat: 'nachweis', url: w.datenblatt_pfad });
+    else if(w?.datenblatt_pfad) l.push({ id: 'db', n: 'Datenblatt Wärmepumpe', kat: 'nachweis', erzeuge: async () => pdfAus(await blattDatenblatt(b), `Datenblatt Wärmepumpe ${bauherr(b)}`) }); }
+  nb.forEach((x, i) => { if(x.naeherbaurecht && x.name) l.push({ id: 'nbr' + i, n: `Näherbaurecht Parzelle ${x.parzelle || ''}`.trim(), kat: 'weitere', erzeuge: () => pdfNaeherbaurecht(b, i) }); });
+  if(haupt.length && haupt.every(x => x.name)) l.push({ id: 'zust', n: 'Zustimmungserklärungen Nachbarn', kat: 'weitere', erzeuge: () => pdfZustimmung(b) });
+  nb.forEach((x, i) => { if(x.weitere && x.name) l.push({ id: 'zustw' + i, n: `Zustimmung Grundeigentümer Parzelle ${x.parzelle || ''}`.trim(), kat: 'weitere', erzeuge: () => pdfZustimmung(b, i) }); });
+  return l;
+}
+async function ebauDateienVorbereiten(b){
+  const raus = [], sauber = s => String(s).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+  for(const d of ebauDateiListe(b).filter(x => !EBAU_OHNE.has(x.id))){
+    let pfad = d.pfad, name = d.datei || d.n + '.pdf';
+    if(!pfad){
+      let blob;
+      if(d.url) blob = await (await fetch(d.url)).blob();
+      else { PDF_SAMMLER = []; try { await d.erzeuge(); blob = PDF_SAMMLER[0]?.blob; } finally { PDF_SAMMLER = null; } }
+      if(!blob) throw new Error(d.n + ' konnte nicht erzeugt werden');
+      name = sauber(d.n) + '.pdf'; pfad = `gesuch/${b.id}/ebau/${Date.now()}-${d.id}.pdf`;
+      const { error } = await sb.storage.from('bew-unterlagen').upload(pfad, blob, { contentType: 'application/pdf', upsert: true }); if(error) throw error;
+    }
+    const { data, error } = await sb.storage.from('bew-unterlagen').createSignedUrl(pfad, 86400); if(error) throw error;
+    raus.push({ name: sauber(name), url: data.signedUrl, frage: EBAU_KAT[d.kat] });
+  }
+  return raus;
 }
 function ebauKarte(b){
   const st = k => b.schritte?.[k], chk = (k, t) => `<label class="kchk"><input type="checkbox" data-haken="${k}"${st(k)?.erledigt ? ' checked' : ''}>${t}${st(k)?.erledigt && st(k).am ? ` <span class="klein">${datum(st(k).am)}</span>` : ''}</label>`;
@@ -764,7 +804,9 @@ function ebauKarte(b){
       ${zeile('Gewässerschutz', g.gewaesserschutz)}
       ${zeile('Beschreibung Bauvorhaben', b.bauvorhaben)}
       ${zeile('Ja/Nein-Fragen und Bestätigungen', 'Vorlage Pool/Wärmepumpe, Wald, Naturgefahren und Denkmal aus den Geodaten')}</ul>
-      <div class="ebauknopf"><button type="button" class="btn btn-primary" data-act="ebau">In eBau ausfüllen</button>
+      ${(() => { const dl = ebauDateiListe(b); return `<div class="ebaudoks"><div class="klein" style="font-weight:600">Dokumente hochladen (${dl.filter(x => !EBAU_OHNE.has(x.id)).length})</div>
+        ${dl.length ? dl.map(x => `<label class="kchk"><input type="checkbox" data-ebaudok="${x.id}"${EBAU_OHNE.has(x.id) ? '' : ' checked'}>${esc(x.n)}</label>`).join('') : '<div class="klein">Noch keine fertigen Dokumente.</div>'}</div>`; })()}
+      <div class="ebauknopf"><button type="button" class="btn btn-primary" data-act="ebau">Ins eBau übertragen</button>
       <small class="klein">Im eBau ein neues Dossier «Baugesuch» anlegen und öffnen, dann unten rechts «Ausfüllen».</small></div></div>
     <div class="ebauchecks">${chk('ebau', 'Im eBau eingereicht')}${chk('papier', 'Papier-Exemplare an die Gemeinde (2-fach)')}${chk('bewilligung', 'Bewilligung erhalten')}</div></div>`;
 }
@@ -952,6 +994,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', async e => {
   if(!OFFEN || !e.target.closest('#fenOvl')) return; const b = G(); if(!b) return; const t = e.target;
+  if(t.dataset.ebaudok){ if(t.checked) EBAU_OHNE.delete(t.dataset.ebaudok); else EBAU_OHNE.add(t.dataset.ebaudok); return; }
   if(t.id === 'fUbIn' && t.files[0] && b.projektleiter_id){ const f = t.files[0], pfad = `${b.projektleiter_id}/${Date.now()}.${(f.name.split('.').pop() || 'png').toLowerCase()}`;
     const { error } = await sb.storage.from('unterschriften').upload(pfad, f, { upsert: true, contentType: f.type }); if(error) return fehler(error, 'Unterschrift');
     const { error: e2 } = await sb.from('benutzer').update({ unterschrift_pfad: pfad }).eq('id', b.projektleiter_id); if(e2) return fehler(e2, 'Unterschrift');
@@ -1060,6 +1103,7 @@ async function pdfAus(html, name){
     const seiten = [...h.querySelectorAll('.a4')];
     for(const [i, s] of seiten.entries()){ const c = await window.html2canvas(s, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
       if(i) doc.addPage(); doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297); }
+    if(PDF_SAMMLER){ PDF_SAMMLER.push({ name, blob: doc.output('blob') }); return; }   // fürs eBau sammeln statt anzeigen
     pdfZeigen(doc.output('bloburl'), name, () => doc.save(name.replace(/[\\/:*?"<>|]/g, '').trim() + '.pdf'));
   } finally { h.innerHTML = ''; }
 }
@@ -1331,7 +1375,7 @@ async function pdfHoehenplan(b, knopf){
   g.font = 'bold 24px Arial'; g.fillText('N', nx, nyy + 44);
   const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   d.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
-  { const n = `Grundstücksplan Höhen Parzelle ${eig.properties.number} – ${kundeName(b.kunde)}`.replace(/[\/:*?"<>|]/g, ''); pdfZeigen(d.output('bloburl'), n, () => d.save(n + '.pdf')); }
+  { const n = `Grundstücksplan Höhen Parzelle ${eig.properties.number} – ${kundeName(b.kunde)}`.replace(/[\/:*?"<>|]/g, ''); if(PDF_SAMMLER){ PDF_SAMMLER.push({ name: n, blob: d.output('blob') }); return; } pdfZeigen(d.output('bloburl'), n, () => d.save(n + '.pdf')); }
   } finally { if(knopf) knopf.textContent = alt; }
 }
 

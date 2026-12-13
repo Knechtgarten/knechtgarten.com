@@ -9,6 +9,7 @@
 //   - nur leere Felder, Vorhandenes bleibt stehen
 //   - nur Dossiers, die noch nicht eingereicht sind
 //   - Einreichen klickt immer ein Mensch
+// Dokumente: dateien [{ name, url (signiert, Supabase), frage (Upload-Feld) }] -> POST /api/v1/attachments
 // Eine Antwort: { frage, name, wert } | { frage, name, zeilen:[{slug: wert}] } (Tabelle)
 //               | { frage, name, wahlText } (Auswahl nach Text, z. B. Gemeinde)
 // ============================================================================
@@ -131,6 +132,28 @@
           ok.push(a.name);
         } catch (e) { nein.push(a.name + ': ' + (e.message || e)); }
       }
+      // Dokumente: wie die eBau-Seite selbst (POST /api/v1/attachments, Abschnitt 1 = Gesuchsteller, question = Upload-Feld)
+      const dateien = auftrag.dateien || [];
+      if (dateien.length) {
+        const kopf = { Authorization: 'Bearer ' + token(), Accept: 'application/vnd.api+json' };
+        const vr = await fetch('/api/v1/attachments?instance=' + encodeURIComponent(nr), { headers: kopf, credentials: 'include' });
+        const vj = vr.ok ? await vr.json() : { data: [] };
+        const da = new Set((vj.data || []).map(x => x.attributes && x.attributes.name));
+        for (const f of dateien) {
+          try {
+            if (da.has(f.name)) { schon.push(f.name); continue; }
+            const r = await fetch(f.url);
+            if (!r.ok) throw new Error('Datei nicht erreichbar (' + r.status + ')');
+            const blob = await r.blob();
+            const fd = new FormData();
+            fd.append('instance', nr); fd.append('attachment_sections', '1'); fd.append('question', f.frage);
+            fd.append('path', new File([blob], f.name, { type: blob.type || 'application/pdf' }));
+            const u = await fetch('/api/v1/attachments', { method: 'POST', headers: kopf, credentials: 'include', body: fd });
+            if (!u.ok) throw new Error('eBau lehnt ab (' + u.status + ')');
+            ok.push('Dokument: ' + f.name);
+          } catch (e) { nein.push(f.name + ': ' + (e.message || e)); }
+        }
+      }
       ergebnis = { ok, schon, nein };
       if (ok.length) await chrome.storage.local.remove(KEY);   // erledigt: nicht aus Versehen in ein zweites Dossier
     } catch (e) {
@@ -171,9 +194,10 @@
       const zu = knopf('Schliessen'); zu.onclick = () => { ergebnis = null; zeichne(null); };
       knoepfe = ergebnis.ok && ergebnis.ok.length ? [neu, zu] : [zu];
     } else if (auftrag) {
-      html += `<div>${esc(auftrag.titel || 'Gesuch')}</div><div style="opacity:.8;font-size:12px">${auftrag.antworten.length} Angaben aus «Pläne & Bewill.»</div>`;
+      const nd = (auftrag.dateien || []).length;
+      html += `<div>${esc(auftrag.titel || 'Gesuch')}</div><div style="opacity:.8;font-size:12px">${auftrag.antworten.length} Angaben${nd ? ' und ' + nd + ' Dokumente' : ''} aus «Pläne & Bewill.»</div>`;
       if (nr) {
-        html += `<div style="opacity:.8;font-size:12px;margin-top:6px">Es werden nur leere Felder ausgefüllt.</div>`;
+        html += `<div style="opacity:.8;font-size:12px;margin-top:6px">Es werden nur leere Felder ausgefüllt${nd ? ', Dokumente, die schon im Dossier liegen, werden übersprungen' : ''}.</div>`;
         const los = knopf('Ausfüllen', true); los.onclick = () => ausfuellen();
         knoepfe.push(los);
       } else html += `<div style="opacity:.85;font-size:12px;margin-top:6px">Neues Dossier «Baugesuch» anlegen oder öffnen, dann hier ausfüllen.</div>`;
