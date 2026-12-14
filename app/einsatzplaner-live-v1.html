@@ -2088,7 +2088,8 @@ function compute(){
   // Blau = an diesem Halbtag allein (kein Personal nötig); blau + Mithilfe eingeteilt = Konflikt (roter Rand)
   ALL.forEach(b => { if(istOffen(b) || istKurs(b) || !(b.kind === 'baustelle' || (b.kind === 'termin' && b.e - b.s >= 2 / 12 - 1e-6)) || !(hilfsBlock(b.mid) ? !!b.kid : P[b.mid]?.ist_vorarbeiter) || !LAY[b.id] || LAY[b.id].mini) return; const c = cover[b.mid] || new Set(), A = soloSet(b), L = LAY[b.id];
     L.solo = L.free.filter(k => A.has(k)); L.soloCf = new Set(L.solo.filter(k => c.has(k)));
-    L.miss = L.free.filter(k => !c.has(k) && !A.has(k) && k >= TODAY * 2); L.vorarb = true; });
+    L.miss = L.free.filter(k => !c.has(k) && !A.has(k) && k >= TODAY * 2); L.vorarb = true;
+    L.resMiss = (L.res || []).filter(k => !c.has(k) && !A.has(k) && k >= TODAY * 2); }); // Reservetage ohne Mithilfe: auch rot (Stefan 2026-12-14)
   computeRU(); computeProv(); computeWagenFehlt(); computeSvc(); // Wagen fehlt braucht die Pflege-Vorschläge
 }
 // Viertel-, Halb- und Dreivierteltage (2026-12-08): Raster intern 06–09–12–15–18 = bei uns Start 7:00 · 9:15 · 13:00 · 15:00 (Ende 9:15 · 12:00 · 15:00 · 17:00)
@@ -2494,7 +2495,8 @@ function personRow(p, W, bgx, offen = false){
     const mw = null && MW.bau[it.id]; if(mw && L.segs.length) /* keine Maschinen-Zeichen im Planer (2026-11-28) */ bars += `<span class="mwarn ${mw.l}" style="left:${X(mw.k / 2)}px" title="${mw.l === 'r' ? 'Maschine doppelt fest belegt' : 'Maschinen-Überschneidung (vorläufig)'} – Maschinen aufklappen">${I('digger')}</span>`;
     // Punkte oben am Balken: rot = Personal fehlt, blau = allein, blau mit rotem Rand = trotzdem jemand eingeteilt.
     // Nur Anzeige: «Allein» setzt man am Auftrag (Detailfenster), nicht mehr per Klick auf die Punkte.
-    if(zoom !== 'jahr' && (L.vorarb || L.miss.length)){ const klick = false /* Allein nur noch über den Auftrag (Knopf im Detailfenster), nicht mehr pro Halbtag am Balken (2026-11-27) */, solo = new Set(L.solo || []), miss = new Set(L.miss);
+    if(zoom !== 'jahr' && (L.vorarb || L.miss.length)){ const klick = false /* Allein nur noch über den Auftrag (Knopf im Detailfenster), nicht mehr pro Halbtag am Balken (2026-11-27) */, solo = new Set(L.solo || []), miss = new Set([...L.miss, ...(L.resMiss || [])]);
+      const fr = [...L.free, ...(L.resMiss || [])]; // Reservetage ohne Mithilfe bekommen auch einen Punkt
       const dot = (k, x, tag) => { const s = solo.has(k), m = miss.has(k); if(!s && !m && !klick) return;
         const cls = s ? 'rdot blau' + (L.soloCf?.has(k) ? ' cf' : '') : m ? 'rdot' : 'rdot ph';
         const t = s ? (L.soloCf?.has(k) ? 'Allein – aber Mithilfe eingeteilt!' : 'Allein') : m ? 'Personal fehlt' : 'Allein setzen';
@@ -2502,11 +2504,11 @@ function personRow(p, W, bgx, offen = false){
       // Tag: ein Punkt pro Halbtag. Woche/Monat: ein Punkt pro Tag und Auftrag in der Tagesmitte, links = Vormittag, rechts = Nachmittag
       // (betrifft es nur einen Halbtag, ist der Punkt nur halb gefüllt); Klick schaltet beide Halbtage
       // Tag: Punkt ein Stück nach dem Farbfeld (Nachmittag gleich daneben, wenn der Balken schon am Vormittag beginnt)
-      if(zoom === 'tag') L.free.forEach(k => { if(!(k >= TODAY * 2 || solo.has(k))) return; const h = k / 2, sg = L.segs.find(([a, b]) => b > h && a < h + .5), a0r = Math.max(Math.floor(h), sg ? sg[0] : h), a0 = a0r - Math.floor(a0r) < 1e-6 ? a0r + 1 / 12 : a0r;
+      if(zoom === 'tag') fr.forEach(k => { if(!(k >= TODAY * 2 || solo.has(k))) return; const h = k / 2, sg = L.segs.find(([a, b]) => b > h && a < h + .5), a0r = Math.max(Math.floor(h), sg ? sg[0] : h), a0 = a0r - Math.floor(a0r) < 1e-6 ? a0r + 1 / 12 : a0r;
         dot(k, FELD_ZOOM() ? tagAnker(it, Math.floor(h)) + 4.5 + 1 : X(h + .5) - 14); }); // Punkt im Feld
-      else if(dayW >= 7) [...new Set(L.free.map(k => k >> 1))].forEach(d => {
+      else if(dayW >= 7) [...new Set(fr.map(k => k >> 1))].forEach(d => {
         // Woche: liegt der Auftrag nur einen Halbtag an diesem Tag, voller Punkt in der Mitte dieses Halbtags (halbe Punkte nur bei ganzem Tag)
-        const nur = L.free.includes(d * 2) !== L.free.includes(d * 2 + 1) ? (L.free.includes(d * 2) ? d * 2 : d * 2 + 1) : null;
+        const nur = fr.includes(d * 2) !== fr.includes(d * 2 + 1) ? (fr.includes(d * 2) ? d * 2 : d * 2 + 1) : null;
         if(zoom === 'woche' && nur != null){ if(nur >= TODAY * 2 || solo.has(nur)) dot(nur, FELD_ZOOM() ? tagAnker(it, Math.floor(nur / 2)) + 4.5 + 1 : X(nur / 2 + .5) - 12); return; } // Punkt im Feld // Woche: Punkt ein paar Pixel nach dem Farbfeld
         const st = k => solo.has(k) ? 'b' : miss.has(k) ? 'r' : '', a = st(d * 2), b = st(d * 2 + 1), rot = a === 'r' || b === 'r', blau = a === 'b' || b === 'b';
         if((!rot && !blau && !klick) || !(d >= TODAY || blau)) return;
@@ -2517,7 +2519,7 @@ function personRow(p, W, bgx, offen = false){
         // halber Tag = halber Strich: oben Vormittag, unten Nachmittag (Entscheid 2026-11-27, ersetzt «immer ganz» vom 2.11.)
         const fz = FELD_ZOOM() || ZQ(), sty = halb ? `;background:linear-gradient(${fz ? '180deg' : '90deg'},${fz && !a ? 'transparent' : col[a]} 50%,${fz && !b ? 'transparent' : col[b]} 50%);border-color:${rot ? 'var(--prot)' : '#2F6F9F'}` /* Streifen: oben Vormittag, unten Nachmittag */ : '';
         bars += `<span class="${cls}${halb ? ' halb' : ''}${klick ? ' klick' : ''}" ${klick ? `data-solo="${it.id}" data-k="${d * 2}" data-tag="1"` : ''} style="left:${FELD_ZOOM() ? tagAnker(it, d) + 1 : ZQ() ? X(d) + 2 : zoom === 'woche' ? X(d) + wdW(d) - 16.5 : X(d) + wdW(d) / 2 - 4.5}px${sty}" title="${t}${klick ? (rot ? ' · Klick: allein' : blau ? ' · Klick: aufheben' : ' · Klick: allein') : ''}"></span>`; });
-      else [...new Set(L.miss.map(k => k >> 1))].forEach((d, j) => { if(j % Math.max(1, Math.ceil(10 / dayW)) === 0) bars += `<span class="rdot" style="left:${ZQ() ? X(d) + 2 : X(d) + wdW(d) / 2 - 4.5}px" title="Personal fehlt"></span>`; });
+      else [...new Set([...miss].map(k => k >> 1))].forEach((d, j) => { if(j % Math.max(1, Math.ceil(10 / dayW)) === 0) bars += `<span class="rdot" style="left:${ZQ() ? X(d) + 2 : X(d) + wdW(d) / 2 - 4.5}px" title="Personal fehlt"></span>`; });
     }
   });
   // Vorab «Allein» (noch ohne Termin): leerer Termin mit blauem Strich; ein Termin, der hineinkommt, übernimmt es
