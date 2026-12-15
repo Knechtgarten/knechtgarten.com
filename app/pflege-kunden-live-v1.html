@@ -1565,7 +1565,9 @@ function pflegeHtml(kks, orteM){
   const gruppen = S.kat.map(c => ({ c, l: [...arbeitenVon(c.id)].sort((x, y) => x.name.localeCompare(y.name, 'de')) })).filter(g => g.l.length); // alle Standardarbeiten, vorhandene ausgegraut
   return `<section class="card panel">
     <div class="panel-h"><div class="pf-hl"><h3>Pflege</h3></div>
-      <div class="pf-add"><button type="button" class="btn btn-ghost addk-btn" data-act="zus-add" title="Arbeit nur für diesen Kunden">${I('plus')}Einzelarbeit</button>
+      <div class="pf-add"><button type="button" class="kg-ibtn" data-act="pp-druck" title="Pflegeplan als PDF" aria-label="Pflegeplan als PDF">${KG.icon('drucken', 14)}</button>
+      <button type="button" class="kg-ibtn" data-act="pp-senden" title="Pflegeplan per Mail (Gmail-Entwurf mit PDF)" aria-label="Pflegeplan per Mail" style="margin-right:6px">${KG.icon('senden', 14)}</button>
+      <button type="button" class="btn btn-ghost addk-btn" data-act="zus-add" title="Arbeit nur für diesen Kunden">${I('plus')}Einzelarbeit</button>
       <details class="ms spick addk" id="spick">
         <summary class="btn btn-ghost" title="Arbeit aus der Liste der Standardarbeiten">${I('plus')}Standardarbeit</summary>
         <div class="ms-panel sp-panel">
@@ -2240,6 +2242,114 @@ function rhAbRender(){
     <div class="rh-vor" style="margin-top:10px">${Array.from({ length: 6 }, (_, i) => j0 + i).map(y => `<span class="yb" aria-pressed="${jahrAktiv(ka, y)}">${y}</span>`).join('')}</div>`;
 }
 // Einzelarbeit (früher Zusatzarbeit): Titel + Beschrieb (neu oder ändern)
+// ---------- Pflegeplan als PDF und per Mail (2026-12-15) ----------
+// Für die Kundschaft: Woche/Datum, Arbeit, Zuständig. Interne Angaben (Erfahrung, Planung, Allein, Pflegeslot, Notiz) bleiben weg.
+// Jahr: ab November das nächste Jahr. Mail = Gmail-Entwurf (Funktion gmail-entwurf) mit PDF im Anhang; Texte in app_einstellung «pflegeplan_mail».
+const PP_TEXTE = { betreff: 'Pflegeplan {jahr}', info: 'Der Pflegeplan ist informativ. Wir melden uns jeweils ein paar Tage vor dem Einsatz.',
+  grob: 'Die Tage sind grob eingeplant und können sich noch um 1–2 Tage verschieben.', fix: 'Die Tage sind fix eingeplant. Falls sich wegen Personalausfall, Wetter usw. etwas ändert, melden wir uns vorgängig.' };
+const PP_MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const ppJahrStd = () => { const d = new Date(); return d.getMonth() >= 10 ? d.getFullYear() + 1 : d.getFullYear(); };
+function ppZeilen(kundeId, y){
+  const kks = sichtbareOrte(kundeId).flatMap(o => kkVonKunde(o.kunde_id, o.objekt_id));
+  return jahrZeilen(pflegeZeilen(kks).filter(z => jahrAktiv(z.ka, y))).filter(z => z.occ.art === 'std' || z.occ.art === 'fix').map(z => {
+    const o = z.occ; let wann;
+    if(o.art === 'fix'){ const d = kwDatum(y, o.kw, o.wt); wann = `${WT_NAMEN[(o.wt || 1) - 1]}, ${d.getUTCDate()}. ${PP_MON[d.getUTCMonth()]}`; }
+    else { const a = kwDatum(y, o.kw, 1), b = kwDatum(y, o.kw, 5); wann = a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()}.–${b.getUTCDate()}. ${PP_MON[b.getUTCMonth()]}` : `${a.getUTCDate()}. ${PP_MON[a.getUTCMonth()]} – ${b.getUTCDate()}. ${PP_MON[b.getUTCMonth()]}`; }
+    return { kw: o.kw, wann, arbeit: arbName(z.ka), zust: z.ka.zustaendig_id ? zustName(z.ka.zustaendig_id) : '' }; });
+}
+function ppHtml(kundeId, y){
+  const k = kundeById(kundeId), ku = k.kunde || {}, Z = ppZeilen(kundeId, y), heute = new Date();
+  const adr = [ku.strasse, [ku.plz, ku.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const PRO = 24, seiten = []; for(let i = 0; i < Math.max(Z.length, 1); i += PRO) seiten.push(Z.slice(i, i + PRO));
+  const st = 'font-family:Arial,Helvetica,sans-serif;color:#323E4E;';
+  return seiten.map((S1, si) => `<div class="a4" style="${st}width:794px;height:1123px;box-sizing:border-box;padding:56px 64px 48px;background:#fff;position:relative;display:flex;flex-direction:column">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #323E4E;padding-bottom:14px">
+      <img src="logo-gruen-blau.png" alt="Knechtgarten" style="height:54px">
+      <div style="text-align:right;font-size:11px;line-height:1.5;color:#6B7079">Knechtgarten<br>Badhaus 42, 3615 Heimenschwand<br>033 453 10 20 · info@knechtgarten.ch</div></div>
+    ${si === 0 ? `<div style="margin-top:30px;font-size:26px;font-weight:700">Pflegeplan ${y}</div>
+    <div style="margin-top:6px;font-size:15px">${esc(ku.name || ku.firma || '')}${adr ? ` · ${esc(adr)}` : ''}</div>
+    <div style="margin-top:2px;font-size:11.5px;color:#6B7079">Stand ${heute.getDate()}.${heute.getMonth() + 1}.${heute.getFullYear()}</div>` : `<div style="margin-top:22px;font-size:13px;color:#6B7079">Pflegeplan ${y} · ${esc(ku.name || '')} · Fortsetzung</div>`}
+    <table style="width:100%;border-collapse:collapse;margin-top:22px;font-size:13px">
+      <thead><tr style="text-align:left;color:#6B7079;font-size:11px;letter-spacing:.05em;text-transform:uppercase">
+        <th style="padding:6px 8px;border-bottom:1px solid #C9D0D8;width:70px">Woche</th><th style="padding:6px 8px;border-bottom:1px solid #C9D0D8;width:200px">Datum</th>
+        <th style="padding:6px 8px;border-bottom:1px solid #C9D0D8">Arbeit</th><th style="padding:6px 8px;border-bottom:1px solid #C9D0D8;width:150px">Zuständig</th></tr></thead>
+      <tbody>${S1.length ? S1.map(z => `<tr><td style="padding:8px;border-bottom:1px solid #E6EAEE;font-weight:600">KW ${z.kw}</td><td style="padding:8px;border-bottom:1px solid #E6EAEE">${esc(z.wann)}</td>
+        <td style="padding:8px;border-bottom:1px solid #E6EAEE">${esc(z.arbeit)}</td><td style="padding:8px;border-bottom:1px solid #E6EAEE">${esc(z.zust)}</td></tr>`).join('')
+        : `<tr><td colspan="4" style="padding:14px 8px;color:#6B7079">Für ${y} sind noch keine Arbeiten geplant.</td></tr>`}</tbody></table>
+    <div style="margin-top:auto;display:flex;justify-content:space-between;font-size:10.5px;color:#8B9097;border-top:1px solid #E6EAEE;padding-top:8px">
+      <span>Wochen und Daten können sich wegen Wetter oder Personal verschieben.</span><span>Seite ${si + 1} von ${seiten.length}</span></div></div>`).join('');
+}
+const ppSkript = src => new Promise((ok, no) => { if([...document.scripts].some(s => s.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Skript konnte nicht geladen werden')); document.head.appendChild(s); });
+async function ppPdf(kundeId, y){
+  if(!window.html2canvas) await ppSkript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  if(!window.jspdf) await ppSkript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const h = document.createElement('div'); h.style.cssText = 'position:fixed;left:-10000px;top:0'; h.innerHTML = ppHtml(kundeId, y); document.body.appendChild(h);
+  try {
+    await Promise.all([...h.querySelectorAll('img')].map(i => i.complete ? null : new Promise(ok => { i.onload = i.onerror = ok; })));
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    for(const [i, s] of [...h.querySelectorAll('.a4')].entries()){ const c = await window.html2canvas(s, { scale: 2, backgroundColor: '#ffffff', logging: false });
+      if(i) doc.addPage(); doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297); }
+    return doc;
+  } finally { h.remove(); }
+}
+const ppName = (kundeId, y) => `Pflegeplan ${y} ${(kundeById(kundeId)?.kunde?.name || '').replace(/[\\/:*?"<>|]/g, '').trim()}`.trim();
+async function ppDrucken(kundeId, y = ppJahrStd()){
+  const w = window.open('', '_blank'); showToast('Pflegeplan wird erstellt …');
+  try { const doc = await ppPdf(kundeId, y), url = doc.output('bloburl'); if(w){ w.location.href = url; } else doc.save(ppName(kundeId, y) + '.pdf'); }
+  catch(e){ if(w) w.close(); showToast('PDF fehlgeschlagen: ' + (e.message || e), true); }
+}
+async function ppGmailVerbinden(){
+  if(!(window.google && google.accounts && google.accounts.oauth2)) await ppSkript('https://accounts.google.com/gsi/client');
+  const { data: { session } } = await sb.auth.getSession();
+  const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com',
+    scope: 'https://www.googleapis.com/auth/gmail.modify', include_granted_scopes: true, enable_granular_consent: false, ux_mode: 'popup', login_hint: session?.user?.email || '',
+    callback: r => r.error ? no(new Error('Google: ' + r.error)) : ok(r.code), error_callback: () => no(new Error('Google-Fenster geschlossen.')) }).requestCode());
+  const { data, error } = await sb.functions.invoke('doku-google', { body: { aktion: 'tauschen', code } });
+  if(error || data?.error) throw new Error(data?.error || error.message);
+}
+async function ppSenden(kundeId){
+  const k = kundeById(kundeId), ku = k.kunde || {};
+  const { data: e } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'pflegeplan_mail').maybeSingle();
+  let T = { ...PP_TEXTE }; try { T = { ...T, ...JSON.parse(e?.wert || '{}') }; } catch(_){}
+  const mails = (ku.kontaktdaten?.emails || []).filter(m => /@/.test(m || '')), vn = String(ku.vorname || '').trim(), nn = String(ku.nachname || '').trim();
+  let y = ppJahrStd(), art = 'info', du = !!ku.per_du;
+  const anrede = () => du ? `Hallo ${vn || nn || ku.name || ''}`.trim() : `Guten Tag ${[vn, nn].filter(Boolean).join(' ') || ku.name || ''}`.trim();
+  const text = () => `${anrede()}\n\n${du ? 'Im Anhang findest du' : 'Im Anhang finden Sie'} den aktuellen Pflegeplan ${y}.${art === 'eigen' ? '' : '\n' + (T[art] || '')}\n\nFreundliche Grüsse`;
+  S.modal = { art: 'pflegeplan' };
+  const ARTEN = [['info', 'Informativ'], ['grob', 'Grob geplant'], ['fix', 'Fix geplant'], ['eigen', 'Eigener Text']];
+  $('modalBox').innerHTML = `
+    <div class="ovl-h"><h3>Pflegeplan per Mail</h3><button class="icon-btn" data-m="zu" aria-label="Schliessen">${I('x')}</button></div>
+    <div id="ppIn">
+    <div class="field" style="margin-bottom:10px"><label for="ppAn">An</label>${mails.length > 1 ? `<select id="ppAn">${mails.map(m => `<option>${esc(m)}</option>`).join('')}</select>` : `<input id="ppAn" type="email" value="${esc(mails[0] || '')}" placeholder="Mailadresse" autocomplete="off">`}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+      <div class="field"><label for="ppJ">Jahr</label><select id="ppJ" style="width:100px">${[y - 1, y, y + 1].map(j => `<option${j === y ? ' selected' : ''}>${j}</option>`).join('')}</select></div>
+      <div class="field"><label>Anrede</label><span class="seg" id="ppDu"><button type="button" data-du="0" aria-pressed="${!du}">Sie</button><button type="button" data-du="1" aria-pressed="${du}">Du</button></span></div></div>
+    <div class="field" style="margin-bottom:10px"><label>Text</label><span class="seg" id="ppArt">${ARTEN.map(([v, n]) => `<button type="button" data-art="${v}" aria-pressed="${v === art}">${n}</button>`).join('')}</span></div>
+    <div class="field"><label for="ppText">Mailtext</label><textarea id="ppText" style="min-height:170px"></textarea></div>
+    <div class="muted small" style="margin-top:6px">Es wird ein Entwurf in deinem Gmail erstellt, mit dem Pflegeplan als PDF im Anhang. Gesendet wird nichts.</div>
+    <div class="ovlbtns"><button class="btn btn-ghost" data-m="zu">Abbrechen</button><button class="btn btn-primary" id="ppOk">Entwurf in Gmail erstellen</button></div></div>`;
+  $('modalOvl').classList.add('show');
+  const box = $('modalBox'), ta = $('ppText'); ta.value = text();
+  const neu = () => { ta.value = text(); if(art === 'eigen') ta.focus(); };
+  box.querySelectorAll('#ppArt [data-art]').forEach(b => b.onclick = () => { art = b.dataset.art; box.querySelectorAll('#ppArt [data-art]').forEach(x => x.setAttribute('aria-pressed', x === b)); neu(); });
+  box.querySelectorAll('#ppDu [data-du]').forEach(b => b.onclick = () => { du = b.dataset.du === '1'; box.querySelectorAll('#ppDu [data-du]').forEach(x => x.setAttribute('aria-pressed', x === b)); neu(); });
+  $('ppJ').onchange = ev => { y = +ev.target.value; neu(); };
+  $('ppOk').onclick = async () => { const an = $('ppAn').value.trim(), ok = $('ppOk');
+    if(!/@/.test(an)){ showToast('Bitte eine Mailadresse eintragen', true); return $('ppAn').focus(); }
+    ok.disabled = true; ok.textContent = 'PDF und Entwurf werden erstellt …';
+    try {
+      const doc = await ppPdf(kundeId, y), name = ppName(kundeId, y) + '.pdf', b64 = doc.output('datauristring').split(',')[1];
+      const sende = () => sb.functions.invoke('gmail-entwurf', { body: { an, betreff: (T.betreff || 'Pflegeplan {jahr}').replace('{jahr}', y), text: ta.value.trim(), anhang: { name, typ: 'application/pdf', daten: b64 } } });
+      let { data, error } = await sende();
+      if(data?.error === 'gmail_fehlt'){ showToast('Gmail einmal verbinden …'); await ppGmailVerbinden(); ({ data, error } = await sende()); }
+      if(error || data?.error) throw new Error(data?.error || error.message);
+      const { data: { session } } = await sb.auth.getSession();
+      const link = `https://mail.google.com/mail/?authuser=${encodeURIComponent(data.konto || session?.user?.email || '')}#drafts?compose=${encodeURIComponent(data.messageId || '')}`;
+      $('ppIn').innerHTML = `<p style="margin:4px 0 12px">Der Entwurf liegt in deinem Gmail bei den Entwürfen, mit «${esc(name)}» im Anhang. Prüfen und senden.</p>
+        <div class="ovlbtns"><button class="btn btn-ghost" data-m="zu">Schliessen</button><a class="btn btn-primary" href="${esc(link)}" target="_blank" rel="noopener">Entwurf öffnen</a></div>`;
+    } catch(err){ ok.disabled = false; ok.textContent = 'Entwurf in Gmail erstellen'; showToast(err.message || String(err), true); }
+  };
+}
 function oeffneZusatz(ka){
   S.modal = { art: 'zusatz', id: ka ? ka.id : null };
   const katJetzt = ka ? S.kk.find(x => x.id === ka.kunde_kategorie_id)?.kategorie_id : (S.pfKat || S.kat[0]?.id);
@@ -2737,6 +2847,8 @@ appUndLeiste('click', async e => {
     S.ka.push(data); render();
   }
   else if(act === 'zus-add'){ b.closest('details')?.removeAttribute('open'); oeffneZusatz(null); }
+  else if(act === 'pp-druck'){ ppDrucken(kundeId); }
+  else if(act === 'pp-senden'){ ppSenden(kundeId); }
   else if(act === 'zp-modus'){ // Zeitpunkt umschalten: Standardwochen <-> Fixer Tag (2026-11-28)
     const ka = S.ka.find(x => x.id === b.closest('[data-id]')?.dataset.id); if(!ka) return; const a = ka.arbeit_id && S.arbeiten.find(x => x.id === ka.arbeit_id), std = a?.standard_kws || [];
     if(b.dataset.v === 'std') await speichereZp(ka, { standard_aus: false, fixe_tage: [], fixe_woche: false, platz_reservieren: null }); // Terminiert gibt es nur bei fixem Tag; Pflegeslot wieder wie die Arbeit
