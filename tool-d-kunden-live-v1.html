@@ -268,6 +268,7 @@ tr.offertenrow td{padding:0;border-bottom:1px solid var(--soft);}
 .mag textarea{min-height:52px;resize:vertical;}
 .mag label.ck{flex-direction:row;align-items:center;gap:7px;font-weight:400;font-size:12.5px;color:var(--ink);}
 .mag label.ck input{width:15px;height:15px;accent-color:#323E4E;}
+.maarch{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);} .maarch .btn{display:inline-flex;align-items:center;gap:6px;}
 .marow2{display:flex;gap:6px;} .marow2 select{flex:1;} .marow2 .btn{white-space:nowrap;padding:4px 10px;font-size:12px;}
 .maakt{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px;} .maakt .btn{padding:4px 10px;font-size:12px;}
 .malink{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:10px;} .malink input{flex:1 1 180px;font-size:12px;border:1px solid #D5DBE1;border-radius:6px;padding:4px 6px;}
@@ -2904,12 +2905,15 @@ const MA = { geladen: false, personen: [], gruppen: [], pp: [], pg: [], merkmale
   if(pid){ MA.offen = pid; MA.scrollen = true; } if(n === 'temp' || n === 'ohne' || n === 'ma') MA.neu = n; })();
 const maName = b => (b.name_dokumente || '').trim() || b.anzeigename || (b.email || '').split('@')[0] || '?';
 const maPP = id => MA.pp.find(p => p.benutzer_id === id && p.aktiv !== false && !p.archiviert_am);
+// Archiv (2026-12-15): gleich wie Gruppe «Archiv» im Planer; ohne Planer-Zeile zählt benutzer.archiviert_am
+const maArchiv = b => { const pp = MA.pp.filter(p => p.benutzer_id === b.id); return pp.length ? pp.every(p => p.aktiv === false || p.archiviert_am) : !!b.archiviert_am; };
+const maArchDatum = b => { const d = MA.pp.filter(p => p.benutzer_id === b.id).map(p => p.archiviert_am).filter(Boolean).sort().pop() || b.archiviert_am; return d ? d.split('-').reverse().map(Number).join('.') : ''; };
 const maHatMk = (b, schl) => { const m = MA.merkmale.find(x => x.schluessel === schl); return !!m && MA.bm.some(x => x.benutzer_id === b.id && x.merkmal_id === m.id); };
 const maLogin = b => b.ist_temporaer ? 'temporär' : b.ist_platzhalter ? 'ohne Login' : !b.rolle ? 'wartet' : b.aktiv === false ? 'gesperrt' : 'aktiv';
 const MA_PW = 'autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other"';
 async function maLaden(){
   const [b, g, pp, pg, mk, bm, z] = await Promise.all([
-    sb.from('benutzer').select('id,email,anzeigename,rolle,aktiv,ist_platzhalter,ist_temporaer,pflege_zustaendig,recht_gruppe_id,erstellt_am,strasse,plz_ort,telefon,geburtsdatum,eintritt,pensum,notfallkontakt,notizen,name_dokumente,mail_dokumente,ahv_nr,kleider'),
+    sb.from('benutzer').select('id,archiviert_am,email,anzeigename,rolle,aktiv,ist_platzhalter,ist_temporaer,pflege_zustaendig,recht_gruppe_id,erstellt_am,strasse,plz_ort,telefon,geburtsdatum,eintritt,pensum,notfallkontakt,notizen,name_dokumente,mail_dokumente,ahv_nr,kleider'),
     sb.from('recht_gruppe').select('id,name,schluessel,bereich,sortierung,ist_admin').order('sortierung'),
     sb.from('planer_person').select('id,name,kuerzel,farbe,gruppe_id,ist_vorarbeiter,ist_projektleiter,benutzer_id,aktiv,archiviert_am,sortierung').eq('ist_ablage', false),
     sb.from('planer_gruppe').select('id,name,sortierung').order('sortierung'),
@@ -2926,16 +2930,16 @@ async function maLaden(){
 }
 function maGefiltert(){
   const q = (suchtext || '').toLowerCase();
-  return MA.personen.filter(b => (!q || [maName(b), b.email, b.telefon, b.plz_ort].some(v => String(v || '').toLowerCase().includes(q)))
-    && (!MA.gruppe || (MA.gruppe === '_wartet' ? !b.recht_gruppe_id && !b.rolle && !b.ist_platzhalter : MA.gruppe === '_gesperrt' ? b.aktiv === false : b.recht_gruppe_id === MA.gruppe)));
+  return MA.personen.filter(b => (MA.gruppe === '_archiv' ? maArchiv(b) : !maArchiv(b)) && (!q || [maName(b), b.email, b.telefon, b.plz_ort].some(v => String(v || '').toLowerCase().includes(q)))
+    && (!MA.gruppe || MA.gruppe === '_archiv' || (MA.gruppe === '_wartet' ? !b.recht_gruppe_id && !b.rolle && !b.ist_platzhalter : MA.gruppe === '_gesperrt' ? b.aktiv === false : b.recht_gruppe_id === MA.gruppe)));
 }
 async function maZeichnen(){
   const w = $('maWrap');
   if(!MA.geladen){ w.innerHTML = leerT('Lädt …'); await maLaden(); if(!MA.geladen) return; }
   $('nMa').textContent = MA.personen.length;
-  const anz = f => MA.personen.filter(f).length;
-  const chips = [['', 'Alle', MA.personen.length]].concat(MA.gruppen.map(g => [g.id, g.name, anz(b => b.recht_gruppe_id === g.id)]).filter(x => x[2]),
-    [['_wartet', 'Wartet auf Freischaltung', anz(b => !b.recht_gruppe_id && !b.rolle && !b.ist_platzhalter)], ['_gesperrt', 'Gesperrt', anz(b => b.aktiv === false)]].filter(x => x[2]));
+  const anz = f => MA.personen.filter(b => !maArchiv(b) && f(b)).length;
+  const chips = [['', 'Alle', anz(() => true)]].concat(MA.gruppen.map(g => [g.id, g.name, anz(b => b.recht_gruppe_id === g.id)]).filter(x => x[2]),
+    [['_wartet', 'Wartet auf Freischaltung', anz(b => !b.recht_gruppe_id && !b.rolle && !b.ist_platzhalter)], ['_gesperrt', 'Gesperrt', anz(b => b.aktiv === false)], ['_archiv', 'Archiv', MA.personen.filter(maArchiv).length]].filter(x => x[2]));
   const L = maGefiltert();
   w.innerHTML = `<div class="kfilter">${chips.map(([k, n, c]) => `<button type="button" class="fchip" data-mag="${k}" aria-pressed="${MA.gruppe === k}">${escHtml(n)}<small>${c}</small></button>`).join('')}
       <span style="flex:1"></span><button type="button" class="fchip" data-maausw aria-pressed="${!!MA.ausw}" title="Geburtstage, Dienstjubiläen, Lernende">Auswertungen</button><button type="button" class="btn kg-neben" data-maneu="temp" title="Name und Handy genügen, Anmeldung über einen persönlichen Link, nur ansehen">+ Temporär</button></div>
@@ -3093,7 +3097,10 @@ function maDetail(b){
   // Anstellung & Zeit (Zeiterfassung): nur mit Recht Zeit › verwalten; Inhalt lädt maZeitZeigen
   if(MA_ZEIT()) T.push(kachel('Anstellung &amp; Zeit', `<button type="button" class="kklink" data-zkauf="${b.id}">Öffnen</button>`,
     `<div class="mag">${f('eintritt', 'Eintritt', 'date')}${f('austritt', 'Austritt', 'date')}</div><div id="maZeitK"><span class="kkleer">Lädt …</span></div>`, ' ma'));
-  return `<div class="det">${T.join('')}</div>`;
+  const ar = maArchiv(b);
+  return `<div class="det">${T.join('')}</div>
+    <div class="maarch">${ar ? `<span class="small" style="color:var(--muted)">Archiviert${maArchDatum(b) ? ' am ' + maArchDatum(b) : ''} · im Planer in der Gruppe «Archiv»</span>` : ''}<span style="flex:1"></span>
+      <button type="button" class="btn ${ar ? 'btn-primary' : 'btn-ghost'}" data-maarch="${ar ? 'zurueck' : 'archiv'}" title="${ar ? 'Wieder aktiv, im Planer zurück in die Gruppe' : 'Ausgetreten: aus Listen und Planer ausblenden, Daten bleiben'}">${KG.icon('archiv', 14)}${ar ? 'Zurückholen' : 'Archivieren'}</button></div>`;
 }
 // ---------- Kachel «Anstellung & Zeit» (2026-12-07): Pensum-Verlauf, Ferienanspruch, Startsaldo, Korrekturen, Jahresabschluss. Rechnung: kg-zeit.js ----------
 const MA_ZEIT = () => IST_ADMIN || !!(window.KG && KG.darf && KG.darf('zeit', 'verwalten', 'an') === 'J');
@@ -3329,6 +3336,14 @@ async function maSigZeigen(b){
 function maBinden(b, p){
   const d = document.querySelector('#maWrap .offertenwrap'); if(!d) return;
   d.addEventListener('click', e => e.stopPropagation());
+  const ab = d.querySelector('[data-maarch]'); if(ab) ab.onclick = async () => { const zur = ab.dataset.maarch === 'zurueck', heute = new Date().toISOString().slice(0, 10);
+    if(!zur && !await confirmDialog(`${maName(b)} archivieren? Die Person verschwindet aus den Listen und im Planer in die Gruppe «Archiv». Daten, Zeitkonto und Login bleiben.`)) return;
+    const pp = MA.pp.filter(x => x.benutzer_id === b.id), alle = MA.pp.filter(x => x.benutzer_id === b.id).sort((x, y) => String(y.archiviert_am || '').localeCompare(String(x.archiviert_am || '')));
+    const wahl = zur ? alle.slice(0, 1) : pp;   // zurückholen: nur die zuletzt archivierte Planer-Zeile
+    const werte = zur ? { aktiv: true, archiviert_am: null } : { aktiv: false, archiviert_am: heute };
+    for(const x of wahl){ const { error } = await sb.from('planer_person').update(werte).eq('id', x.id); if(error) return showToast(friendlyError(error), true); Object.assign(x, werte); }
+    const { error } = await sb.from('benutzer').update({ archiviert_am: zur ? null : heute }).eq('id', b.id); if(error) return showToast(friendlyError(error), true); b.archiviert_am = zur ? null : heute;
+    showToast(zur ? `${maName(b)} ist wieder aktiv.` : `${maName(b)} ist im Archiv.`); if(!zur) MA.offen = null; maZeichnen(); };
   const setB = async (feld, wert) => { const { error } = await sb.from('benutzer').update({ [feld]: wert }).eq('id', b.id);
     if(error){ showToast(friendlyError(error), true); return false; } b[feld] = wert; showToast('Gespeichert.'); return true; };
   const setP = async (feld, wert) => { const { error } = await sb.from('planer_person').update({ [feld]: wert }).eq('id', p.id);
