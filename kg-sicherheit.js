@@ -71,7 +71,7 @@
 .asn-go{flex:none;text-decoration:none;background:#323E4E;color:#fff;border-radius:9px;padding:9px 12px;font-size:14px;font-weight:600;}
 .asn-tel{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #EEF1F4;} .asn-tel:first-of-type{border-top:0;} .asn-tel a{color:#323E4E;font-weight:600;text-decoration:none;}
 .asn-orte{display:flex;gap:6px;flex-wrap:wrap;} .asn-orte button{all:unset;cursor:pointer;padding:7px 12px;border-radius:18px;border:1px solid #D7DCE2;background:#fff;font-size:13.5px;} .asn-orte button[aria-pressed="true"]{background:#323E4E;color:#fff;border-color:#323E4E;}
-.asn-lk{all:unset;cursor:pointer;color:#323E4E;font-weight:600;font-size:14px;text-decoration:underline;}
+.asn-lk{all:unset;cursor:pointer;color:#323E4E;font-weight:600;font-size:14px;text-decoration:underline;} .asn-aus{opacity:.55;cursor:pointer;} .asn-bs .asn-bsz{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:1px;padding:8px 10px;border:1px solid #E1E5E9;border-radius:10px;background:#fff;} .asn-bs .asn-bsz.on{border-color:#323E4E;box-shadow:inset 0 0 0 1px #323E4E;} .asn-bs .asn-bsz small{color:#6B7079;font-size:12.5px;} .asn-bs > small{color:#6B7079;font-size:12.5px;}
 .asn-ol{margin:4px 0 0;padding-left:20px;font-size:14px;line-height:1.5;}`;
   let nfCss = false; const nfcss = () => { css(); if(nfCss) return; nfCss = true; const s = document.createElement('style'); s.textContent = NF_CSS; document.head.appendChild(s); };
   const lv95 = (lat, lon) => { const p = (lat * 3600 - 169028.66) / 10000, l = (lon * 3600 - 26782.5) / 10000;
@@ -106,32 +106,38 @@
   async function notfall(sb, orte, el){
     nfcss(); orte = (orte || []).filter(o => o && (o.adr || o.lat));
     const E = await einstellung(sb);
-    let wahl = 0, ov = null; if(!el){ ov = document.createElement('div'); ov.className = 'asq-ov';
+    // Standort (2026-12-15): zuerst immer der Handy-Standort (auch unterwegs richtig), die heutige Baustelle als zweite Wahl
+    let wahl = -1, ov = null; const gps = { st: 'suche' };   // wahl -1 = Handy-Standort, sonst Index in orte
+    if(!el){ ov = document.createElement('div'); ov.className = 'asq-ov';
       ov.innerHTML = '<div class="asq-sh" role="dialog" aria-modal="true" aria-label="Notfall"></div>'; document.body.appendChild(ov); ov.onclick = ev => { if(ev.target === ov) zu(); }; }
     const sh = el || ov.querySelector('.asq-sh'), zu = () => ov && ov.remove();
-    const zeichne = () => { const o = orte[wahl], geo = o && o.lat != null && o.lon != null;
+    const suchen = () => { if(!navigator.geolocation){ gps.st = 'aus'; return zeichne(); } gps.st = 'suche'; zeichne();
+      navigator.geolocation.getCurrentPosition(p => { Object.assign(gps, { st: 'ok', lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }); zeichne(); },
+        e => { gps.st = e && e.code === 1 ? 'verweigert' : 'fehler'; if(wahl === -1 && orte.length) wahl = 0; zeichne(); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 }); };
+    const zeichne = () => {
+      const o = wahl === -1 ? (gps.st === 'ok' ? { name: 'Mein Standort', lat: gps.lat, lon: gps.lon } : null) : orte[wahl], geo = o && o.lat != null && o.lon != null;
       const sp = geo ? (E.spitaeler || []).filter(s => s.lat).map(s => ({ ...s, d: km(o.lat, o.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d).slice(0, 2) : [];
+      const koord = x => `<span>Koordinaten (LV95): <b>${lv95(x.lat, x.lon)}</b></span><small>GPS ${x.lat.toFixed(5)}, ${x.lon.toFixed(5)}</small>`;
+      const gpsHtml = gps.st === 'ok' ? `<b style="font-size:16px">Mein Standort</b>${koord(gps)}<small>Genauigkeit ± ${Math.max(1, Math.round(gps.acc || 0))} m</small><button type="button" class="asn-lk" data-gps>Neu bestimmen</button>`
+        : gps.st === 'suche' ? '<span>Standort wird bestimmt …</span>'
+        : `<span><b>Standort nicht verfügbar.</b> ${gps.st === 'verweigert' ? 'Bitte den Standort im Handy für diese Seite freigeben.' : 'Kein GPS-Empfang. Draussen nochmals versuchen.'}</span><button type="button" class="asn-lk" data-gps>Nochmals versuchen</button>`;
       sh.innerHTML = `<div class="asq-kopf"><h2>Notfall<small>Ruhe bewahren · zuerst Notruf, dann Büro</small></h2>${el ? '' : `<button type="button" class="asq-x" data-zu aria-label="Schliessen">${ic('x', 16)}</button>`}</div>
         <div class="asn-grid"><a class="asn-n rot" href="tel:144"><b>144</b><span>Sanität</span></a><a class="asn-n rot" href="tel:1414"><b>1414</b><span>Rega</span></a>
           <a class="asn-n" href="tel:118"><b>118</b><span>Feuerwehr</span></a><a class="asn-n" href="tel:117"><b>117</b><span>Polizei</span></a>
           <a class="asn-n" href="tel:145"><b>145</b><span>Vergiftung</span></a><a class="asn-n" href="tel:112"><b>112</b><span>Euronotruf</span></a></div>
-        ${orte.length > 1 ? `<div class="asn-orte">${orte.map((x, i) => `<button type="button" data-o="${i}" aria-pressed="${i === wahl}">${esc(x.name || 'Ort ' + (i + 1))}</button>`).join('')}</div>` : ''}
-        ${o ? `<div class="asn-k"><span class="t">Standort für den Anruf</span><b style="font-size:16px">${esc(o.adr || o.name || '')}</b>${o.name && o.adr ? `<small>${esc(o.name)}</small>` : ''}
-          ${geo ? `<span>Koordinaten (LV95): <b>${lv95(o.lat, o.lon)}</b></span><small>GPS ${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}</small>` : '<small>Keine Koordinaten zu dieser Adresse</small>'}</div>`
-          : `<div class="asn-k"><span class="t">Standort</span><span>Heute ist keine Baustelle geplant.</span></div>`}
-        <button type="button" class="asn-lk" data-gps>Meinen Standort verwenden</button>
-        ${sp.length ? `<div class="asn-k"><span class="t">Nächste Spitäler mit Notfall</span>${sp.map(s => `<div class="asn-r"><div><b>${esc(s.name)}</b><br><small>${esc(s.adr || '')} · ca. ${s.d < 10 ? s.d.toFixed(1) : Math.round(s.d)} km Luftlinie</small></div><a class="asn-go" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(s.adr || (s.lat + ',' + s.lon))}" target="_blank" rel="noopener">Route</a></div>`).join('')}</div>` : ''}
+        <div class="asn-k${wahl === -1 ? '' : ' asn-aus'}"${wahl === -1 ? '' : ' data-o="-1" role="button" tabindex="0"'}><span class="t">Standort für den Anruf</span>${gpsHtml}</div>
+        ${orte.length ? `<div class="asn-k asn-bs"><span class="t">Heutige Baustelle${orte.length > 1 ? 'n' : ''}</span>${orte.map((x, i) => `<button type="button" class="asn-bsz${i === wahl ? ' on' : ''}" data-o="${i}"><b>${esc(x.name || x.adr)}</b><small>${esc(x.adr || '')}</small>${i === wahl && x.lat != null ? koord(x) : ''}</button>`).join('')}
+          <small>${wahl === -1 ? 'Antippen, wenn der Unfall auf der Baustelle ist und du von woanders anrufst.' : 'Gewählt: Baustelle. Oben antippen für den Handy-Standort.'}</small></div>` : ''}
+        ${sp.length ? `<div class="asn-k"><span class="t">Nächste Spitäler mit Notfall${wahl === -1 ? '' : ' (zur Baustelle)'}</span>${sp.map(s => `<div class="asn-r"><div><b>${esc(s.name)}</b><br><small>${esc(s.adr || '')} · ca. ${s.d < 10 ? s.d.toFixed(1) : Math.round(s.d)} km Luftlinie</small></div><a class="asn-go" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(s.adr || (s.lat + ',' + s.lon))}" target="_blank" rel="noopener">Route</a></div>`).join('')}</div>` : ''}
         ${geo ? `<a class="asn-lk" href="https://www.google.com/maps/search/Spital+Notfall/@${o.lat},${o.lon},12z" target="_blank" rel="noopener">Weitere Notfallstationen in Google Maps</a>` : ''}
         ${(E.nummern || []).length ? `<div class="asn-k"><span class="t">Knechtgarten Notfallnummern</span>${E.nummern.map(n => `<div class="asn-tel"><span>${esc(n.name)}</span><a href="${telL(n.tel)}">${esc(n.tel)}</a></div>`).join('')}</div>` : ''}
         ${E.erste_hilfe ? `<div class="asn-k"><span class="t">Erste-Hilfe-Material</span><span>${esc(E.erste_hilfe)}</span></div>` : ''}
         <div class="asn-k"><span class="t">Was tun</span><ol class="asn-ol"><li>Schauen: Gefahr für mich und andere? Unfallstelle sichern, Maschinen abstellen.</li><li>Alarmieren: 144 – wer, was, wo, wann, wie viele Verletzte.</li><li>Erste Hilfe leisten, bei der verletzten Person bleiben.</li><li>Büro informieren.</li></ol></div>`;
       const zb = sh.querySelector('[data-zu]'); if(zb) zb.onclick = zu;
-      sh.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { wahl = +b.dataset.o; zeichne(); });
-      sh.querySelector('[data-gps]').onclick = ev => { const b = ev.target; if(!navigator.geolocation){ b.textContent = 'Standort nicht verfügbar'; return; } b.textContent = 'Standort wird gesucht …';
-        navigator.geolocation.getCurrentPosition(pos => { const g = { name: 'Mein Standort', adr: '', lat: pos.coords.latitude, lon: pos.coords.longitude }; const i = orte.findIndex(x => x.name === 'Mein Standort'); if(i >= 0) orte[i] = g; else orte.push(g); wahl = orte.indexOf(g); zeichne(); },
-          () => { b.textContent = 'Standort nicht freigegeben'; }, { enableHighAccuracy: true, timeout: 15000 }); };
+      sh.querySelectorAll('[data-o]').forEach(b => b.onclick = ev => { if(ev.target.closest('[data-gps]')) return; wahl = +b.dataset.o; zeichne(); });
+      sh.querySelectorAll('[data-gps]').forEach(b => b.onclick = ev => { ev.stopPropagation(); wahl = -1; suchen(); });
     };
-    zeichne();
+    suchen();
   }
   KG.sicherheit = { balken, quittieren, knopf, kopfKnopf, notfall, orteHeute, einstellung, lv95 };
 })();
