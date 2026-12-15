@@ -56,5 +56,62 @@
       zu(); if(fertig) fertig(); };
   }
 
-  KG.sicherheit = { balken, quittieren };
+
+  // ---------- Notfallkarte (2026-12-15): Notruf, Standort der Baustelle (LV95 für Rega), nächste Spitäler, Firmen-Notfallnummern ----------
+  const NF_CSS = `
+.asn-b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px;border:0;border-radius:12px;background:#9A2B20;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;min-height:46px;}
+.asn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.asn-n{display:block;text-decoration:none;text-align:center;border-radius:12px;padding:10px 6px;background:#fff;border:1px solid #E1E5E9;color:#323E4E;}
+.asn-n b{display:block;font-size:20px;} .asn-n span{font-size:12.5px;color:#6B7079;}
+.asn-n.rot{background:#9A2B20;border-color:#9A2B20;color:#fff;} .asn-n.rot b{font-size:26px;} .asn-n.rot span{color:#F6DAD6;}
+.asn-k{background:#fff;border:1px solid #E1E5E9;border-radius:12px;padding:12px 14px;font-size:14.5px;display:flex;flex-direction:column;gap:4px;}
+.asn-k small{color:#6B7079;font-size:12.5px;} .asn-k .t{font-size:12px;color:#6B7079;text-transform:uppercase;letter-spacing:.04em;font-weight:600;}
+.asn-r{display:flex;align-items:center;gap:10px;} .asn-r > div{flex:1;min-width:0;}
+.asn-go{flex:none;text-decoration:none;background:#323E4E;color:#fff;border-radius:9px;padding:9px 12px;font-size:14px;font-weight:600;}
+.asn-tel{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #EEF1F4;} .asn-tel:first-of-type{border-top:0;} .asn-tel a{color:#323E4E;font-weight:600;text-decoration:none;}
+.asn-orte{display:flex;gap:6px;flex-wrap:wrap;} .asn-orte button{all:unset;cursor:pointer;padding:7px 12px;border-radius:18px;border:1px solid #D7DCE2;background:#fff;font-size:13.5px;} .asn-orte button[aria-pressed="true"]{background:#323E4E;color:#fff;border-color:#323E4E;}
+.asn-lk{all:unset;cursor:pointer;color:#323E4E;font-weight:600;font-size:14px;text-decoration:underline;}
+.asn-ol{margin:4px 0 0;padding-left:20px;font-size:14px;line-height:1.5;}`;
+  let nfCss = false; const nfcss = () => { css(); if(nfCss) return; nfCss = true; const s = document.createElement('style'); s.textContent = NF_CSS; document.head.appendChild(s); };
+  const lv95 = (lat, lon) => { const p = (lat * 3600 - 169028.66) / 10000, l = (lon * 3600 - 26782.5) / 10000;
+    const e = 2600072.37 + 211455.93 * l - 10938.51 * l * p - 0.36 * l * p * p - 44.54 * l * l * l;
+    const n = 1200147.07 + 308807.95 * p + 3745.25 * l * l + 76.63 * p * p - 194.56 * l * l * p + 119.79 * p * p * p;
+    const f = x => Math.round(x).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'"); return `${f(e)} / ${f(n)}`; };
+  const km = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+  const telL = t => 'tel:' + String(t).replace(/[^\d+]/g, '');
+  function knopf(el, onclick){ if(!el) return; nfcss(); const w = KG.pfade && KG.pfade.warn ? ic('warn', 20) : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.5"/></svg>';
+    el.innerHTML = `<button type="button" class="asn-b">${w}Notfall</button>`; el.firstElementChild.onclick = onclick; }
+  async function notfall(sb, orte){
+    nfcss(); orte = (orte || []).filter(o => o && (o.adr || o.lat));
+    const { data: e } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'notfall').maybeSingle();
+    let E = {}; try { E = JSON.parse(e?.wert || '{}'); } catch(_){}
+    let wahl = 0; const ov = document.createElement('div'); ov.className = 'asq-ov';
+    ov.innerHTML = '<div class="asq-sh" role="dialog" aria-modal="true" aria-label="Notfall"></div>'; document.body.appendChild(ov);
+    const sh = ov.querySelector('.asq-sh'), zu = () => ov.remove();
+    ov.onclick = ev => { if(ev.target === ov) zu(); };
+    const zeichne = () => { const o = orte[wahl], geo = o && o.lat != null && o.lon != null;
+      const sp = geo ? (E.spitaeler || []).filter(s => s.lat).map(s => ({ ...s, d: km(o.lat, o.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d).slice(0, 2) : [];
+      sh.innerHTML = `<div class="asq-kopf"><h2>Notfall<small>Ruhe bewahren · zuerst Notruf, dann Büro</small></h2><button type="button" class="asq-x" data-zu aria-label="Schliessen">${ic('x', 16)}</button></div>
+        <div class="asn-grid"><a class="asn-n rot" href="tel:144"><b>144</b><span>Sanität</span></a><a class="asn-n rot" href="tel:1414"><b>1414</b><span>Rega</span></a>
+          <a class="asn-n" href="tel:118"><b>118</b><span>Feuerwehr</span></a><a class="asn-n" href="tel:117"><b>117</b><span>Polizei</span></a>
+          <a class="asn-n" href="tel:145"><b>145</b><span>Vergiftung</span></a><a class="asn-n" href="tel:112"><b>112</b><span>Euronotruf</span></a></div>
+        ${orte.length > 1 ? `<div class="asn-orte">${orte.map((x, i) => `<button type="button" data-o="${i}" aria-pressed="${i === wahl}">${esc(x.name || 'Ort ' + (i + 1))}</button>`).join('')}</div>` : ''}
+        ${o ? `<div class="asn-k"><span class="t">Standort für den Anruf</span><b style="font-size:16px">${esc(o.adr || o.name || '')}</b>${o.name && o.adr ? `<small>${esc(o.name)}</small>` : ''}
+          ${geo ? `<span>Koordinaten (LV95): <b>${lv95(o.lat, o.lon)}</b></span><small>GPS ${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}</small>` : '<small>Keine Koordinaten zu dieser Adresse</small>'}</div>`
+          : `<div class="asn-k"><span class="t">Standort</span><span>Heute ist keine Baustelle geplant.</span></div>`}
+        <button type="button" class="asn-lk" data-gps>Meinen Standort verwenden</button>
+        ${sp.length ? `<div class="asn-k"><span class="t">Nächste Spitäler mit Notfall</span>${sp.map(s => `<div class="asn-r"><div><b>${esc(s.name)}</b><br><small>${esc(s.adr || '')} · ca. ${s.d < 10 ? s.d.toFixed(1) : Math.round(s.d)} km Luftlinie</small></div><a class="asn-go" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(s.adr || (s.lat + ',' + s.lon))}" target="_blank" rel="noopener">Route</a></div>`).join('')}</div>` : ''}
+        ${geo ? `<a class="asn-lk" href="https://www.google.com/maps/search/Spital+Notfall/@${o.lat},${o.lon},12z" target="_blank" rel="noopener">Weitere Notfallstationen in Google Maps</a>` : ''}
+        ${(E.nummern || []).length ? `<div class="asn-k"><span class="t">Knechtgarten Notfallnummern</span>${E.nummern.map(n => `<div class="asn-tel"><span>${esc(n.name)}</span><a href="${telL(n.tel)}">${esc(n.tel)}</a></div>`).join('')}</div>` : ''}
+        ${E.erste_hilfe ? `<div class="asn-k"><span class="t">Erste-Hilfe-Material</span><span>${esc(E.erste_hilfe)}</span></div>` : ''}
+        <div class="asn-k"><span class="t">Was tun</span><ol class="asn-ol"><li>Schauen: Gefahr für mich und andere? Unfallstelle sichern, Maschinen abstellen.</li><li>Alarmieren: 144 – wer, was, wo, wann, wie viele Verletzte.</li><li>Erste Hilfe leisten, bei der verletzten Person bleiben.</li><li>Büro informieren.</li></ol></div>`;
+      sh.querySelector('[data-zu]').onclick = zu;
+      sh.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { wahl = +b.dataset.o; zeichne(); });
+      sh.querySelector('[data-gps]').onclick = ev => { const b = ev.target; if(!navigator.geolocation){ b.textContent = 'Standort nicht verfügbar'; return; } b.textContent = 'Standort wird gesucht …';
+        navigator.geolocation.getCurrentPosition(pos => { const g = { name: 'Mein Standort', adr: '', lat: pos.coords.latitude, lon: pos.coords.longitude }; const i = orte.findIndex(x => x.name === 'Mein Standort'); if(i >= 0) orte[i] = g; else orte.push(g); wahl = orte.indexOf(g); zeichne(); },
+          () => { b.textContent = 'Standort nicht freigegeben'; }, { enableHighAccuracy: true, timeout: 15000 }); };
+    };
+    zeichne();
+  }
+  KG.sicherheit = { balken, quittieren, knopf, notfall, lv95 };
 })();
