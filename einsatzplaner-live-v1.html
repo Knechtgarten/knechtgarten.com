@@ -2206,6 +2206,7 @@ function renderPlan(){
         <div class="seg" id="fzSeg" style="display:none" title="Übersicht: nach Wagen anschauen · Planen: nach Person einteilen"><button data-fz="wagen">Übersicht</button><button data-fz="person">Planen</button></div>
         <button type="button" class="btn btn-ghost" id="mlB" style="padding:4px 10px;display:none" title="Alle Personen: Stunden, Saldo, Ferien, fehlende Tage, Visum">Monatsliste</button>
         <button type="button" class="btn btn-primary" id="asNeu" style="padding:4px 10px;display:none" title="Kurs oder SUVA-Besuch eintragen">+ Eintrag</button>
+        <button type="button" class="btn btn-ghost" id="asNf" style="padding:4px 10px;display:none" title="Notfallkarte auf dem Handy: Firmen-Notfallnummern, Erste-Hilfe-Material, Spitäler">Notfallkarte</button>
         <label id="asArch" class="small" style="display:none;align-items:center;gap:5px;margin-left:4px" title="Archivierte Mitarbeitende unten anzeigen"><input type="checkbox" id="asArchCb"> Archivierte</label>
         <select id="plSel" class="plsel" aria-label="Zuständig"></select>
         ${EINGEBETTET ? '' : `<button type="button" class="btn btn-ghost" id="phB" style="padding:4px 10px" aria-pressed="${PHOFFEN}" title="Planungshilfe und Serientermin ein-/ausblenden">Planungshilfe</button>`}
@@ -2850,6 +2851,7 @@ function asLeiste(){ // Knöpfe des Reiters Sicherheit ein-/ausblenden (bei jede
   const s = layer === 'sicherheit', an = document.getElementById('asNeu'), ar = document.getElementById('asArch'), cb = document.getElementById('asArchCb');
   document.querySelector('.bar-top')?.classList.toggle('sz', s);
   if(an){ an.style.display = s ? '' : 'none'; an.onclick = () => asDialog(null); }
+  const nf = document.getElementById('asNf'); if(nf){ nf.style.display = s ? '' : 'none'; nf.onclick = () => asNotfall(); }
   if(ar){ ar.style.display = s ? 'inline-flex' : 'none'; cb.checked = AS_ARCH; cb.onchange = () => { AS_ARCH = cb.checked; lsSet('asArch', AS_ARCH); renderRows(); }; } }
 const asFlag = (di, rot, tip) => `<div class="asf${rot ? ' rot' : ''}" style="left:${X(di)}px" title="${esc(tip)}"></div>`;
 function asRows(W){
@@ -2876,6 +2878,30 @@ document.addEventListener('click', e => { if(layer !== 'sicherheit' || VIEW !== 
   if(b){ asDialog(b.dataset.ask); return; }
   const di = Math.floor(UX(e.clientX - ln.getBoundingClientRect().left) + 1e-9); if(di < 0 || di >= NDAYS) return;
   asDialog(null, { von: isoDate(di), art: ln.dataset.asl === 'suva' ? 'suva' : 'intern', person: ln.dataset.asp || null }); }, true);
+// Notfallkarte einstellen (app_einstellung «notfall»): Firmen-Notfallnummern, Erste-Hilfe-Material; Spitäler nur anzeigen
+async function asNotfall(){
+  const { data: r, error: e0 } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'notfall').maybeSingle(); if(e0) return fehler(e0);
+  let E = {}; try { E = JSON.parse(r?.wert || '{}'); } catch(_){}
+  const d = document.createElement('div'); d.className = 'dlg';
+  const zeile = (n = {}) => `<div class="nfz" style="display:flex;gap:6px;align-items:center"><input data-nn value="${esc(n.name || '')}" placeholder="Name" style="flex:1"><input data-nt value="${esc(n.tel || '')}" placeholder="079 …" style="width:150px"><button type="button" class="kg-ibtn danger" data-nw title="Entfernen" aria-label="Entfernen">${KG.icon('trash', 14)}</button></div>`;
+  d.innerHTML = `<div class="in" style="max-width:620px" role="dialog" aria-modal="true" aria-label="Notfallkarte">
+    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px;flex:1">Notfallkarte (Handy)</b><button type="button" class="kg-ibtn" data-z aria-label="Schliessen">${KG.icon('x', 14)}</button></div>
+    <div class="small" style="color:#6B7079">Erscheint auf dem Handy unter «Notfall», zusammen mit Notrufnummern, Adresse und Koordinaten der heutigen Baustelle und den nächsten Spitälern.</div>
+    <b style="font-size:13px">Knechtgarten Notfallnummern</b><div id="nfL" style="display:flex;flex-direction:column;gap:6px">${(E.nummern || []).map(zeile).join('')}</div>
+    <button type="button" class="btn btn-ghost" id="nfPlus" style="align-self:flex-start;padding:3px 10px">+ Nummer</button>
+    <label style="display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:600">Erste-Hilfe-Material<input id="nfEh" value="${esc(E.erste_hilfe || '')}" placeholder="z. B. im Bus, Fach hinten links" style="font-weight:400"></label>
+    <div style="font-size:13px"><b>Spitäler mit Notfall</b> <span class="small" style="color:#6B7079">(die zwei nächsten werden angezeigt)</span><div class="small" style="color:#6B7079;margin-top:3px">${(E.spitaeler || []).map(s => esc(s.name)).join(' · ') || 'keine'}</div></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn btn-ghost" data-z>Abbrechen</button><button type="button" class="btn btn-primary" id="nfSave">Speichern</button></div></div>`;
+  document.body.appendChild(d); const zu = () => d.remove();
+  d.onclick = ev => { if(ev.target === d) zu(); }; d.onkeydown = ev => { if(ev.key === 'Escape') zu(); }; d.querySelectorAll('[data-z]').forEach(b => b.onclick = zu);
+  const L = d.querySelector('#nfL'), weg = () => L.querySelectorAll('[data-nw]').forEach(b => b.onclick = () => b.closest('.nfz').remove()); weg();
+  d.querySelector('#nfPlus').onclick = () => { L.insertAdjacentHTML('beforeend', zeile()); weg(); L.lastElementChild.querySelector('input').focus(); };
+  d.querySelector('#nfSave').onclick = async () => {
+    E.nummern = [...L.querySelectorAll('.nfz')].map(z => ({ name: z.querySelector('[data-nn]').value.trim(), tel: z.querySelector('[data-nt]').value.trim() })).filter(n => n.name || n.tel);
+    E.erste_hilfe = d.querySelector('#nfEh').value.trim();
+    const { error } = await sb.from('app_einstellung').upsert({ schluessel: 'notfall', wert: JSON.stringify(E), aktualisiert_am: new Date().toISOString() }); if(error) return fehler(error);
+    zu(); toast('Notfallkarte gespeichert'); };
+}
 async function asDialog(id, vor = {}){
   if(!AS) await asLaden(); if(!AS) return;
   const k0 = id ? AS.kurse.find(k => k.id === id) : null; if(id && !k0) return;
