@@ -21,9 +21,9 @@
 .asq-go{all:unset;box-sizing:border-box;text-align:center;background:#323E4E;color:#fff;border-radius:12px;padding:15px;font-size:16px;font-weight:700;cursor:pointer;} .asq-go[disabled]{opacity:.45;cursor:default;}
 .asq-fn{font-size:12px;color:#6B7079;text-align:center;}
 .asq-t{font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6B7079;margin-top:4px;}
-.asq-fr{background:#fff;border:1px solid #E1E5E9;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;} .asq-fr.falsch{border-color:#B03A2E;box-shadow:inset 0 0 0 1px #B03A2E;}
+.asq-fr{background:#fff;border:1px solid #E1E5E9;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;} .asq-fr.falsch{border-color:#A63A52;box-shadow:inset 0 0 0 1px #A63A52;}
 .asq-a{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #DDE2E8;border-radius:10px;padding:10px 12px;font-size:14.5px;background:#fff;} .asq-a.on{background:#D6E7F4;border-color:#323E4E;font-weight:600;}
-.asq-msg{color:#B03A2E;font-size:13.5px;} .asq-msg:empty{display:none;}`;
+.asq-msg{color:#A63A52;font-size:13.5px;} .asq-msg:empty{display:none;}`;
   let cssDa = false; const css = () => { if(cssDa) return; cssDa = true; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); };
 
   async function balken(el, sb){
@@ -72,12 +72,12 @@
 
   // ---------- Notfallkarte (2026-12-15): Notruf, Standort der Baustelle (LV95 für Rega), nächste Spitäler, Firmen-Notfallnummern ----------
   const NF_CSS = `
-.asn-kk{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#B03A2E;color:#fff;flex:none;text-decoration:none;box-shadow:0 0 0 2px rgba(255,255,255,.18);} .asn-kk svg{margin-top:-2px;}
-.asn-b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px;border:0;border-radius:12px;background:#9A2B20;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;min-height:46px;}
+.asn-kk{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#A63A52;color:#fff;flex:none;text-decoration:none;box-shadow:0 0 0 2px rgba(255,255,255,.18);}
+.asn-b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px;border:0;border-radius:12px;background:#7A2638;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;min-height:46px;}
 .asn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 .asn-n{display:block;text-decoration:none;text-align:center;border-radius:12px;padding:10px 6px;background:#fff;border:1px solid #E1E5E9;color:#323E4E;}
 .asn-n b{display:block;font-size:20px;} .asn-n span{font-size:12.5px;color:#6B7079;}
-.asn-n.rot{background:#9A2B20;border-color:#9A2B20;color:#fff;} .asn-n.rot b{font-size:26px;} .asn-n.rot span{color:#F6DAD6;}
+.asn-n.rot{background:#7A2638;border-color:#7A2638;color:#fff;} .asn-n.rot b{font-size:26px;} .asn-n.rot span{color:#F4CDD5;}
 .asn-k{background:#fff;border:1px solid #E1E5E9;border-radius:12px;padding:12px 14px;font-size:14.5px;display:flex;flex-direction:column;gap:4px;}
 .asn-k small{color:#6B7079;font-size:12.5px;} .asn-k .t{font-size:12px;color:#6B7079;text-transform:uppercase;letter-spacing:.04em;font-weight:600;}
 .asn-r{display:flex;align-items:center;gap:10px;} .asn-r > div{flex:1;min-width:0;}
@@ -113,7 +113,8 @@
       if(!L.some(o => o.adr === adr)) L.push({ name: k.name || k.firma || '', adr, lat: k.geo_lat != null ? +k.geo_lat : null, lon: k.geo_lon != null ? +k.geo_lon : null }); });
     return L; }
   // Warndreieck im dunklen Kopf (Handy-Start) → Seite Sicherheit
-  function kopfKnopf(el){ if(!el) return; nfcss(); el.innerHTML = `<a class="asn-kk" href="sicherheit-live-v1.html" aria-label="Notfall und Sicherheit" title="Notfall und Sicherheit">${ic('warn', 20)}</a>`; }
+  function kopfKnopf(el){ if(!el) return; nfcss(); el.innerHTML = `<a class="asn-kk" href="sicherheit-live-v1.html" aria-label="Notfall und Sicherheit" title="Notfall und Sicherheit"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HELM}</svg></a>`; }
+  const HELM = '<path d="M4 10a8 7 0 0 1 16 0"/><rect x="1" y="10" width="22" height="2" rx="1"/><path d="M12 3.3v6.7"/><rect x="3" y="14" width="7" height="5.5" rx="2.75"/><rect x="14" y="14" width="7" height="5.5" rx="2.75"/><path d="M10 16.75h4"/>';   // wie Tool-Icon Sicherheit (kg-stil TI.sich)
   // notfall(sb, orte)      = Fenster über der Seite
   // notfall(sb, orte, el)  = direkt in ein Element (Seite Sicherheit), ohne Schliessen
   async function notfall(sb, orte, el){
