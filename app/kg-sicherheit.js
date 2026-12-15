@@ -19,7 +19,11 @@
 .asq-ok{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid #E1E5E9;border-radius:12px;padding:12px 14px;font-size:14.5px;cursor:pointer;}
 .asq-ok input{width:22px;height:22px;margin:0;flex:none;accent-color:#323E4E;}
 .asq-go{all:unset;box-sizing:border-box;text-align:center;background:#323E4E;color:#fff;border-radius:12px;padding:15px;font-size:16px;font-weight:700;cursor:pointer;} .asq-go[disabled]{opacity:.45;cursor:default;}
-.asq-fn{font-size:12px;color:#6B7079;text-align:center;}`;
+.asq-fn{font-size:12px;color:#6B7079;text-align:center;}
+.asq-t{font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6B7079;margin-top:4px;}
+.asq-fr{background:#fff;border:1px solid #E1E5E9;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;} .asq-fr.falsch{border-color:#B03A2E;box-shadow:inset 0 0 0 1px #B03A2E;}
+.asq-a{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #DDE2E8;border-radius:10px;padding:10px 12px;font-size:14.5px;background:#fff;} .asq-a.on{background:#D6E7F4;border-color:#323E4E;font-weight:600;}
+.asq-msg{color:#B03A2E;font-size:13.5px;} .asq-msg:empty{display:none;}`;
   let cssDa = false; const css = () => { if(cssDa) return; cssDa = true; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); };
 
   async function balken(el, sb){
@@ -40,19 +44,28 @@
 
   function quittieren(t, k, sb, fertig){
     css(); const ov = document.createElement('div'); ov.className = 'asq-ov';
+    const F = Array.isArray(k.fragen) ? k.fragen : [], W = F.map(() => null);   // Kontrollfragen (2026-12-15)
     ov.innerHTML = `<div class="asq-sh" role="dialog" aria-modal="true" aria-label="Kurs quittieren">
       <div class="asq-kopf"><h2>${esc(k.titel)}<small>Interner Kurs · ${esc(zeit(k))}${k.ort ? ' · ' + esc(k.ort) : ''}${k.referent ? '<br>Referent/in: ' + esc(k.referent) : ''}</small></h2><button type="button" class="asq-x" data-zu aria-label="Schliessen">${ic('x', 16)}</button></div>
       ${k.inhalt ? `<div class="asq-k">${esc(k.inhalt)}</div>` : ''}
+      ${F.length ? `<div class="asq-t">Kontrollfragen · alle richtig beantworten</div>${F.map((q, i) => `<div class="asq-fr" data-fr="${i}"><b>${i + 1}. ${esc(q.frage)}</b>${q.antworten.map((a, j) => `<button type="button" class="asq-a" data-q="${i}" data-a="${j}">${esc(a)}</button>`).join('')}</div>`).join('')}<div class="asq-msg" id="asqMsg"></div>` : ''}
       <label class="asq-ok"><input type="checkbox" id="asqCb"><span>Ich habe am Kurs teilgenommen und den Inhalt verstanden. Ich halte mich an die Regeln.</span></label>
       <button type="button" class="asq-go" id="asqGo" disabled>Quittieren</button>
       <div class="asq-fn">Gespeichert mit deinem Namen und der Zeit · lässt sich nicht mehr ändern</div></div>`;
     document.body.appendChild(ov);
     const zu = () => ov.remove(), go = ov.querySelector('#asqGo');
     ov.onclick = e => { if(e.target === ov) zu(); }; ov.querySelector('[data-zu]').onclick = zu;
-    ov.querySelector('#asqCb').onchange = e => { go.disabled = !e.target.checked; };
+    const cb = ov.querySelector('#asqCb'), msg = ov.querySelector('#asqMsg');
+    const bereit = () => { go.disabled = !cb.checked || W.some(x => x === null); };
+    cb.onchange = bereit;
+    ov.querySelectorAll('.asq-a').forEach(b => b.onclick = () => { const q = +b.dataset.q; W[q] = +b.dataset.a;
+      ov.querySelectorAll(`.asq-a[data-q="${q}"]`).forEach(x => x.classList.toggle('on', x === b)); ov.querySelector(`[data-fr="${q}"]`).classList.remove('falsch'); if(msg) msg.textContent = ''; bereit(); });
     go.onclick = async () => { go.disabled = true; go.textContent = 'Wird gespeichert …';
-      const { error } = await sb.rpc('as_quittieren', { p_teilnahme: t.id });
-      if(error){ go.disabled = false; go.textContent = 'Quittieren'; alert(error.message || 'Speichern fehlgeschlagen'); return; }
+      const { data, error } = await sb.rpc('as_quittieren', { p_teilnahme: t.id, p_antworten: F.length ? W : null });
+      if(error){ go.textContent = 'Quittieren'; bereit(); alert(error.message || 'Speichern fehlgeschlagen'); return; }
+      if(!data){ go.textContent = 'Quittieren';   // nicht alle richtig: falsche markieren, nochmals versuchen
+        F.forEach((q, i) => { if(W[i] !== q.richtig){ ov.querySelector(`[data-fr="${i}"]`).classList.add('falsch'); W[i] = null; ov.querySelectorAll(`.asq-a[data-q="${i}"]`).forEach(x => x.classList.remove('on')); } });
+        if(msg) msg.textContent = 'Nicht alle Antworten sind richtig. Die markierten Fragen bitte nochmals beantworten.'; bereit(); ov.querySelector('.falsch')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       zu(); if(fertig) fertig(); };
   }
 
