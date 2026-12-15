@@ -4773,10 +4773,13 @@ addEventListener('contextmenu', e => {
   m.innerHTML = `<span class="mm-dat">${esc(kName(KUNDEN[p.kid]))} · KW ${p.w}</span>${x?.konf ? `<span class="mm-h" style="color:#B23B3B">Konflikt: ${esc(x.konf.join(', '))}</span>` : ''}<span class="mm-h">Wegziehen = verschieben</span><button type="button" class="mm-kn" data-k="weg">Termin löschen</button>`;
   const R = m.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(e.clientX, innerWidth - R.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(e.clientY, innerHeight - R.height - 8)) + 'px';
   setTimeout(() => addEventListener('pointerdown', wMenuAussen, true));
-  m.addEventListener('click', async ev => { if(!ev.target.closest('[data-k="weg"]')) return; wMenuZu();
-    const { error } = await sb.from('pflege_einsatz_status').upsert({ kunde_kategorie_id: p.kk, jahr: p.y, kw: p.w, buendel: p.b, erledigt_von: ME || null }, { onConflict: 'kunde_kategorie_id,jahr,kw,buendel', ignoreDuplicates: true });
-    if(error) return fehler(error, 'Termin löschen'); PF.st.add(pfKey(p.kk, p.y, p.w, p.b)); renderRows(); toast(`${kName(KUNDEN[p.kid])}: Termin KW ${p.w} gelöscht (nur dieses Jahr)`); });
+  m.addEventListener('click', async ev => { if(!ev.target.closest('[data-k="weg"]')) return; wMenuZu(); await provLoeschen(p); });
 }, true);
+// Pflege-Vorschlag löschen (nur dieses Jahr, nächstes Jahr kommt er wieder; die Arbeit bleibt in der Pflegekarte)
+async function provLoeschen(p){
+  const { error } = await sb.from('pflege_einsatz_status').upsert({ kunde_kategorie_id: p.kk, jahr: p.y, kw: p.w, buendel: p.b, erledigt_von: ME || null }, { onConflict: 'kunde_kategorie_id,jahr,kw,buendel', ignoreDuplicates: true });
+  if(error) return fehler(error, 'Termin löschen'); PF.st.add(pfKey(p.kk, p.y, p.w, p.b)); renderRows(); toast(`${kName(KUNDEN[p.kid])}: Termin KW ${p.w} gelöscht (nur dieses Jahr)`);
+}
 // Fixer Tag eines Pflege-Vorschlags verschoben: fragen, ob auch die Folgejahre (fixer Tag in der Pflegekarte) mitgehen
 function fixFolgejahre(p, nd){
   const nKw = kw(nd), nWt = ((dDate(nd).getDay() + 6) % 7) + 1, alt = `${WD[p.fd % 7]} KW ${p.w}`, neu = `${WD[nWt % 7]} KW ${nKw}`;
@@ -6088,7 +6091,7 @@ function openAbmachen(q, anchor){ // q = { it } (Einsatz) oder { pid } (Pflege-V
     <div class="abz2"><select id="abQ0" aria-label="Von">${qOpts(q0)}</select><select id="abQ1" aria-label="Bis">${qOpts(q1)}</select></div>`}
     <label class="abl">Zuständig<select id="abPl">${opt('', '– selber abgemacht –', !pl)}${PERSONEN.filter(x => x.ist_projektleiter && x.aktiv).map(x => opt(x.id, plKurz(x), x.id === pl)).join('')}</select></label>
     <div class="abbtn"><button class="btn btn-ghost" id="abNo">Abbrechen</button><button class="btn btn-primary" id="abOk">${I('check')}Terminieren</button></div>
-    <div class="cmrow"><button class="kg-ibtn" id="abDet" title="Details" aria-label="Details">${I('file')}</button>${q.it ? `${istAuftrag(q.it) ? `<button class="kg-ibtn" id="abCpy" title="Auftrag kopieren" aria-label="Auftrag kopieren">${I('copy')}</button>` : ''}<button class="kg-ibtn danger" id="abDel" title="Löschen" aria-label="Löschen">${I('trash')}</button>` : ''}</div>`);
+    <div class="cmrow"><button class="kg-ibtn" id="abDet" title="Details" aria-label="Details">${I('file')}</button>${p && (!p.lane.startsWith('p:') || canEdit(p.lane.slice(2))) ? `<button class="kg-ibtn danger" id="abPDel" title="Termin löschen" aria-label="Termin löschen">${I('trash')}</button>` : ''}${q.it ? `${istAuftrag(q.it) ? `<button class="kg-ibtn" id="abCpy" title="Auftrag kopieren" aria-label="Auftrag kopieren">${I('copy')}</button>` : ''}<button class="kg-ibtn danger" id="abDel" title="Löschen" aria-label="Löschen">${I('trash')}</button>` : ''}</div>`);
   pop.classList.add('abmp');
   const r = pop.getBoundingClientRect(); if(r.bottom > innerHeight - 8) pop.style.top = Math.max(8, innerHeight - r.height - 8) + 'px';
   const $p = sel => pop.querySelector(sel);
@@ -6099,6 +6102,7 @@ function openAbmachen(q, anchor){ // q = { it } (Einsatz) oder { pid } (Pflege-V
   $p('#abDet').onclick = () => { closePop(); q.it ? openPanel(q.it.id) : openProvPanel(q.pid); };
   if($p('#abCpy')) $p('#abCpy').onclick = () => { closePop(); kopiere(q.it); };
   if($p('#abDel')) $p('#abDel').onclick = () => { closePop(); bestaetige('Löschen?', `<div>${esc(labOf(q.it))}</div>`, 'Löschen', () => loescheEinsatz(q.it)); };
+  if($p('#abPDel')) $p('#abPDel').onclick = () => { closePop(); bestaetige('Termin löschen?', `<div>${esc(kName(KUNDEN[p.kid]))} · KW ${p.w}</div><div class="small muted">Nur für ${p.y}. In der Pflegekarte bleibt die Arbeit.</div>`, 'Löschen', () => provLoeschen(p)); };
   $p('#abOk').onclick = async () => {
     const wer = $p('#abP').value; if(!wer){ $p('#abP').focus(); toast('Bitte wählen, wer geht.', null, true); return; }
     let ns, ne;
