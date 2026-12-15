@@ -32,6 +32,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system
 .kurs .st{font-size:12.5px;white-space:nowrap;color:#5B7A2E}
 .kurs .st.of{color:#A35A00}
 .kurs .st.ab{color:#B03A2E}
+.rg{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #EEF1F4;font-size:15px;width:100%}
+.rg:first-child{border-top:0;padding-top:0}
+.rg b{flex:1;font-weight:600}
+.rg .pf{color:#8B9097;display:inline-flex;transform:rotate(180deg)}
+.rgx{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.rgx ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
 #scan{display:none;flex-direction:column;gap:8px}
 #scan video{width:100%;border-radius:12px;background:#000;aspect-ratio:1/1;object-fit:cover}
 </style>
@@ -43,6 +49,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system
   <div class="karte" id="notfall"><span class="leer">Lädt …</span></div>
   <div class="karte"><h2>Unfall melden<small>Unfall oder Berufskrankheit bei der SUVA melden</small></h2><div id="suva"></div></div>
   <div class="karte"><h2>Meine Kurse<small>Kurse und Ausweise zur Arbeitssicherheit</small></h2><div id="kurse"><span class="leer">Lädt …</span></div></div>
+  <div class="karte"><h2>Regeln &amp; Merkblätter<small>Wie wir sicher arbeiten</small></h2><div id="regeln"><span class="leer">Lädt …</span></div></div>
   <div class="karte"><h2>Maschinen<small>Schutzausrüstung und Regeln zur Maschine: QR-Kleber scannen</small></h2>
     <button type="button" class="gross" id="scanBtn"></button>
     <div id="scan"><video id="vid" playsinline muted></video><span class="leer" id="scanTx">Halte die Kamera auf den QR-Kleber der Maschine.</span><button type="button" class="gross" id="scanZu" style="background:#fff;color:#323E4E;border:1px solid #DDE2E8">Abbrechen</button></div>
@@ -103,7 +110,25 @@ async function start(){
     : '<span class="leer">Der Link zur SUVA-Meldung ist noch nicht eingetragen. Melde einen Unfall bis dahin direkt im Büro.</span>';
   $('scanBtn').innerHTML = KG.icon('kamera', 18) + 'QR-Kleber scannen';
   $('scanBtn').onclick = scanStart; $('scanZu').onclick = scanStopp;
-  kurse();
+  kurse(); regeln();
+}
+
+// Regeln & Merkblätter (Planer › Sicherheit › Regeln): Text als Liste, PDF (signierter Link) und/oder externer Link
+async function regeln(){
+  const { data } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'sicherheit_regeln').maybeSingle();
+  let L = []; try { L = JSON.parse(data?.wert || '[]'); } catch(_){}
+  if(!L.length) return $('regeln').innerHTML = '<span class="leer">Noch keine Regeln eingetragen.</span>';
+  $('regeln').innerHTML = L.map((x, i) => `<button type="button" class="rg" data-rg="${i}"><b>${esc(x.titel)}</b>${x.datei ? KG.icon('datei', 16) : ''}<span class="pf">${KG.icon('zurueck', 16)}</span></button>`).join('');
+  $('regeln').onclick = async ev => { const b = ev.target.closest('[data-rg]'); if(!b) return; const x = L[+b.dataset.rg];
+    const ov = document.createElement('div'); ov.className = 'asq-ov';
+    const zeilen = (x.text || '').split(/\n+/).map(s => s.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+    ov.innerHTML = `<div class="asq-sh" role="dialog" aria-modal="true" aria-label="${esc(x.titel)}"><div class="asq-kopf"><h2>${esc(x.titel)}</h2><button type="button" class="asq-x" data-zu aria-label="Schliessen">${KG.icon('x', 16)}</button></div>
+      ${zeilen.length ? `<div class="rgx"><ul>${zeilen.map(z => `<li>${esc(z)}</li>`).join('')}</ul></div>` : ''}
+      ${x.datei ? '<a class="gross" data-pdf href="#">' + KG.icon('datei', 18) + 'Merkblatt öffnen (PDF)</a>' : ''}
+      ${x.link ? `<a class="gross" href="${esc(x.link)}" target="_blank" rel="noopener" style="background:#fff;color:#323E4E;border:1px solid #DDE2E8">Link öffnen</a>` : ''}</div>`;
+    document.body.appendChild(ov); ov.onclick = e => { if(e.target === ov || e.target.closest('[data-zu]')) ov.remove(); };
+    const p = ov.querySelector('[data-pdf]'); if(p){ p.onclick = e => e.preventDefault(); const { data: u } = await sb.storage.from('arbeitssicherheit').createSignedUrl(x.datei, 3600);
+      if(u?.signedUrl){ p.href = u.signedUrl; p.target = '_blank'; p.rel = 'noopener'; p.onclick = null; } else p.textContent = 'PDF nicht verfügbar'; } };
 }
 start();
 }

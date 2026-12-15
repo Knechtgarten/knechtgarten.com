@@ -2120,7 +2120,7 @@ const istHandyGeraet = () => matchMedia('(max-width:760px)').matches || Math.min
 function route(){
   const h = (location.hash || '').replace('#', '');
   // Einstellungen › Sicherheit: Reiter Sicherheit + Fenster Notfallkarte (2026-12-15)
-  if(h === 'notfallkarte' || h === 'sicherheit'){ history.replaceState(null, '', location.pathname + location.search); if(isBuero()){ layer = 'sicherheit'; lsSet('layer', layer); if(h === 'notfallkarte') setTimeout(asNotfall, 400); } }
+  if(h === 'notfallkarte' || h === 'sicherheit' || h === 'regeln'){ history.replaceState(null, '', location.pathname + location.search); if(isBuero()){ layer = 'sicherheit'; lsSet('layer', layer); if(h === 'notfallkarte') setTimeout(asNotfall, 400); if(h === 'regeln') setTimeout(asRegeln, 400); } }
   if(h === 'quer'){ QUER_WUNSCH = true; VIEW = Math.min(innerWidth, innerHeight) < 620 ? 'handy' : 'plan'; } else /* Startseite › «Planer»: direkt die Queransicht (2026-11-29) */
   VIEW = ['plan','handy','personen','ressourcen','feiertage','arbeitszeit'].includes(h) ? h : (istHandyGeraet() ? 'handy' : 'plan');
   if(!isBuero() && (VIEW === 'personen' || VIEW === 'ressourcen' || VIEW === 'feiertage' || VIEW === 'arbeitszeit')) VIEW = 'plan';
@@ -2208,6 +2208,7 @@ function renderPlan(){
         <div class="seg" id="fzSeg" style="display:none" title="Übersicht: nach Wagen anschauen · Planen: nach Person einteilen"><button data-fz="wagen">Übersicht</button><button data-fz="person">Planen</button></div>
         <button type="button" class="btn btn-ghost" id="mlB" style="padding:4px 10px;display:none" title="Alle Personen: Stunden, Saldo, Ferien, fehlende Tage, Visum">Monatsliste</button>
         <button type="button" class="btn btn-primary" id="asNeu" style="padding:4px 10px;display:none" title="Kurs oder SUVA-Besuch eintragen">+ Eintrag</button>
+        <button type="button" class="btn btn-ghost" id="asRg" style="padding:4px 10px;display:none" title="Regeln & Merkblätter auf dem Handy (Sicherheit)">Regeln</button>
         <button type="button" class="btn btn-ghost" id="asNf" style="padding:4px 10px;display:none" title="Notfallkarte auf dem Handy: Firmen-Notfallnummern, Erste-Hilfe-Material, Spitäler">Notfallkarte</button>
         <label id="asArch" class="small" style="display:none;align-items:center;gap:5px;margin-left:4px" title="Archivierte Mitarbeitende unten anzeigen"><input type="checkbox" id="asArchCb"> Archivierte</label>
         <select id="plSel" class="plsel" aria-label="Zuständig"></select>
@@ -2854,6 +2855,7 @@ function asLeiste(){ // Knöpfe des Reiters Sicherheit ein-/ausblenden (bei jede
   document.querySelector('.bar-top')?.classList.toggle('sz', s);
   if(an){ an.style.display = s ? '' : 'none'; an.onclick = () => asDialog(null); }
   const nf = document.getElementById('asNf'); if(nf){ nf.style.display = s ? '' : 'none'; nf.onclick = () => asNotfall(); }
+  const rg = document.getElementById('asRg'); if(rg){ rg.style.display = s ? '' : 'none'; rg.onclick = () => asRegeln(); }
   if(ar){ ar.style.display = s ? 'inline-flex' : 'none'; cb.checked = AS_ARCH; cb.onchange = () => { AS_ARCH = cb.checked; lsSet('asArch', AS_ARCH); renderRows(); }; } }
 const asFlag = (di, rot, tip) => `<div class="asf${rot ? ' rot' : ''}" style="left:${X(di)}px" title="${esc(tip)}"></div>`;
 function asRows(W){
@@ -2881,6 +2883,39 @@ document.addEventListener('click', e => { if(layer !== 'sicherheit' || VIEW !== 
   const di = Math.floor(UX(e.clientX - ln.getBoundingClientRect().left) + 1e-9); if(di < 0 || di >= NDAYS) return;
   asDialog(null, { von: isoDate(di), art: ln.dataset.asl === 'suva' ? 'suva' : 'intern', person: ln.dataset.asp || null }); }, true);
 // Notfallkarte einstellen (app_einstellung «notfall»): Firmen-Notfallnummern, Erste-Hilfe-Material; Spitäler nur anzeigen
+// Regeln & Merkblätter (2026-12-15): erscheinen auf dem Handy unter Sicherheit; PDF im Speicher arbeitssicherheit/regeln/
+async function asRegeln(){
+  const { data: r, error: e0 } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'sicherheit_regeln').maybeSingle(); if(e0) return fehler(e0);
+  let L = []; try { L = JSON.parse(r?.wert || '[]'); } catch(_){}
+  const d = document.createElement('div'); d.className = 'dlg';
+  const zeile = (x = {}) => `<div class="rgz" style="display:flex;flex-direction:column;gap:5px;border:1px solid var(--line,#E1E5E9);border-radius:10px;padding:9px;background:#fff" data-datei="${esc(x.datei || '')}">
+      <div style="display:flex;gap:6px;align-items:center"><input data-rt value="${esc(x.titel || '')}" placeholder="Titel, z. B. Arbeiten mit der Motorsäge" style="flex:1;font-weight:600">
+        <label class="kg-ibtn" title="PDF hochladen (ersetzt)" style="cursor:pointer">${KG.icon('upload', 14)}<input type="file" accept="application/pdf,image/*" hidden data-rf></label>
+        <button type="button" class="kg-ibtn danger" data-rw title="Eintrag löschen" aria-label="Eintrag löschen">${KG.icon('trash', 14)}</button></div>
+      <textarea data-rx rows="3" placeholder="Regeln, je Zeile eine (optional)">${esc(x.text || '')}</textarea>
+      <div style="display:flex;gap:6px;align-items:center"><input data-rl value="${esc(x.link || '')}" placeholder="Link, z. B. SUVA-Merkblatt (optional)" style="flex:1"><span class="small rgd" style="color:#5B7A2E">${x.datei ? 'PDF: ' + esc(x.datei.split('/').pop().replace(/^\d+-/, '')) : ''}</span></div></div>`;
+  d.innerHTML = `<div class="in" style="max-width:680px;max-height:90vh;overflow:auto" role="dialog" aria-modal="true" aria-label="Regeln & Merkblätter">
+    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px;flex:1">Regeln & Merkblätter (Handy)</b><button type="button" class="kg-ibtn" data-z aria-label="Schliessen">${KG.icon('x', 14)}</button></div>
+    <div class="small" style="color:#6B7079">Erscheinen auf dem Handy unter Sicherheit › Regeln & Merkblätter, für alle Mitarbeitenden. Pro Eintrag Text, PDF und/oder Link.</div>
+    <div id="rgL" style="display:flex;flex-direction:column;gap:8px">${L.map(zeile).join('')}</div>
+    <button type="button" class="btn btn-ghost" id="rgPlus" style="align-self:flex-start;padding:3px 10px">+ Eintrag</button>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn btn-ghost" data-z>Abbrechen</button><button type="button" class="btn btn-primary" id="rgSave">Speichern</button></div></div>`;
+  document.body.appendChild(d); const zu = () => d.remove(), box = d.querySelector('#rgL');
+  d.onclick = ev => { if(ev.target === d) zu(); }; d.onkeydown = ev => { if(ev.key === 'Escape') zu(); }; d.querySelectorAll('[data-z]').forEach(b => b.onclick = zu);
+  box.addEventListener('click', ev => { const w = ev.target.closest('[data-rw]'); if(w && confirm('Eintrag löschen?')) w.closest('.rgz').remove(); });
+  box.addEventListener('change', async ev => { const f = ev.target.closest('[data-rf]'); if(!f || !f.files[0]) return; const z = f.closest('.rgz'), datei = f.files[0];
+    const pfad = `regeln/${Date.now()}-${datei.name.replace(/[^\w.\-]+/g, '_').slice(-60)}`; toast('Datei wird hochgeladen …');
+    const { error } = await sb.storage.from('arbeitssicherheit').upload(pfad, datei, { contentType: datei.type || 'application/pdf' }); if(error) return fehler(error);
+    z.dataset.datei = pfad; z.querySelector('.rgd').textContent = 'PDF: ' + datei.name; toast('Datei hochgeladen – mit «Speichern» übernehmen'); });
+  d.querySelector('#rgPlus').onclick = () => { box.insertAdjacentHTML('beforeend', zeile()); box.lastElementChild.querySelector('[data-rt]').focus(); };
+  d.querySelector('#rgSave').onclick = async () => {
+    const neu = [...box.querySelectorAll('.rgz')].map(z => ({ titel: z.querySelector('[data-rt]').value.trim(), text: z.querySelector('[data-rx]').value.trim(), link: z.querySelector('[data-rl]').value.trim(), datei: z.dataset.datei || '' }))
+      .filter(x => x.titel || x.text || x.link || x.datei);
+    if(neu.some(x => !x.titel)) return toast('Bitte jedem Eintrag einen Titel geben.', true);
+    if(neu.some(x => x.link && !/^https?:\/\//.test(x.link))) return toast('Links müssen mit https:// beginnen.', true);
+    const { error } = await sb.from('app_einstellung').upsert({ schluessel: 'sicherheit_regeln', wert: JSON.stringify(neu), aktualisiert_am: new Date().toISOString() }); if(error) return fehler(error);
+    zu(); toast('Regeln & Merkblätter gespeichert'); };
+}
 async function asNotfall(){
   const { data: r, error: e0 } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'notfall').maybeSingle(); if(e0) return fehler(e0);
   let E = {}; try { E = JSON.parse(r?.wert || '{}'); } catch(_){}
