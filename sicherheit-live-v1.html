@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="UTF-8">
+<script src="/kg-pw-schutz.js?v=5"></script>
+<script src="/kg-stil.js?v=132"></script>
+<title>Sicherheit – Knechtgarten</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#323E4E">
+<style>
+/* Sicherheit (Handy, 2026-12-15): für alle Mitarbeitenden. Erreichbar über das Warndreieck auf der Startseite,
+   die zweite Reihe der Handy-Leiste und die Apps. Notfall (wie Notfallkarte), Unfall melden (SUVA-Link aus
+   Planer › Sicherheit › Notfallkarte), eigene Kurse (quittieren), Maschinen-QR scannen. */
+:root{--bg:#F5F7F9;--ink:#323E4E;--grau:#8B9097;--line:#E1E5E9;--primary:#323E4E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+.kopf{background:var(--primary);color:#fff;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 14px;display:flex;align-items:center;gap:10px}
+.kopf a{color:#fff;display:inline-flex;opacity:.85}
+.kopf b{font-size:19px;flex:1}
+.w{max-width:560px;margin:0 auto;padding:12px 12px 24px;display:flex;flex-direction:column;gap:12px}
+.karte{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.karte h2{margin:0;font-size:17px}
+.karte h2 small{display:block;font-size:13px;color:#6B7079;font-weight:400;margin-top:2px}
+#notfall{background:#F5F7F9;border:0;padding:0}
+.gross{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;background:var(--primary);color:#fff;border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;text-decoration:none}
+.gross.rot{background:#B03A2E}
+.leer{color:#6B7079;font-size:14px}
+.kurs{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #EEF1F4;font-size:14.5px}
+.kurs:first-child{border-top:0;padding-top:0}
+.kurs .t{flex:1}
+.kurs small{display:block;color:#6B7079;font-size:12.5px}
+.kurs .st{font-size:12.5px;white-space:nowrap;color:#5B7A2E}
+.kurs .st.of{color:#A35A00}
+.kurs .st.ab{color:#B03A2E}
+#scan{display:none;flex-direction:column;gap:8px}
+#scan video{width:100%;border-radius:12px;background:#000;aspect-ratio:1/1;object-fit:cover}
+</style>
+</head>
+<body>
+<div class="kopf"><a href="heute-live-v1.html" aria-label="Zur Startseite" id="zur"></a><b>Sicherheit</b></div>
+<div class="w" id="app">
+  <div id="asBalken"></div>
+  <div class="karte" id="notfall"><span class="leer">Lädt …</span></div>
+  <div class="karte"><h2>Unfall melden<small>Unfall oder Berufskrankheit bei der SUVA melden</small></h2><div id="suva"></div></div>
+  <div class="karte"><h2>Meine Kurse<small>Kurse und Ausweise zur Arbeitssicherheit</small></h2><div id="kurse"><span class="leer">Lädt …</span></div></div>
+  <div class="karte"><h2>Maschinen<small>Schutzausrüstung und Regeln zur Maschine: QR-Kleber scannen</small></h2>
+    <button type="button" class="gross" id="scanBtn"></button>
+    <div id="scan"><video id="vid" playsinline muted></video><span class="leer" id="scanTx">Halte die Kamera auf den QR-Kleber der Maschine.</span><button type="button" class="gross" id="scanZu" style="background:#fff;color:#323E4E;border:1px solid #DDE2E8">Abbrechen</button></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/kg-sicherheit.js?v=3"></script>
+<script>
+{
+const sb = window.supabase.createClient('https://oalapdxinqlnzwxhyuzy.supabase.co', 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const datum = v => { if(!v) return ''; const [j, m, t] = String(v).slice(0, 10).split('-'); return `${+t}.${+m}.${j}`; };
+const heute = new Date().toISOString().slice(0, 10);
+
+async function kurse(){
+  const { data: { session } } = await sb.auth.getSession();
+  const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', session.user.id).eq('aktiv', true);
+  const P = (pp || []).map(p => p.id);
+  if(!P.length) return $('kurse').innerHTML = '<span class="leer">Du bist im Planer noch keiner Person zugeordnet.</span>';
+  const { data, error } = await sb.from('as_teilnahme').select('quittiert_am,gueltig_bis,kurs:kurs_id(art,titel,von,bis,referent,ort)').in('person_id', P);
+  if(error) return $('kurse').innerHTML = '<span class="leer">Kurse konnten nicht geladen werden.</span>';
+  const L = (data || []).filter(t => t.kurs && t.kurs.art !== 'suva').sort((a, b) => b.kurs.von.localeCompare(a.kurs.von));
+  if(!L.length) return $('kurse').innerHTML = '<span class="leer">Noch keine Kurse eingetragen.</span>';
+  $('kurse').innerHTML = L.map(t => { const k = t.kurs, zt = datum(k.von) + (k.bis && k.bis !== k.von ? ' – ' + datum(k.bis) : '');
+    let st = '';
+    if(k.art === 'intern') st = t.quittiert_am ? `<span class="st">quittiert ${datum(t.quittiert_am)}</span>` : k.von <= heute ? '<span class="st of">noch quittieren</span>' : '<span class="st of">geplant</span>';
+    else if(t.gueltig_bis) st = t.gueltig_bis < heute ? `<span class="st ab">abgelaufen ${datum(t.gueltig_bis)}</span>` : `<span class="st">gültig bis ${datum(t.gueltig_bis)}</span>`;
+    return `<div class="kurs"><span class="t"><b>${esc(k.titel)}</b><small>${zt}${k.art === 'extern' ? ' · extern' : ''}${k.ort ? ' · ' + esc(k.ort) : ''}</small></span>${st}</div>`; }).join('');
+}
+
+// QR scannen: Kamera + BarcodeDetector (Chrome/Android); sonst Hinweis auf die Kamera-App
+let strom = null, lauf = false;
+function scanStopp(){ lauf = false; if(strom) strom.getTracks().forEach(t => t.stop()); strom = null; $('scan').style.display = 'none'; $('scanBtn').style.display = ''; }
+async function scanStart(){
+  if(!('BarcodeDetector' in window) || !navigator.mediaDevices){ $('scanBtn').insertAdjacentHTML('afterend', '<span class="leer" id="scanHw">Öffne die Kamera-App deines Handys und halte sie auf den QR-Kleber. Der Link öffnet die Maschine direkt.</span>'); $('scanBtn').disabled = true; return; }
+  try { strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+  catch(e){ return $('scanBtn').insertAdjacentHTML('afterend', '<span class="leer">Kamera nicht freigegeben. Du kannst auch die Kamera-App des Handys nehmen.</span>'); }
+  const v = $('vid'); v.srcObject = strom; await v.play(); $('scan').style.display = 'flex'; $('scanBtn').style.display = 'none'; lauf = true;
+  const det = new BarcodeDetector({ formats: ['qr_code'] });
+  const runde = async () => { if(!lauf) return;
+    try { const r = await det.detect(v); const url = r[0]?.rawValue;
+      if(url){ let u = null; try { u = new URL(url); } catch(_){}
+        if(u && /(^|\.)knechtgarten\.com$/.test(u.hostname)){ scanStopp(); location.href = u.href; return; }
+        $('scanTx').textContent = 'Das ist kein Knechtgarten-Kleber.'; } } catch(_){}
+    setTimeout(runde, 300); };
+  runde();
+}
+
+async function start(){
+  $('zur').innerHTML = KG.icon('zurueck', 20);
+  const { data: { session } } = await sb.auth.getSession();
+  if(!session){ $('app').innerHTML = '<div class="karte"><b>Bitte zuerst anmelden.</b><a class="gross" href="heute-live-v1.html">Zur Anmeldung</a></div>'; return; }
+  KG.sicherheit.balken($('asBalken'), sb);
+  const [orte, E] = await Promise.all([KG.sicherheit.orteHeute(sb).catch(() => []), KG.sicherheit.einstellung(sb)]);
+  KG.sicherheit.notfall(sb, orte, $('notfall'));
+  $('suva').innerHTML = E.suva_url ? `<a class="gross rot" href="${esc(E.suva_url)}" target="_blank" rel="noopener">${KG.icon('warn', 18)}Unfall bei der SUVA melden</a><span class="leer" style="display:block;margin-top:8px">Danach bitte das Büro informieren.</span>`
+    : '<span class="leer">Der Link zur SUVA-Meldung ist noch nicht eingetragen. Melde einen Unfall bis dahin direkt im Büro.</span>';
+  $('scanBtn').innerHTML = KG.icon('kamera', 18) + 'QR-Kleber scannen';
+  $('scanBtn').onclick = scanStart; $('scanZu').onclick = scanStopp;
+  kurse();
+}
+start();
+}
+</script>
+</body>
+</html>
