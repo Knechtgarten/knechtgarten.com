@@ -57,6 +57,8 @@
 .umf-x{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;border:1px solid #DDE2E8;background:#fff;display:inline-flex;align-items:center;justify-content:center;color:#6B7079;flex:none;}
 .umf-hw{background:#fff;border:1px solid #E1E5E9;border-radius:10px;padding:10px 12px;font-size:14px;white-space:pre-line;}
 .umf-t{font-size:12px;color:#6B7079;text-transform:uppercase;letter-spacing:.04em;font-weight:600;margin-top:6px;}
+.umf-ow{display:flex;gap:6px;align-items:stretch;} .umf-ow .umf-k{flex:1;min-width:0;} .umf-i{all:unset;cursor:pointer;flex:none;width:46px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #DDE2E8;border-radius:10px;background:#fff;color:#323E4E;margin:3px 0;}
+.umf-io{z-index:1450;} .umf-ib{background:#fff;border:1px solid #E1E5E9;border-radius:12px;overflow:hidden;min-height:120px;display:flex;align-items:center;justify-content:center;color:#8B9097;font-size:13px;} .umf-ib img{display:block;width:100%;height:auto;}
 .umf-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 .umf-k{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid #DDE2E8;border-radius:10px;padding:12px;font-size:15px;text-align:center;justify-content:center;min-height:48px;}
 .umf-k.l{text-align:left;} .umf-k small{font-size:13px;color:#4B5563;}
@@ -141,7 +143,9 @@
       else (E.fragen || []).forEach((q, i) => { const v = a.f[i];
         h += `<div class="umf-t">${esc(q.text || 'Frage ' + (i + 1))}</div>`;
         if(q.art === 'janein') h += `<div class="umf-2">${k(`data-fj="${i}" data-v="1"`, v === true, 'Ja')}${k(`data-fj="${i}" data-v="0"`, v === false, 'Nein')}</div>`;
-        else if(q.art === 'auswahl') h += (q.optionen || []).filter(Boolean).map(o => k(`data-fa="${i}" data-v="${esc(o)}"`, v === o, esc(o))).join('');
+        else if(q.art === 'auswahl') h += (q.optionen || []).filter(Boolean).map(o => { const inf = (q.info || {})[o];
+          return inf && (inf.text || inf.bild) ? `<div class="umf-ow">${k(`data-fa="${i}" data-v="${esc(o)}"`, v === o, esc(o))}<button type="button" class="umf-i" data-fi="${i}" data-v="${esc(o)}" aria-label="Infos zu ${esc(o)}">${ic('info', 18)}</button></div>`
+            : k(`data-fa="${i}" data-v="${esc(o)}"`, v === o, esc(o)); }).join('');
         else if(q.art === 'zahl') h += `<label class="umf-f"><input type="number" inputmode="decimal" data-fz="${i}" value="${v ?? ''}"></label>`;
         else h += `<label class="umf-f"><textarea rows="2" data-ft="${i}">${esc(v || '')}</textarea></label>`; });
       const ok = u.vorlage === 'essen' ? a.kommt === false || (a.kommt && (!menus(u).length || a.menu) && (!a.begl_name || !menus(u).length || a.begl_menu))
@@ -159,6 +163,7 @@
       else if(d.bb) a.r[d.bb] = a.r[d.bb] === d.v ? '' : d.v;   // nochmals tippen = leer (kann ich nicht beurteilen)
       else if(d.s7) a.s7[d.s7] = d.v;
       else if(d.fj) a.f[+d.fj] = d.v === '1'; else if(d.fa) a.f[+d.fa] = d.v;
+      else if(d.fi){ const q = (E.fragen || [])[+d.fi], inf = (q?.info || {})[d.v] || {}; return infoZeigen(d.v, inf, sb, () => { a.f[+d.fi] = d.v; zeichne(); }); }
       else if(d.send !== undefined){ if(t.disabled) return; t.disabled = true;
         if(u.vorlage === 'essen' && a.kommt === false){ delete a.menu; delete a.begl_name; delete a.begl_menu; }
         const { error } = await sb.from('umfrage_antwort').upsert({ umfrage_id: u.id, benutzer_id: ich, antwort: a, am: new Date().toISOString() }, { onConflict: 'umfrage_id,benutzer_id' });
@@ -172,5 +177,14 @@
     zeichne();
   }
 
-  KG.umfrage = { BB, BB_ABC, BB7, BB7S, bbVa, VORLAGEN, ARTIKEL, AUSFLUG, menus, text, datum, balken, ausfuellen };
+  // Info zu einer Auswahl-Antwort (2026-12-15): Foto (Speicher «umfrage») + Beschrieb, «Diese wählen»
+  async function infoZeigen(titel, inf, sb, waehlen){
+    const ov = document.createElement('div'); ov.className = 'umf-ov umf-io';
+    ov.innerHTML = `<div class="umf-sh" role="dialog" aria-modal="true" aria-label="${esc(titel)}"><div class="umf-kopf"><h2>${esc(titel)}</h2><button type="button" class="umf-x" data-zu aria-label="Schliessen">${ic('x', 16)}</button></div>
+      ${inf.bild ? '<div class="umf-ib"><span>Bild lädt …</span></div>' : ''}${inf.text ? `<div class="umf-hw">${esc(inf.text)}</div>` : ''}<button type="button" class="umf-send" data-ok>Diese wählen</button></div>`;
+    document.body.appendChild(ov); const zu = () => ov.remove();
+    ov.addEventListener('click', e => { if(e.target === ov || e.target.closest('[data-zu]')) zu(); else if(e.target.closest('[data-ok]')){ zu(); waehlen(); } });
+    if(inf.bild){ const { data } = await sb.storage.from('umfrage').createSignedUrl(inf.bild, 3600); const b = ov.querySelector('.umf-ib'); if(b) b.innerHTML = data?.signedUrl ? `<img src="${data.signedUrl}" alt="${esc(titel)}">` : '<span>Bild nicht verfügbar</span>'; }
+  }
+  KG.umfrage = { BB, BB_ABC, BB7, BB7S, bbVa, VORLAGEN, ARTIKEL, AUSFLUG, menus, text, datum, balken, ausfuellen, infoZeigen };
 })();
