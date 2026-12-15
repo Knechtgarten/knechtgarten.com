@@ -59,6 +59,7 @@
 
   // ---------- Notfallkarte (2026-12-15): Notruf, Standort der Baustelle (LV95 für Rega), nächste Spitäler, Firmen-Notfallnummern ----------
   const NF_CSS = `
+.asn-kk{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#B03A2E;color:#fff;flex:none;text-decoration:none;box-shadow:0 0 0 2px rgba(255,255,255,.18);} .asn-kk svg{margin-top:-2px;}
 .asn-b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px;border:0;border-radius:12px;background:#9A2B20;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;min-height:46px;}
 .asn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 .asn-n{display:block;text-decoration:none;text-align:center;border-radius:12px;padding:10px 6px;background:#fff;border:1px solid #E1E5E9;color:#323E4E;}
@@ -81,17 +82,36 @@
   const telL = t => 'tel:' + String(t).replace(/[^\d+]/g, '');
   function knopf(el, onclick){ if(!el) return; nfcss(); const w = KG.pfade && KG.pfade.warn ? ic('warn', 20) : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.5"/></svg>';
     el.innerHTML = `<button type="button" class="asn-b">${w}Notfall</button>`; el.firstElementChild.onclick = onclick; }
-  async function notfall(sb, orte){
+  // Einstellung «notfall» (Firmennummern, Erste Hilfe, Spitäler, SUVA-Link) – Planer › Sicherheit › Notfallkarte
+  async function einstellung(sb){ const { data: e } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'notfall').maybeSingle(); try { return JSON.parse(e?.wert || '{}'); } catch(_){ return {}; } }
+  // Orte der heutigen Einsätze der angemeldeten Person (bei Mithilfe der Ort der Person, bei der ich helfe)
+  async function orteHeute(sb){
+    const { data: { session } } = await sb.auth.getSession(); if(!session) return [];
+    const { data: pp } = await sb.from('planer_person').select('id').eq('benutzer_id', session.user.id).eq('aktiv', true); const P = (pp || []).map(p => p.id); if(!P.length) return [];
+    const h = new Date(); h.setHours(0, 0, 0, 0); const m = new Date(h); m.setDate(m.getDate() + 1);
+    const f = 'id,person_id,mit_person_id,art,beginn,ende,kunde_id';
+    const E = ((await sb.from('planer_einsatz').select(f).in('person_id', P).neq('art', 'absenz').lt('beginn', m.toISOString()).gt('ende', h.toISOString())).data || []);
+    const mit = [...new Set(E.filter(x => x.art === 'hilfe' && x.mit_person_id).map(x => x.mit_person_id))];
+    const H = mit.length ? ((await sb.from('planer_einsatz').select(f + ',person:person_id(name)').in('person_id', mit).in('art', ['baustelle', 'termin']).lt('beginn', m.toISOString()).gt('ende', h.toISOString())).data || []) : [];
+    const Z = E.map(x => x.art === 'hilfe' ? H.find(y => y.person_id === x.mit_person_id) : x).filter(x => x && x.kunde_id);
+    const ids = [...new Set(Z.map(x => x.kunde_id))]; if(!ids.length) return [];
+    const K = {}; ((await sb.from('kunde').select('id,name,firma,strasse,plz,ort,geo_lat,geo_lon').in('id', ids)).data || []).forEach(k => K[k.id] = k);
+    const L = []; ids.forEach(id => { const k = K[id]; if(!k) return; const adr = [k.strasse, [k.plz, k.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      if(!L.some(o => o.adr === adr)) L.push({ name: k.name || k.firma || '', adr, lat: k.geo_lat != null ? +k.geo_lat : null, lon: k.geo_lon != null ? +k.geo_lon : null }); });
+    return L; }
+  // Warndreieck im dunklen Kopf (Handy-Start) → Seite Sicherheit
+  function kopfKnopf(el){ if(!el) return; nfcss(); el.innerHTML = `<a class="asn-kk" href="sicherheit-live-v1.html" aria-label="Notfall und Sicherheit" title="Notfall und Sicherheit">${ic('warn', 20)}</a>`; }
+  // notfall(sb, orte)      = Fenster über der Seite
+  // notfall(sb, orte, el)  = direkt in ein Element (Seite Sicherheit), ohne Schliessen
+  async function notfall(sb, orte, el){
     nfcss(); orte = (orte || []).filter(o => o && (o.adr || o.lat));
-    const { data: e } = await sb.from('app_einstellung').select('wert').eq('schluessel', 'notfall').maybeSingle();
-    let E = {}; try { E = JSON.parse(e?.wert || '{}'); } catch(_){}
-    let wahl = 0; const ov = document.createElement('div'); ov.className = 'asq-ov';
-    ov.innerHTML = '<div class="asq-sh" role="dialog" aria-modal="true" aria-label="Notfall"></div>'; document.body.appendChild(ov);
-    const sh = ov.querySelector('.asq-sh'), zu = () => ov.remove();
-    ov.onclick = ev => { if(ev.target === ov) zu(); };
+    const E = await einstellung(sb);
+    let wahl = 0, ov = null; if(!el){ ov = document.createElement('div'); ov.className = 'asq-ov';
+      ov.innerHTML = '<div class="asq-sh" role="dialog" aria-modal="true" aria-label="Notfall"></div>'; document.body.appendChild(ov); ov.onclick = ev => { if(ev.target === ov) zu(); }; }
+    const sh = el || ov.querySelector('.asq-sh'), zu = () => ov && ov.remove();
     const zeichne = () => { const o = orte[wahl], geo = o && o.lat != null && o.lon != null;
       const sp = geo ? (E.spitaeler || []).filter(s => s.lat).map(s => ({ ...s, d: km(o.lat, o.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d).slice(0, 2) : [];
-      sh.innerHTML = `<div class="asq-kopf"><h2>Notfall<small>Ruhe bewahren · zuerst Notruf, dann Büro</small></h2><button type="button" class="asq-x" data-zu aria-label="Schliessen">${ic('x', 16)}</button></div>
+      sh.innerHTML = `<div class="asq-kopf"><h2>Notfall<small>Ruhe bewahren · zuerst Notruf, dann Büro</small></h2>${el ? '' : `<button type="button" class="asq-x" data-zu aria-label="Schliessen">${ic('x', 16)}</button>`}</div>
         <div class="asn-grid"><a class="asn-n rot" href="tel:144"><b>144</b><span>Sanität</span></a><a class="asn-n rot" href="tel:1414"><b>1414</b><span>Rega</span></a>
           <a class="asn-n" href="tel:118"><b>118</b><span>Feuerwehr</span></a><a class="asn-n" href="tel:117"><b>117</b><span>Polizei</span></a>
           <a class="asn-n" href="tel:145"><b>145</b><span>Vergiftung</span></a><a class="asn-n" href="tel:112"><b>112</b><span>Euronotruf</span></a></div>
@@ -105,7 +125,7 @@
         ${(E.nummern || []).length ? `<div class="asn-k"><span class="t">Knechtgarten Notfallnummern</span>${E.nummern.map(n => `<div class="asn-tel"><span>${esc(n.name)}</span><a href="${telL(n.tel)}">${esc(n.tel)}</a></div>`).join('')}</div>` : ''}
         ${E.erste_hilfe ? `<div class="asn-k"><span class="t">Erste-Hilfe-Material</span><span>${esc(E.erste_hilfe)}</span></div>` : ''}
         <div class="asn-k"><span class="t">Was tun</span><ol class="asn-ol"><li>Schauen: Gefahr für mich und andere? Unfallstelle sichern, Maschinen abstellen.</li><li>Alarmieren: 144 – wer, was, wo, wann, wie viele Verletzte.</li><li>Erste Hilfe leisten, bei der verletzten Person bleiben.</li><li>Büro informieren.</li></ol></div>`;
-      sh.querySelector('[data-zu]').onclick = zu;
+      const zb = sh.querySelector('[data-zu]'); if(zb) zb.onclick = zu;
       sh.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { wahl = +b.dataset.o; zeichne(); });
       sh.querySelector('[data-gps]').onclick = ev => { const b = ev.target; if(!navigator.geolocation){ b.textContent = 'Standort nicht verfügbar'; return; } b.textContent = 'Standort wird gesucht …';
         navigator.geolocation.getCurrentPosition(pos => { const g = { name: 'Mein Standort', adr: '', lat: pos.coords.latitude, lon: pos.coords.longitude }; const i = orte.findIndex(x => x.name === 'Mein Standort'); if(i >= 0) orte[i] = g; else orte.push(g); wahl = orte.indexOf(g); zeichne(); },
@@ -113,5 +133,5 @@
     };
     zeichne();
   }
-  KG.sicherheit = { balken, quittieren, knopf, notfall, lv95 };
+  KG.sicherheit = { balken, quittieren, knopf, kopfKnopf, notfall, orteHeute, einstellung, lv95 };
 })();
