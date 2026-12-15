@@ -1058,8 +1058,8 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
       d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${Z.MON[m]} visieren" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
         <div style="font-size:18px;font-weight:600">${Z.MON[m]} ${y} visieren</div>
-        <div style="display:flex;flex-direction:column;gap:5px">${zl('Gearbeitet', Z.hm(M.ist) || '0:00', true)}${zl('Soll', Z.hm(M.soll) || '0:00')}${zl('Monat', Z.hm(M.diff, true) || '0:00')}${korr}
-          <div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl('Saldo Ende ' + Z.MON[m], Z.hm(M.saldo1, true) || '0:00', true)}</div>${zl('Ferien übrig', Z.tg(M.ferien1) + ' T', true)}
+        <div style="display:flex;flex-direction:column;gap:5px">${zl('Gearbeitet', Z.hm(M.ist) || '0 Std.', true)}${zl('Soll', Z.hm(M.soll) || '0 Std.')}${zl('Monat', Z.hm(M.diff, true) || '0 Std.')}${korr}
+          <div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl('Saldo Ende ' + Z.MON[m], Z.hm(M.saldo1, true) || '0 Std.', true)}</div>${zl('Ferien übrig', Z.tg(M.ferien1) + ' T', true)}
           ${M.fehlt ? `<div style="color:#C0392B;font-size:12.5px">${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
           <a href="/zeit-live-v1.html?v=monat&d=${mo}" style="font-size:13px;color:#323E4E">Tage ansehen</a></div>
         <div id="kgMfE" style="display:none;flex-direction:column;gap:6px"><label style="font-size:13px">Was stimmt nicht?<textarea id="kgMfT" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:15px;border:1px solid #D9DEE3;border-radius:8px;padding:8px;margin-top:4px"></textarea></label>

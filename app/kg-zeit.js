@@ -41,7 +41,9 @@
   Z.montag = d => { const x = Z.add(d, -((d.getDay() + 6) % 7)); x.setHours(0, 0, 0, 0); return x; };
   Z.kw = d => { const t = new Date(d); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7); const j = new Date(t.getFullYear(), 0, 4); return 1 + Math.round(((t - j) / 864e5 - 3 + (j.getDay() + 6) % 7) / 7); };
   // Minuten → «8:45», mit vz «+1:15» / «−0:30»
-  Z.hm = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const neg = m < 0, a = Math.abs(m), s = `${Math.floor(a / 60)}:${pad(a % 60)}`; return neg ? '−' + s : vz && a ? '+' + s : s; };
+  // Stunden und Minuten immer ausgeschrieben (2026-12-15): «8 Std. 45 Min.», «8 Std.», «45 Min.»; Uhrzeiten bleiben «07:15» (Z.tt)
+  Z.std = a => { const h = Math.floor(a / 60), mi = a % 60; return h && mi ? `${h} Std. ${mi} Min.` : mi ? `${mi} Min.` : `${h} Std.`; };
+  Z.hm = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const neg = m < 0, a = Math.abs(m), s = Z.std(a); return neg ? '−' + s : vz && a ? '+' + s : s; };
   Z.tm = t => t ? +String(t).slice(0, 2) * 60 + +String(t).slice(3, 5) : null;   // '07:15:00' → 435
   Z.tt = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
   Z.tg = n => { const r = Math.round(n * 100) / 100; return String(r).replace('.', ','); };   // Ferientage «14,5»
@@ -294,10 +296,10 @@ tfoot td{font-weight:600;border-top:1px solid #C9CED4}
 </style></head><body>
 <div class="kopf"><div><h1>Jahresabschluss ${y}</h1><b>${esc(Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
 <table><thead><tr><th>Monat</th><th>Soll</th><th>Gearbeitet</th><th>Abwesend</th><th>Korrektur</th><th>+/−</th><th>Saldo</th><th>Ferien bez.</th><th>Ferien Rest</th></tr></thead><tbody>
-${M.map((m, i) => `<tr><td>${MON[i]}</td><td>${Z.hm(m.soll)}</td><td>${Z.hm(m.ist)}</td><td>${Z.hm(m.gut)}</td><td>${m.korr ? Z.hm(m.korr, true) : ''}</td><td>${Z.hm(m.diff + m.korr, true) || '0:00'}</td><td>${Z.hm(m.saldo1, true) || '0:00'}</td><td>${Z.tg(m.fer)}</td><td>${Z.tg(m.ferien1)}</td></tr>`).join('')}
-</tbody><tfoot><tr><td>Total</td><td>${Z.hm(s('soll'))}</td><td>${Z.hm(s('ist'))}</td><td>${Z.hm(s('gut'))}</td><td>${s('korr') ? Z.hm(s('korr'), true) : ''}</td><td>${Z.hm(s('diff') + s('korr'), true) || '0:00'}</td><td></td><td>${Z.tg(s('fer'))}</td><td></td></tr></tfoot></table>
-<div class="box"><div><span>Saldo Vorjahr / Start</span><b>${Z.hm(v0.saldo, true) || '0:00'}</b></div><div><span>Ferien Vorjahr / Start</span><b>${Z.tg(v0.ferien)} T</b></div>
-<div><span>Übertrag Saldo auf ${y + 1}</span><b>${Z.hm(saldo, true) || '0:00'}</b></div><div><span>Übertrag Ferien auf ${y + 1}</span><b>${Z.tg(rest)} T</b></div></div>
+${M.map((m, i) => `<tr><td>${MON[i]}</td><td>${Z.hm(m.soll)}</td><td>${Z.hm(m.ist)}</td><td>${Z.hm(m.gut)}</td><td>${m.korr ? Z.hm(m.korr, true) : ''}</td><td>${Z.hm(m.diff + m.korr, true) || '0 Std.'}</td><td>${Z.hm(m.saldo1, true) || '0 Std.'}</td><td>${Z.tg(m.fer)}</td><td>${Z.tg(m.ferien1)}</td></tr>`).join('')}
+</tbody><tfoot><tr><td>Total</td><td>${Z.hm(s('soll'))}</td><td>${Z.hm(s('ist'))}</td><td>${Z.hm(s('gut'))}</td><td>${s('korr') ? Z.hm(s('korr'), true) : ''}</td><td>${Z.hm(s('diff') + s('korr'), true) || '0 Std.'}</td><td></td><td>${Z.tg(s('fer'))}</td><td></td></tr></tfoot></table>
+<div class="box"><div><span>Saldo Vorjahr / Start</span><b>${Z.hm(v0.saldo, true) || '0 Std.'}</b></div><div><span>Ferien Vorjahr / Start</span><b>${Z.tg(v0.ferien)} T</b></div>
+<div><span>Übertrag Saldo auf ${y + 1}</span><b>${Z.hm(saldo, true) || '0 Std.'}</b></div><div><span>Übertrag Ferien auf ${y + 1}</span><b>${Z.tg(rest)} T</b></div></div>
 <div class="unt"><div>Büro${ab ? `: abgeschlossen am ${Z.datum(String(ab.buero_am).slice(0, 10))}` : ''}</div><div>Mitarbeiter/in «Stimmt so»${ab && ab.ma_am ? `: ${esc(ab.ma_name || '')}, ${Z.datum(String(ab.ma_am).slice(0, 10))}` : ''}</div></div>
 </body></html>`;
   };
