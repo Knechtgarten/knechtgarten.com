@@ -14,11 +14,11 @@
   const PW = 'autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"';
   const pad = n => String(n).padStart(2, '0');
   // Zeit als «8 h 24», «+0 h 21», «−3 h 24»
-  const hh = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const a = Math.abs(m), s = `${Math.floor(a / 60)} h ${pad(a % 60)}`; return m < 0 ? '−' + s : vz && m > 0 ? '+' + s : s; };
+  const hh = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const a = Math.abs(m), s = window.KGZeit?.std ? window.KGZeit.std(a) : `${Math.floor(a / 60)} Std. ${a % 60} Min.`; return m < 0 ? '−' + s : vz && m > 0 ? '+' + s : s; };
   // Eingabe → Minuten: «2:30», «2 h 30», «-8h24», «1.5» (Std.), «15 T 7:54» (T = Tagessoll)
   const pm = v => { let t = String(v ?? '').trim().toLowerCase().replace(/−/g, '-'); if(!t) return 0; const neg = t.startsWith('-'); t = t.replace(/^[+-]\s*/, ''); let tage = 0;
     const mt = t.match(/^(\d+(?:[.,]\d+)?)\s*t(?:ag|age)?(?![a-z])\s*(.*)$/); if(mt){ tage = parseFloat(mt[1].replace(',', '.')); t = mt[2].trim(); }
-    let m = 0; if(t){ const x = t.match(/^(\d+)\s*(?:h|std\.?|:)\s*(\d{1,2})?\s*(?:min)?$/); if(x) m = +x[1] * 60 + (+x[2] || 0); else if(/^\d+(?:[.,]\d+)?$/.test(t)) m = Math.round(parseFloat(t.replace(',', '.')) * 60); else return null; }
+    let m = 0; if(t){ const x = t.match(/^(\d+)\s*(?:h|std\.?|:)\s*(?:(\d{1,2})\s*(?:min\.?)?)?$/), y = t.match(/^(\d+)\s*min\.?$/); if(x) m = +x[1] * 60 + (+x[2] || 0); else if(y) m = +y[1]; else if(/^\d+(?:[.,]\d+)?$/.test(t)) m = Math.round(parseFloat(t.replace(',', '.')) * 60); else return null; }
     const r = Math.round(tage * window.KGZeit.STD + m); return neg ? -r : r; };
   const zahl = v => { const n = parseFloat(String(v ?? '').trim().replace(/−/g, '-').replace(',', '.').replace(/\s*t(age)?$/i, '')); return isNaN(n) ? null : n; };
   const tt = t => t ? String(t).slice(0, 5) : '';
@@ -127,12 +127,12 @@
   async function jahrDialog(y){ const Z = window.KGZeit, { D } = await jahrDaten(y), P = jahrPruef(D, S.id, y), d = document.getElementById('kgZk'); if(!d) return;
     const m = document.createElement('div'); m.className = 'zk-mod';
     m.innerHTML = `<div class="zk-modin"><h3 style="margin:0 0 10px;font-size:16px">${y} abschliessen · ${esc(S.namen.get(S.id) || '')}</h3>
-      <div style="display:grid;grid-template-columns:auto auto;gap:4px 18px;font-size:13.5px;margin-bottom:10px"><span class="zk-muted">Saldo 31.12.</span><b>${hh(P.saldo, true) || '0 h 00'}</b>
+      <div style="display:grid;grid-template-columns:auto auto;gap:4px 18px;font-size:13.5px;margin-bottom:10px"><span class="zk-muted">Saldo 31.12.</span><b>${hh(P.saldo, true) || '0 Std.'}</b>
         <span class="zk-muted">Ferien-Rest</span><b style="${P.ferienHoch ? 'color:#B0452F' : ''}">${Z.tg(P.ferien)} T${P.ferienHoch ? ` <span style="font-weight:500">(über ${Z.tg(P.gF)} T – Ferien einplanen)</span>` : ''}</b></div>
       ${P.offen.length ? `<div style="color:#B0452F;font-size:13px;margin-bottom:10px">Noch nicht visiert: <b>${monKurz(P.offen)}</b>. Zuerst alle Monate visieren lassen, dann abschliessen.</div>` : ''}
       ${!P.offen.length && P.fehlt ? `<div style="color:#9A6B00;font-size:13px;margin-bottom:10px">${P.fehlt} Arbeitstag${P.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
       ${!P.offen.length && P.ueber ? `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px;background:#F5F7F9;border-radius:7px;padding:8px 10px"><input type="checkbox" name="j_ausz">
-        Überzeit über ${hh(P.gU)} auszahlen: <input name="j_std" value="${hh(P.ueber)}" ${PW} style="width:90px;text-align:right"> <span class="zk-muted">(gebucht heute, Saldo neu ${hh(P.gU, true)})</span></label>` : ''}
+        Überzeit über ${hh(P.gU)} auszahlen: <input name="j_std" value="${hh(P.ueber)}" ${PW} style="width:140px;text-align:right"> <span class="zk-muted">(gebucht heute, Saldo neu ${hh(P.gU, true)})</span></label>` : ''}
       ${!P.offen.length ? `<div class="zk-muted" style="font-size:12px;margin-bottom:12px">Saldo und Ferien gehen aufs ${y + 1}. Danach kann ${y} nicht mehr geändert werden. ${esc(vorname())} bestätigt den Abschluss im Tool.</div>` : ''}
       <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="zk-btn gh" data-zkmod="zu">${P.offen.length ? 'Schliessen' : 'Abbrechen'}</button>${P.offen.length ? '' : `<button type="button" class="zk-btn" data-zkmod="ok">${y} abschliessen</button>`}</div></div>`;
     d.appendChild(m);
@@ -149,7 +149,7 @@
   async function ausPruef(){ const Z = window.KGZeit, aus = ausDat(), y = +aus.slice(0, 4), { D } = await jahrDaten(y), V = Z.verlauf(D, S.id, aus), s = Z.stand(V, aus), erst = erstMonat(V), r = { D, V, offen: [], saldo: Math.round(s.saldo), ferien: Math.round(s.ferien * 100) / 100 };
     if(erst) for(let m = erst; m <= aus.slice(0, 7) + '-01'; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1))) if(Z.monStatus(D, S.id, V, m).s !== 'best') r.offen.push(m);
     return r; }
-  const ausRegel = (A, Z) => [A.saldo_min ? `Überzeit ${hh(A.saldo_min, true)} ${ART[A.ueber_art] || ''}` : 'Überzeit 0 h 00', +A.ferien ? `Ferien ${+A.ferien > 0 ? '+' : ''}${Z.tg(+A.ferien)} T ${ART[A.ferien_art] || ''}` : 'Ferien 0 T'].join(' · ');
+  const ausRegel = (A, Z) => [A.saldo_min ? `Überzeit ${hh(A.saldo_min, true)} ${ART[A.ueber_art] || ''}` : 'Überzeit 0 Std.', +A.ferien ? `Ferien ${+A.ferien > 0 ? '+' : ''}${Z.tg(+A.ferien)} T ${ART[A.ferien_art] || ''}` : 'Ferien 0 T'].join(' · ');
   function austrittHtml(){ const Z = window.KGZeit, aus = ausDat(), h = Z.heute(); if(!aus && !S.aus) return ''; const A = S.aus;
     const inhalt = A ? `<span style="color:#2F6B3E">✓ abgeschlossen ${Z.datum(String(A.buero_am).slice(0, 10))}</span> · ${esc(ausRegel(A, Z))} · ${A.ma_am ? `bestätigt ${Z.datum(String(A.ma_am).slice(0, 10))}` : 'wartet auf «Stimmt so»'}
         <button type="button" class="zk-ib" data-zka="ausblatt" title="Austrittsblatt drucken / PDF" aria-label="Austrittsblatt">${ic('drucken', 12)}</button> <button type="button" class="zk-ib danger" data-zka="ausweg" title="Austrittsabschluss aufheben" aria-label="Aufheben">${ic('trash', 12)}</button>`
@@ -163,7 +163,7 @@
     m.innerHTML = `<div class="zk-modin" style="width:min(560px,94vw)"><h3 style="margin:0 0 10px;font-size:16px">Austritt ${Z.datum(aus)} abschliessen · ${esc(S.namen.get(S.id) || '')}</h3>${(S.schl || []).length ? `<div class="chip rot" style="display:inline-block;margin-bottom:10px">Schlüssel noch nicht zurück: ${esc(S.schl.join(', '))}</div>` : ''}
       ${P.offen.length ? `<div style="color:#B0452F;font-size:13px;margin-bottom:12px">Noch nicht visiert: <b>${monKurz(P.offen)}</b>. Zuerst alle Monate bis zum Austritt visieren lassen (der Austrittsmonat geht ab dem Tag nach dem Austritt).</div>`
       : `<div style="display:grid;grid-template-columns:150px 110px 1fr;gap:8px 12px;align-items:center;font-size:13.5px;margin-bottom:12px">
-        <span class="zk-muted">Überzeit am Austritt</span><b>${hh(P.saldo, true) || '0 h 00'}</b><span>${wahl('a_ueber', P.saldo)}</span>
+        <span class="zk-muted">Überzeit am Austritt</span><b>${hh(P.saldo, true) || '0 Std.'}</b><span>${wahl('a_ueber', P.saldo)}</span>
         <span class="zk-muted">Ferien am Austritt</span><b>${P.ferien > 0 ? '+' : ''}${Z.tg(P.ferien)} T</b><span>${wahl('a_fer', P.ferien)}</span></div>
       <div class="zk-muted" style="font-size:12px;margin-bottom:12px">Gebucht wird je eine Korrektur, danach stehen beide auf 0. Auszahlung oder Abzug in der Lohnabrechnung machst du wie gewohnt. Das Austrittsdatum ist danach fest; ${esc(vorname())} bestätigt im Tool mit «Stimmt so».</div>`}
       <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="zk-btn gh" data-zkmod="zu">${P.offen.length ? 'Schliessen' : 'Abbrechen'}</button>${P.offen.length ? '' : '<button type="button" class="zk-btn" data-zkmod="ok">Austritt abschliessen</button>'}</div></div>`;
@@ -180,7 +180,7 @@
       m.remove(); S.dirty = true; toast('Austritt abgeschlossen.'); await neu(); }); }
   async function austrittBlatt(){ const Z = window.KGZeit, A = S.aus, aus = A.datum, y = +aus.slice(0, 4), { D } = await jahrDaten(y), V = Z.verlauf(D, S.id, aus), b = D.benutzer.get(S.id) || {}, erst = erstMonat(V) || `${y}-01-01`;
     const ms = []; for(let m = erst > `${y}-01-01` ? erst : `${y}-01-01`; m <= aus.slice(0, 7) + '-01'; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1))) ms.push(m);
-    const rows = ms.map(m => { const M = Z.monat(D, S.id, V, +m.slice(0, 4), +m.slice(5, 7) - 1); return `<tr><td>${Z.MON[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</td><td>${hh(M.soll)}</td><td>${hh(M.ist)}</td><td>${M.gut ? hh(M.gut) : ''}</td><td>${M.korr ? hh(M.korr, true) : ''}</td><td>${hh(M.diff + M.korr, true) || '0 h 00'}</td><td>${hh(M.saldo1, true) || '0 h 00'}</td><td>${Z.tg(M.ferien1)} T</td></tr>`; }).join('');
+    const rows = ms.map(m => { const M = Z.monat(D, S.id, V, +m.slice(0, 4), +m.slice(5, 7) - 1); return `<tr><td>${Z.MON[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</td><td>${hh(M.soll)}</td><td>${hh(M.ist)}</td><td>${M.gut ? hh(M.gut) : ''}</td><td>${M.korr ? hh(M.korr, true) : ''}</td><td>${hh(M.diff + M.korr, true) || '0 Std.'}</td><td>${hh(M.saldo1, true) || '0 Std.'}</td><td>${Z.tg(M.ferien1)} T</td></tr>`; }).join('');
     const w = t => ART[t] || '–';
     return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Austritt – ${esc(Z.name(b))}</title><style>@page{size:A4 portrait;margin:16mm 14mm}body{font:10.5pt/1.4 Arial,Helvetica,sans-serif;color:#323E4E;margin:0}h1{font-size:16pt;font-weight:600;margin:0 0 2px}
 .kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #323E4E;padding-bottom:6px;margin-bottom:12px}.kopf small{color:#8B9097}table{width:100%;border-collapse:collapse;font-size:9.5pt}th{text-align:right;font-weight:600;color:#8B9097;border-bottom:1px solid #C9CED4;padding:4px}
@@ -188,7 +188,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
 .unt{margin-top:28px;display:grid;grid-template-columns:1fr 1fr;gap:30px;font-size:9.5pt}.unt div{border-top:1px solid #323E4E;padding-top:4px}</style></head><body>
 <div class="kopf"><div><h1>Austritt ${Z.datum(aus)}</h1><b>${esc(b.name_dokumente || Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
 <table><thead><tr><th>Monat</th><th>Soll</th><th>Gearbeitet</th><th>Abwesend</th><th>Korrektur</th><th>+/−</th><th>Saldo</th><th>Ferien Rest</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="box"><div><span>Überzeit am Austritt</span><b>${hh(A.saldo_min, true) || '0 h 00'}</b></div><div><span>Regelung</span><b>${A.saldo_min ? w(A.ueber_art) : '–'}</b></div>
+<div class="box"><div><span>Überzeit am Austritt</span><b>${hh(A.saldo_min, true) || '0 Std.'}</b></div><div><span>Regelung</span><b>${A.saldo_min ? w(A.ueber_art) : '–'}</b></div>
 <div><span>Ferien am Austritt</span><b>${Z.tg(+A.ferien)} T</b></div><div><span>Regelung</span><b>${+A.ferien ? w(A.ferien_art) : '–'}</b></div></div>${(S.schl || []).length ? `<p style="margin-top:14px;color:#B0452F"><b>Schlüssel noch nicht zurück:</b> ${esc(S.schl.join(', '))}</p>` : ''}
 <div class="unt"><div>Büro: abgeschlossen am ${Z.datum(String(A.buero_am).slice(0, 10))}</div><div>Mitarbeiter/in «Stimmt so»${A.ma_am ? `: ${esc(A.ma_name || '')}, ${Z.datum(String(A.ma_am).slice(0, 10))}` : ''}</div></div></body></html>`; }
   const vorname = () => String(S.namen.get(S.id) || '').split(' ')[0];
@@ -203,7 +203,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
   // ---------- Kopf ----------
   function kopf(){ const Z = window.KGZeit, i = S.liste.indexOf(S.id), st = S.V ? Z.stand(S.V, Z.heute()) : null;
     const mon = !S.V ? '' : S.tab === 'monat' ? `<div style="display:flex;align-items:center;gap:6px"><button type="button" class="zk-rund" data-zkm="-1" aria-label="Vormonat">‹</button><b style="font-size:15px;min-width:130px;text-align:center">${Z.MON[+S.monat.slice(5, 7) - 1]} ${S.monat.slice(0, 4)}</b><button type="button" class="zk-rund" data-zkm="1" aria-label="Nächster Monat">›</button></div>`
-      : `<span style="font-size:13px" class="zk-muted">Saldo heute <b style="color:#323E4E">${S.V.anker.datum ? hh(st.saldo, true) || '0 h 00' : '–'}</b> · Ferien <b style="color:#323E4E">${Z.tg(st.ferien)} T</b></span>`;
+      : `<span style="font-size:13px" class="zk-muted">Saldo heute <b style="color:#323E4E">${S.V.anker.datum ? hh(st.saldo, true) || '0 Std.' : '–'}</b> · Ferien <b style="color:#323E4E">${Z.tg(st.ferien)} T</b></span>`;
     return `<div class="zk-k"><h2>Zeitkonto · ${esc(S.namen.get(S.id) || '')}</h2>
       <div class="zk-tabs"><button type="button" data-zkt="monat" class="${S.tab === 'monat' ? 'on' : ''}">Monat</button><button type="button" data-zkt="konto" class="${S.tab === 'konto' ? 'on' : ''}">Konto</button></div>${mon}
       <div style="flex:1"></div>${S.liste.length > 1 ? `<button type="button" class="zk-lk" data-zkp="-1" ${i <= 0 ? 'disabled' : ''}>‹ Vorherige Person</button><button type="button" class="zk-lk" data-zkp="1" ${i < 0 || i >= S.liste.length - 1 ? 'disabled' : ''}>Nächste Person ›</button>` : ''}
@@ -253,8 +253,8 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     if(kAlt.length){ rows += `<tr class="sec"><td colspan="11">Korrekturen zu Tagen früherer Monate · zählen in diesem Monat</td></tr>`; kAlt.forEach(kZeile); }
     if(kAllg.length || S.form === 'korr'){ rows += `<tr class="sec"><td colspan="11">Allgemeine Korrekturen · an keinen Tag gebunden</td></tr>`; kAllg.forEach(kZeile);
       if(S.form === 'korr') rows += korrForm(fx ? Z.heute() : (h >= a && h <= e ? h : e < h ? e : a), null); }
-    const fuss = `<div class="zk-fuss"><span>Soll <b>${hh(M.soll) || '0 h 00'}</b></span><span>Gearbeitet <b>${hh(M.ist) || '0 h 00'}</b></span>${M.gut ? `<span>Ferien/Krank angerechnet <b>${hh(M.gut)}</b></span>` : ''}
-      ${M.korr ? `<span>Korrekturen <b>${hh(M.korr, true)}</b></span>` : ''}<span>Monat <b>${hh(M.diff + M.korr, true) || '0 h 00'}</b></span><span>Saldo Ende <b>${hh(M.saldo1, true) || '0 h 00'}</b></span><span>Ferien-Rest <b>${Z.tg(M.ferien1)} T</b></span>
+    const fuss = `<div class="zk-fuss"><span>Soll <b>${hh(M.soll) || '0 Std.'}</b></span><span>Gearbeitet <b>${hh(M.ist) || '0 Std.'}</b></span>${M.gut ? `<span>Ferien/Krank angerechnet <b>${hh(M.gut)}</b></span>` : ''}
+      ${M.korr ? `<span>Korrekturen <b>${hh(M.korr, true)}</b></span>` : ''}<span>Monat <b>${hh(M.diff + M.korr, true) || '0 Std.'}</b></span><span>Saldo Ende <b>${hh(M.saldo1, true) || '0 Std.'}</b></span><span>Ferien-Rest <b>${Z.tg(M.ferien1)} T</b></span>
       <div style="flex:1"></div>${M.fehlt ? `<span style="color:#B0452F;font-weight:600">${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag</span>` : ''}
       ${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, a) : '<span class="zk-muted">vor dem Monatsabschluss</span>'}
       ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}</div>`;
@@ -295,7 +295,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     let html = `<div class="zk-box"><div class="zk-bk zk-start"><h3>Start</h3><span class="zk-sw"${sTit}>${wahl('start', sEig, sEig ? b.zeit_start : sEff, 'wie Eintritt', visFest, 'Fest seit dem ersten Visum')}</span>
       <h3 style="margin-left:18px">Ende</h3><span class="zk-sw">${wahl('ende', eEig, eEig ? b.zeit_ende : eEff, 'wie Austritt', endeFest, 'Fest seit dem Austrittsabschluss')}</span>
       <div style="flex:1"></div>
-      <label class="zk-muted" style="font-size:13px" title="Stand am Starttag (aus der Zeit davor)">Startsaldo Überzeit ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 h 00' : '', '0 h 00', 96)}</label>
+      <label class="zk-muted" style="font-size:13px" title="Stand am Starttag (aus der Zeit davor)">Startsaldo Überzeit ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 Std.' : '', '0 Std.', 96)}</label>
       <label class="zk-muted" style="font-size:13px" title="Stand am Starttag (aus der Zeit davor)">Startsaldo Ferien ${inp('st_fer', s0 ? Z.tg(+s0.ferien_tage) + ' T' : '', '0 T', 70)}</label>
       ${startFest ? `<span class="zk-muted" title="Fest seit dem ersten Visum – Änderungen als allgemeine Korrektur" style="display:inline-flex">${ic('lock', 13)}</span>` : ''}</div></div>`;
     // Pensum & Ferien
@@ -324,8 +324,8 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const erst = erstMonat(V), y0 = Math.min(cy, erst ? +erst.slice(0, 4) : cy, ...ab.map(x => x.jahr));
     let html = `<div class="zk-box"><div class="zk-bk"><h3>Abschlüsse</h3><span class="zk-muted" style="font-size:12.5px">nach Jahr · neuestes oben · Klick auf das Jahr klappt auf</span></div>` + austrittHtml();
     for(let y = cy; y >= y0; y--){ const a = ab.find(x => x.jahr === y), auf = S.auf.has(y), st = Z.stand(V, h);
-      const sum = a ? `Jahresabschluss <span style="color:#2F6B3E">✓ ${Z.datum(String(a.buero_am || `${y + 1}-01-01`).slice(0, 10))}</span> · Übertrag <b>${hh(a.saldo_min, true) || '0 h 00'}</b> und <b>${Z.tg(+a.ferien_rest)} T</b>${a.ma_am ? ` · bestätigt von ${esc(a.ma_name || vorname())}` : ' · Bestätigung offen'}`
-        : y === cy ? `läuft · Saldo heute <b>${V.anker.datum ? hh(st.saldo, true) || '0 h 00' : '–'}</b> · Ferien-Rest <b>${Z.tg(st.ferien)} T</b>` : '<span style="color:#B0452F">noch nicht abgeschlossen</span>';
+      const sum = a ? `Jahresabschluss <span style="color:#2F6B3E">✓ ${Z.datum(String(a.buero_am || `${y + 1}-01-01`).slice(0, 10))}</span> · Übertrag <b>${hh(a.saldo_min, true) || '0 Std.'}</b> und <b>${Z.tg(+a.ferien_rest)} T</b>${a.ma_am ? ` · bestätigt von ${esc(a.ma_name || vorname())}` : ' · Bestätigung offen'}`
+        : y === cy ? `läuft · Saldo heute <b>${V.anker.datum ? hh(st.saldo, true) || '0 Std.' : '–'}</b> · Ferien-Rest <b>${Z.tg(st.ferien)} T</b>` : '<span style="color:#B0452F">noch nicht abgeschlossen</span>';
       html += `<div class="jahr" data-zka="jahr:${y}"><b style="width:64px">${auf ? '▾' : '›'} ${y}</b><span class="zk-muted">${sum}</span></div>`;
       if(auf) html += S.jahrHtml[y] || `<div class="zk-bf zk-muted">Lädt …</div>`; }
     return html + '</div>'; }
@@ -334,9 +334,9 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     for(let m = bis; m >= von; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1))) ms.push(m);
     let rows = ms.map(m => { const M = Z.monat(D, id, V, y, +m.slice(5, 7) - 1), vorbei = monVorbei(m), st = vorbei && erst && m >= erst ? Z.monStatus(D, id, V, m) : null;
       return `<tr><td style="padding-left:30px"><b>${Z.MON[+m.slice(5, 7) - 1]}</b></td><td class="r">${hh(M.soll)}</td><td class="r">${hh(M.ist)}</td><td class="r">${M.gut ? hh(M.gut) : ''}</td><td class="r">${M.korr || M.korrF ? `<button type="button" class="zk-lk" data-zka="oeffne:${m}" title="${esc(M.korrL.map(k => (k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein') + ': ' + k.notiz).join(' · '))} – Monatsblatt öffnen" style="text-decoration:underline dotted">${M.korr ? hh(M.korr, true) : ''}${M.korrF ? ` ${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T` : ''}</button>` : ''}</td><td class="r">${hh(M.diff + M.korr, true)}</td>
-        <td class="r"><b>${hh(M.saldo1, true) || '0 h 00'}</b></td><td class="r">${Z.tg(M.ferien1)} T</td><td>${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, m) : ''}${M.fehlt && vorbei ? ` <span class="flag" style="color:#B0452F">${M.fehlt} fehlt</span>` : ''}</td>
+        <td class="r"><b>${hh(M.saldo1, true) || '0 Std.'}</b></td><td class="r">${Z.tg(M.ferien1)} T</td><td>${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, m) : ''}${M.fehlt && vorbei ? ` <span class="flag" style="color:#B0452F">${M.fehlt} fehlt</span>` : ''}</td>
         <td style="text-align:right">${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="visum:${m}">Zum Visieren</button> ` : ''}<button type="button" class="zk-lk" data-zka="oeffne:${m}">öffnen</button></td></tr>`; }).join('');
-    const jab = a ? `<span style="color:#2F6B3E">✓ abgeschlossen</span> · Saldo ${hh(a.saldo_min, true) || '0 h 00'} · Ferien ${Z.tg(+a.ferien_rest)} T ${a.ma_am ? `· bestätigt ${Z.datum(String(a.ma_am).slice(0, 10))}` : '· wartet auf «Stimmt so» (Handy)'}
+    const jab = a ? `<span style="color:#2F6B3E">✓ abgeschlossen</span> · Saldo ${hh(a.saldo_min, true) || '0 Std.'} · Ferien ${Z.tg(+a.ferien_rest)} T ${a.ma_am ? `· bestätigt ${Z.datum(String(a.ma_am).slice(0, 10))}` : '· wartet auf «Stimmt so» (Handy)'}
         <button type="button" class="zk-ib" data-zka="blatt:${y}" title="Jahresblatt drucken / PDF" aria-label="Jahresblatt">${ic('drucken', 12)}</button> <button type="button" class="zk-ib danger" data-zka="jweg:${a.id}" title="Abschluss aufheben" aria-label="Abschluss aufheben">${ic('trash', 12)}</button>`
       : ausDat() && +ausDat().slice(0, 4) === y ? '<span class="zk-muted">kein Jahresabschluss nötig – Austritt (oben)</span>'
       : y < cy ? (() => { const P = jahrPruef(D, id, y); return `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="jahrab:${y}">${y} abschliessen …</button> `
