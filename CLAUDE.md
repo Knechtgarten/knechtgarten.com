@@ -7,7 +7,7 @@ Jedes neue Tool übernimmt diesen Stil – nichts neu erfinden.
 ## Pflicht in jeder Seite (`<head>`, direkt nach `<meta charset>`)
 ```html
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=146"></script>
+<script src="/kg-stil.js?v=147"></script>
 ```
 - `kg-pw-schutz.js`: hält Passwort-Manager (Dashlane …) von allen Feldern ausser dem Login fern.
 - `kg-stil.js`: gemeinsame Icons und Knopfstil (siehe unten).
@@ -37,6 +37,10 @@ Jedes neue Tool übernimmt diesen Stil – nichts neu erfinden.
   Tool-Konfiguration ist ein normaler Reiter (z. B. «Vorlagen & Berechnung»), Firmenweites gehört in die Verwaltung.
   Weisse zweite Zeile nur für Werkzeuge der aktuellen Seite (Filter, Ansicht, Aktionen), nie für Navigation.
 - Tool-Icons nur über `KG.toolIcon('pend', 26)`; Farbe = Palette Stufe 2. Mailassistent/Dokumentensuche haben kein eigenes Tool-Icon.
+
+## Erklärfilme
+- `anleitung-live-v1.html?f=zeit` spielt die echte Seite mit erfundenen Daten ab (`kg-film.js`), Drehbücher in `kg-filme.js`. Ohne Anmeldung, darum nie echte Namen.
+- Ändern sich Knöpfe, Klassen oder Abläufe einer Seite mit Film: Drehbuch anpassen und den Film einmal ganz durchlaufen lassen. Knopf im Tool: `frage`-Icon, Link auf den Film.
 
 ## Farben
 Knechtgarten-Farbkonzept (Skill «knechtgarten-farbkonzept»): `#323E4E` Hauptfarbe, `#F5F7F9` Hintergrund,
