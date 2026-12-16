@@ -243,14 +243,14 @@
   Z.kurz = n => /^unbezahlt/i.test(String(n || '')) ? 'Unbez. Urlaub' : n;   // mittellang, wenn der ganze Name nicht passt
   Z.abk = n => { const t = String(n || ''); return /^unbezahlt/i.test(t) ? 'UU' : /^ferien/i.test(t) ? 'F' : /^krank/i.test(t) ? 'K' : /^unfall/i.test(t) ? 'U' : /^frei/i.test(t) ? 'Fr' : /^schul/i.test(t) ? 'S' : /^milit/i.test(t) ? 'M' : t.slice(0, 2); };
 
-  // Stempelkarte (Monat) als druckbares Blatt → im Druckfenster «Als PDF speichern»
+  // Monatskarte (Monat) als druckbares Blatt → im Druckfenster «Als PDF speichern»
   Z.stempelkarte = (D, id, V, y, m) => {
     const M = Z.monat(D, id, V, y, m), b = D.benutzer.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const zeile = t => { const r = t.r, we = !t.basis && !r && !t.abs.length;
       const abw = [t.fei ? 'Feiertag: ' + t.fei : '', t.u50 ? t.u50n : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + ' halber Tag' : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
       return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}"><td>${Z.tagTxt(t.d)}</td><td>${r && r.beginn ? r.beginn.slice(0, 5) : r ? esc(Z.zeitTxt(r)) : ''}</td><td>${r && r.ende ? r.ende.slice(0, 5) : ''}</td><td>${r && r.beginn ? Z.hm(r.znueni_min) : ''}</td><td>${r && r.beginn ? Z.hm(r.mittag_min) : ''}</td>`
         + `<td class="r">${r ? Z.hm(t.ist) : ''}</td><td class="r">${t.soll ? Z.hm(t.soll) : ''}</td><td class="r">${t.diff ? Z.hm(t.diff, true) : ''}</td><td>${t.fehlt ? 'fehlt · ' : ''}${esc(abw)}</td></tr>`; };
-    return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Stempelkarte ${MON[m]} ${y} – ${esc(Z.name(b))}</title><style>
+    return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Monatskarte ${MON[m]} ${y} – ${esc(Z.name(b))}</title><style>
 @page{size:A4 portrait;margin:14mm 12mm}
 body{font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:#323E4E;margin:0}
 h1{font-size:16pt;font-weight:600;margin:0 0 2px}
@@ -267,7 +267,7 @@ tr.fehlt td{color:#9A3B2E}
 .sum b{font-variant-numeric:tabular-nums}
 .fuss{margin-top:18px;font-size:8pt;color:#8B9097}
 </style></head><body>
-<div class="kopf"><div><h1>Stempelkarte ${MON[m]} ${y}</h1><b>${esc(Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
+<div class="kopf"><div><h1>Monatskarte ${MON[m]} ${y}</h1><b>${esc(Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
 <table><thead><tr><th>Tag</th><th>Beginn</th><th>Ende</th><th>Znüni</th><th>Mittag</th><th class="r">Ist</th><th class="r">Soll</th><th class="r">+/−</th><th>Abwesenheit · Notiz</th></tr></thead>
 <tbody>${M.tage.filter(t => !t.aus).map(zeile).join('')}</tbody></table>
 <div class="sum">
