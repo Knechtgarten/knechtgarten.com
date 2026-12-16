@@ -217,6 +217,8 @@
       || (v.ferien_bezogen != null && Math.abs(Math.round(M.fer * 100) / 100 - +v.ferien_bezogen) > .011); };
   // Monatsabschluss (2026-12-10): Büro gibt frei (zeit_monat) → Mitarbeiter bestätigt (zeit_visum). Status für Monatsliste/Kachel.
   Z.monRow = (D, id, m) => (D.mon.get(id) || []).find(x => x.monat === m) || null;
+  // Monat zu (2026-12-16): visiert, oder zum Visieren draussen und noch kein «Stimmt nicht» – die DB sperrt dann Zeiten, Korrekturen, Absenzen und Pensum (zeit_monate_zu)
+  Z.monZu = (D, id, m) => { const r = Z.monRow(D, id, m); return !!Z.letztesVisum(D, id, m) || !!(r && r.frei_am && !r.einwand); };
   Z.monStatus = (D, id, V, m) => { const v = Z.letztesVisum(D, id, m), r = Z.monRow(D, id, m);
     if(v && !Z.visumGeaendert(D, id, V, m, v)) return { s: 'best', v, r };
     if(r && r.einwand) return { s: 'einwand', v, r };

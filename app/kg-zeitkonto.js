@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   const KG = window.KG = window.KG || {};
-  const ZEIT_JS = '/kg-zeit.js?v=20';
+  const ZEIT_JS = '/kg-zeit.js?v=21';
   let S = null;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ic = (n, s) => (KG.icon ? KG.icon(n, s || 14) : '');
@@ -110,8 +110,8 @@
     try { const { data } = await sb().from('planer_einsatz').select('beginn,ende,titel,art').in('person_id', pids).neq('art', 'absenz').lt('beginn', Z.addS(e, 1) + 'T00:00:00').gt('ende', a + 'T00:00:00');
       (data || []).forEach(r => { for(let d = String(r.beginn).slice(0, 10); d <= String(r.ende).slice(0, 10) && d <= e; d = Z.addS(d, 1)){ if(d < a || (d === String(r.ende).slice(0, 10) && String(r.ende).slice(11, 13) === '00')) continue;
         if(!S.plan.has(d)) S.plan.set(d, []); const t = String(r.titel || '').trim(); if(t && !S.plan.get(d).includes(t)) S.plan.get(d).push(t); } }); } catch(e){ /* nur Anzeige */ } }
-  const fest = (D, m) => (D.visum.get(S.id) || []).some(v => v.monat === m) || (D.absch.get(S.id) || []).some(x => x.jahr >= +m.slice(0, 4));   // visiert = Trigger sperrt Tage/Korrekturen
-  const gesperrt = d => { if(!d) return false; const m = String(d).slice(0, 7) + '-01'; return (S.D.visum.get(S.id) || []).some(v => v.monat >= m) || (S.D.absch.get(S.id) || []).some(x => x.jahr >= +String(d).slice(0, 4)); };
+  const fest = (D, m) => window.KGZeit.monZu(D, S.id, m) || (D.absch.get(S.id) || []).some(x => x.jahr >= +m.slice(0, 4));   // visiert oder beim Mitarbeiter = Trigger sperrt Tage/Korrekturen
+  const gesperrt = d => { if(!d) return false; const m = String(d).slice(0, 7) + '-01'; return (S.D.visum.get(S.id) || []).some(v => v.monat >= m) || (S.D.mon.get(S.id) || []).some(r => r.monat >= m && r.frei_am && !r.einwand) || (S.D.absch.get(S.id) || []).some(x => x.jahr >= +String(d).slice(0, 4)); };
   const erstMonat = V => V.start ? [V.start, window.KGZeit.VISUM_AB].sort()[1].slice(0, 7) + '-01' : null;
   const ausDat = () => ((S && S.D && S.D.benutzer.get(S.id)) || {}).austritt || null;
   const monVorbei = m => { const h = window.KGZeit.heute(), a = ausDat(); return monEnde(m) < h || (!!a && a.slice(0, 7) === m.slice(0, 7) && a < h); };
@@ -198,8 +198,8 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
   const vorname = () => String(S.namen.get(S.id) || '').split(' ')[0];
   function statusTxt(st, m){ const Z = window.KGZeit, d = x => Z.datum(String(x).slice(0, 10)).replace(/\.\d{4}$/, '.'), h = Z.heute();
     if(!st) return '';
-    if(st.s === 'best') return `<span class="chip ok">✓ visiert ${d(st.v.am)} ${new Date(st.v.am).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
-    if(st.s === 'frei') return `<span class="chip blau">zum Visieren · wartet seit ${d(st.r.frei_am)}</span>`;
+    if(st.s === 'best') return `<span class="chip ok" title="vom Mitarbeiter visiert">✓ abgeschlossen ${d(st.v.am)} ${new Date(st.v.am).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
+    if(st.s === 'frei') return `<span class="chip blau">wartet auf Visum seit ${d(st.r.frei_am)}</span>`;
     if(st.s === 'einwand') return `<span class="chip rot" title="${esc(st.r.einwand)}">stimmt nicht: ${esc(st.r.einwand)}</span>`;
     if(st.s === 'geaendert') return '<span class="chip rot">nach Visum geändert</span>';
     const tg = Math.floor((new Date(h) - new Date(monEnde(m))) / 864e5); return `<span class="chip ${tg >= 5 ? 'rot' : 'grau'}">offen${tg >= 5 ? ` · seit ${tg} T` : ''}</span>`; }
@@ -222,7 +222,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const std = pm(v('k_std')), fer = v('k_fer') ? zahl(v('k_fer')) : 0, notiz = v('k_notiz'), datum = bezug ? Z.heute() : v('k_datum');
     if(std === null) return toast('Zeit als «+2 h 00», «−1:30» oder «1,5» eingeben.', true); if(fer === null) return toast('Ferientage als Zahl, z. B. −1.', true);
     if(!std && !fer) return toast('Zeit oder Ferientage eingeben.', true); if(!notiz) return toast('Bitte eine Notiz eingeben.', true); if(!datum) return toast('Bitte ein Datum wählen.', true);
-    if(gesperrt(datum)) return toast('Dieser Monat ist schon visiert – Korrektur mit heutigem Datum erfassen.', true);
+    if(gesperrt(datum)) return toast('Dieser Monat ist schon abgegeben – bitte im laufenden Monat erfassen.', true);
     if(S.V.anker.datum && datum < S.V.anker.datum) return toast(`Datum liegt vor dem Start (${Z.datum(S.V.anker.datum)}) und würde nicht zählen.`, true);
     const r = { benutzer_id: S.id, datum, art: 'korrektur', std_min: std, ferien_tage: fer, notiz, auszahlung: !!w.querySelector('[name="k_ausz"]')?.checked, bezug_datum: bezug || null };
     const { error } = await sb().from('zeit_korrektur').insert(r); if(error) return fehler(error);
@@ -234,7 +234,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const korrAlle = D.korr.get(id) || [], zuTag = new Map(); korrAlle.forEach(k => { if(k.art === 'korrektur' && k.bezug_datum){ const b = String(k.bezug_datum).slice(0, 10); if(!zuTag.has(b)) zuTag.set(b, []); zuTag.get(b).push(k); } });
     let rows = '';
     M.tage.forEach(t => { const s = t.d, wd = Z.pd(s).getDay(), we = wd === 0 || wd === 6, r = t.r;
-      if(S.edit === s){ rows += fx ? korrForm(Z.heute(), s) : tagForm(t); return; }
+      if(S.edit === s && !fx){ rows += tagForm(t); return; }
       const absN = t.abs.map(x => x.name + (x.anteil < 1 ? ` ½` : '')), plan = absN.length ? absN.join(', ') : (S.plan.get(s) || []).join(' · ');
       const zeit = !r ? (t.abs.length && !we ? '–' : '') : r.abwesend ? 'Abwesend' : r.beginn ? `${tt(r.beginn)} – ${tt(r.ende)}` : '';
       const fixT = r && r.fix ? (Z.FIX[r.fix] || r.fix) + (+r.fix_anteil < 1 ? ' halber Tag' : '') : '';
@@ -244,10 +244,10 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
         : r && r.erfasst_von && r.erfasst_von !== id ? '<span class="flag" style="color:#5B8DB8" title="Vom Büro eingetragen oder geändert">geändert</span>' : t.fei ? `<span class="flag zk-muted">${esc(t.fei)}</span>` : '';
       const notiz = [r && r.notiz, fixT, t.gut ? `angerechnet ${hh(t.gut)}` : '', ...kz.map(k => k.notiz)].filter(Boolean).join(' · ');
       const cls = t.fehlt ? 'fehlt' : t.konflikt || t.ohnePlan ? 'pruef' : we || t.fei ? 'we' : '';
-      const kannStift = !t.aus && !t.vor && (!we || r || fx);
+      const kannStift = !fx && !t.aus && !t.vor && (!we || r);
       rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hh(r.znueni_min || 0) : ''}</td><td class="r">${r && r.beginn ? hh(r.mittag_min || 0) : ''}</td>
         <td class="r">${r ? hh(t.ist) : ''}</td><td class="r">${t.soll ? hh(t.soll) : ''}</td><td class="r">${t.diff ? hh(t.diff, true) : ''}</td><td class="r" style="font-weight:600">${kTxt}${kWo}</td>
-        <td title="${esc(notiz)}" class="zk-muted">${esc(notiz)}</td><td>${flag}</td><td class="ak">${kannStift ? `<button type="button" class="zk-ib zk-hov" data-zka="tag:${s}" title="${fx ? 'Korrektur zu diesem Tag (Monat ist visiert)' : 'Zeiten ändern'}" aria-label="Tag bearbeiten">${ic('edit', 12)}</button>` : ''}</td></tr>`; });
+        <td title="${esc(notiz)}" class="zk-muted">${esc(notiz)}</td><td>${flag}</td><td class="ak">${kannStift ? `<button type="button" class="zk-ib zk-hov" data-zka="tag:${s}" title="Zeiten ändern" aria-label="Tag bearbeiten">${ic('edit', 12)}</button>` : ''}</td></tr>`; });
     const kL = M.korrL.slice();
     const kZeile = k => { const bv = Z.korrBest(D, id, k), was = k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein';
         rows += `<tr><td><b>${esc(was)}</b></td><td colspan="2" class="zk-muted">gebucht ${Z.datum(k.datum)}${k.erstellt_von && k.erstellt_von !== id ? ' · Büro' : ''}</td><td></td><td></td><td></td><td></td><td></td>
@@ -256,15 +256,16 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const kAlt = kL.filter(k => k.bezug_datum), kAllg = kL.filter(k => !k.bezug_datum);
     if(kAlt.length){ rows += `<tr class="sec"><td colspan="12">Korrekturen zu Tagen früherer Monate · zählen in diesem Monat</td></tr>`; kAlt.forEach(kZeile); }
     if(kAllg.length || S.form === 'korr'){ rows += `<tr class="sec"><td colspan="12">Allgemeine Korrekturen · an keinen Tag gebunden</td></tr>`; kAllg.forEach(kZeile);
-      if(S.form === 'korr') rows += korrForm(fx ? Z.heute() : (h >= a && h <= e ? h : e < h ? e : a), null); }
+      if(S.form === 'korr') rows += korrForm((h >= a && h <= e ? h : e < h ? e : a), null); }
     const fuss = `<div class="zk-fuss"><span>Soll <b>${hh(M.soll) || '0 Std.'}</b></span><span>Gearbeitet <b>${hh(M.ist) || '0 Std.'}</b></span>${M.gut ? `<span>Ferien/Krank angerechnet <b>${hh(M.gut)}</b></span>` : ''}
       ${M.korr ? `<span>Korrekturen <b>${hh(M.korr, true)}</b></span>` : ''}<span>Monat <b>${hh(M.diff + M.korr, true) || '0 Std.'}</b></span><span>Saldo Ende <b>${hh(M.saldo1, true) || '0 Std.'}</b></span><span>Ferien-Rest <b>${Z.tg(M.ferien1)} T</b></span>
       <div style="flex:1"></div>${M.fehlt ? `<span style="color:#B0452F;font-weight:600">${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag</span>` : ''}
       ${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, a) : '<span class="zk-muted">vor dem Monatsabschluss</span>'}
+      ${st && st.s === 'frei' ? `<button type="button" class="zk-btn gh" data-zka="zurueck:${a}" title="Solange ${esc(vorname())} noch nicht visiert hat">Zurückholen</button>` : ''}
       ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}</div>`;
     return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:16%"><col style="width:112px"><col style="width:74px"><col style="width:106px"><col style="width:108px"><col style="width:102px"><col style="width:108px"><col style="width:112px"><col><col style="width:96px"><col style="width:34px"></colgroup>
-      <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Znüni</th><th class="r">Mittag</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag (über den Stift)">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      ${S.form === 'korr' ? '' : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Korrektur zu einem Tag: Stift in der Zeile</span>${!fx && a < Z.addS(h, -Z.SPERRE_TAGE) ? freiK(D, a, e) : ''}</div>`}${fuss}`; }
+      <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Znüni</th><th class="r">Mittag</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${S.form === 'korr' ? '' : fx ? `<div><button type="button" class="zk-btn add" data-zka="kjetzt">+ Korrektur im ${Z.MON[+h.slice(5, 7) - 1]}</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">${Z.MON[mo]} ist fest. Korrekturen zählen im laufenden Monat.</span></div>` : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Tag ändern: Stift in der Zeile</span>${a < Z.addS(h, -Z.SPERRE_TAGE) ? freiK(D, a, e) : ''}</div>`}${fuss}`; }
   // Gesperrte Tage (älter als 7 Tage) für 24 Std. aufheben: Person kann diesen Monat selber auf dem Handy nachtragen (2026-12-16)
   const bisTxt = x => { const d = new Date(x); return `${window.KGZeit.tagTxt(window.KGZeit.ds(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr`; };
   function freiK(D, a, e){ const f = (D.frei.get(S.id) || []).find(x => new Date(x.gueltig_bis) >= new Date() && x.von <= e && x.bis >= a);
@@ -362,7 +363,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     let rows = ms.map(m => { const M = Z.monat(D, id, V, y, +m.slice(5, 7) - 1), vorbei = monVorbei(m), st = vorbei && erst && m >= erst ? Z.monStatus(D, id, V, m) : null;
       return `<tr><td style="padding-left:30px"><b>${Z.MON[+m.slice(5, 7) - 1]}</b></td><td class="r">${hh(M.soll)}</td><td class="r">${hh(M.ist)}</td><td class="r">${M.gut ? hh(M.gut) : ''}</td><td class="r">${M.korr || M.korrF ? `<button type="button" class="zk-lk" data-zka="oeffne:${m}" title="${esc(M.korrL.map(k => (k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein') + ': ' + k.notiz).join(' · '))} – Monatsblatt öffnen" style="text-decoration:underline dotted">${M.korr ? hh(M.korr, true) : ''}${M.korrF ? ` ${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T` : ''}</button>` : ''}</td><td class="r">${hh(M.diff + M.korr, true)}</td>
         <td class="r"><b>${hh(M.saldo1, true) || '0 Std.'}</b></td><td class="r">${Z.tg(M.ferien1)} T</td><td>${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, m) : ''}${M.fehlt && vorbei ? ` <span class="flag" style="color:#B0452F">${M.fehlt} fehlt</span>` : ''}</td>
-        <td style="text-align:right">${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="visum:${m}">Zum Visieren</button> ` : ''}<button type="button" class="zk-lk" data-zka="oeffne:${m}">öffnen</button></td></tr>`; }).join('');
+        <td style="text-align:right">${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="oeffne:${m}">Visieren vorbereiten</button> ` : ''}<button type="button" class="zk-lk" data-zka="oeffne:${m}">öffnen</button></td></tr>`; }).join('');
     const jab = a ? `<span style="color:#2F6B3E">✓ abgeschlossen</span> · Saldo ${hh(a.saldo_min, true) || '0 Std.'} · Ferien ${Z.tg(+a.ferien_rest)} T ${a.ma_am ? `· bestätigt ${Z.datum(String(a.ma_am).slice(0, 10))}` : '· wartet auf «Stimmt so» (Handy)'}
         <button type="button" class="zk-ib" data-zka="blatt:${y}" title="Jahresblatt drucken / PDF" aria-label="Jahresblatt">${ic('drucken', 12)}</button> <button type="button" class="zk-ib danger" data-zka="jweg:${a.id}" title="Abschluss aufheben" aria-label="Abschluss aufheben">${ic('trash', 12)}</button>`
       : ausDat() && +ausDat().slice(0, 4) === y ? '<span class="zk-muted">kein Jahresabschluss nötig – Austritt (oben)</span>'
@@ -373,9 +374,9 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       <thead><tr><th style="padding-left:30px">Monat</th><th class="r">Soll</th><th class="r">Gearbeitet</th><th class="r">Angerechnet</th><th class="r">Korrektur</th><th class="r">Monat ±</th><th class="r">Saldo Ende</th><th class="r">Ferien-Rest</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>`; }
   async function anstSpeichern(aid, aend){ const Z = window.KGZeit, an = S.D.anst.get(S.id) || []; let error;
     if(aid === 'neu'){ const r = { ...S.neuAnst, ...aend }; S.neuAnst = r; if(!r.ab) return zeichnen();
-      if(gesperrt(r.ab)) return toast('Dieser Monat ist schon visiert – späteres Datum wählen.', true);
+      if(gesperrt(r.ab)) return toast('Dieser Monat ist schon abgegeben – späteres Datum wählen.', true);
       const { id: _i, ...ins } = r; ({ error } = await sb().from('zeit_anstellung').insert({ ...ins, benutzer_id: S.id })); if(!error) S.neuAnst = null; }
-    else { const a = an.find(x => x.id === aid); if(!a) return; if(gesperrt(a.ab) || (aend.ab && gesperrt(aend.ab))) return toast('Dieser Monat ist schon visiert – bitte «+ Pensum ändern ab …».', true);
+    else { const a = an.find(x => x.id === aid); if(!a) return; if(gesperrt(a.ab) || (aend.ab && gesperrt(aend.ab))) return toast('Dieser Monat ist schon abgegeben – bitte «+ Pensum ändern ab …».', true);
       ({ error } = await sb().from('zeit_anstellung').update(aend).eq('id', aid)); }
     if(error) return toast(error.code === '23505' ? 'Für dieses Datum gibt es schon eine Zeile.' : (error.message || 'Fehler'), true);
     S.dirty = true; await neu(); toast('Gespeichert.');
@@ -423,6 +424,9 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       toast(`Sperrung aufgehoben: ${vorname()} kann ${Z.MON[+x.slice(5, 7) - 1]} 24 Stunden lang nachtragen.`); return neu(); }
     if(a === 'freiweg'){ t.disabled = true; const { error } = await sb().from('zeit_freigabe').delete().eq('id', x); t.disabled = false; if(error) return fehler(error); toast('Wieder gesperrt.'); return neu(); }
     if(a === 'knew'){ S.form = 'korr'; S.edit = null; S._fok = false; return zeichnen(); }
+    if(a === 'kjetzt'){ S.monat = Z.heute().slice(0, 7) + '-01'; S.edit = null; await vorbereiten(); S.form = 'korr'; S._fok = false; return zeichnen(); }
+    if(a === 'zurueck'){ if(!(await frage(`${Z.MON[+x.slice(5, 7) - 1]} zurückholen? ${vorname()} kann dann erst wieder visieren, wenn du den Monat neu gibst.`, 'Zurückholen'))) return;
+      const { error } = await sb().from('zeit_monat').update({ frei_am: null }).eq('benutzer_id', S.id).eq('monat', x); if(error) return fehler(error); S.dirty = true; S.offen?.add(S.id); toast('Zurückgeholt.'); return neu(); }
     if(a === 'ksave'){ t.disabled = true; await korrSpeichern(t.closest('tr'), x || null); t.disabled = false; return; }
     if(a === 'tsave'){ t.disabled = true; await tagSpeichern(t.closest('tr'), x); t.disabled = false; return; }
     if(a === 'tweg'){ if(!(await frage(`Eintrag vom ${Z.tagTxt(x)} löschen?`, 'Löschen', true))) return; const { error } = await sb().from('zeit_tag').delete().eq('benutzer_id', S.id).eq('tag', x); if(error) return fehler(error); S.edit = null; S.dirty = true; toast('Gelöscht.'); return neu(); }
@@ -435,7 +439,8 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       if(M.fehlt && !(await frage(`${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e sind' : ' ist'} nicht erfasst. Trotzdem zum Visieren geben?`, 'Zum Visieren geben'))) return;
       t.disabled = true; const { error } = await sb().rpc('zeit_freigeben', { p_ids: [S.id], p_monat: x }); t.disabled = false; if(error) return fehler(error);
       S.dirty = true; toast(`${Z.MON[+x.slice(5, 7) - 1]}: ${vorname()} visiert beim nächsten Öffnen des Tools.`);
-      const i = S.liste.indexOf(S.id); if(S.tab === 'monat' && i >= 0 && i < S.liste.length - 1) return person(S.liste[i + 1]); return neu(); }
+      const i = S.liste.indexOf(S.id); S.offen?.delete(S.id);   // weiter zur nächsten Person, die noch offen ist
+      const w = S.tab === 'monat' && i >= 0 ? S.liste.slice(i + 1).find(q => !S.offen || S.offen.has(q)) : null; return w ? person(w) : neu(); }
     if(a === 'oeffne'){ S.monat = x; S.tab = 'monat'; S.edit = null; S.form = null; await vorbereiten(); return zeichnen(); }
     if(a === 'jahr'){ const y = +x; if(S.auf.has(y)) S.auf.delete(y); else { S.auf.add(y); zeichnen(); await jahrBauen(y); } return zeichnen(); }
     if(a === 'blatt'){ const y = +x, Dy = await Z.lade(sb(), [S.id], `${y}-01-01`, `${y}-12-31`), Vy = Z.verlauf(Dy, S.id, `${y}-12-31`); return Z.drucken(Z.jahresblatt(Dy, S.id, Vy, y, (Dy.absch.get(S.id) || []).find(q => q.jahr === y))); }
@@ -467,12 +472,12 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
 
   KG.zeitkonto = async function(id, opt){ opt = opt || {}; css(); document.getElementById('kgZk')?.remove();
     const cy = +new Date().getFullYear();
-    S = { id, tab: opt.tab || 'monat', monat: opt.monat || null, liste: (opt.liste || [id]).filter(Boolean), namen: new Map(opt.namen || []), onZu: opt.onZu, auf: new Set([cy]), jahrHtml: {}, plan: new Map(), kj: cy, dirty: false };
+    S = { id, tab: opt.tab || 'monat', monat: opt.monat || null, liste: (opt.liste || [id]).filter(Boolean), namen: new Map(opt.namen || []), offen: opt.offen ? new Set(opt.offen) : null, onZu: opt.onZu, auf: new Set([cy]), jahrHtml: {}, plan: new Map(), kj: cy, dirty: false };
     const d = document.createElement('div'); d.id = 'kgZk'; d.innerHTML = '<div class="zk-w" role="dialog" aria-modal="true" aria-label="Zeitkonto"></div>'; document.body.appendChild(d);
     d.addEventListener('click', klick); d.addEventListener('change', aenderung); d.addEventListener('change', tagEingabe); d.addEventListener('input', tagEingabe); document.addEventListener('keydown', taste, true);
     if(!(history.state && history.state.kgzk)) history.pushState({ ...(history.state || {}), kgzk: 1 }, '');
     try { await ladeZeit(); if(!S) return; S.monat = S.monat || '2000-01-01'; zeichnen(); await laden(); if(!opt.monat) S.monat = dranMonat(); await vorbereiten(); }
     catch(e){ if(S) S.fehler = e.message || String(e); }
-    if(S && opt.form){ S.form = opt.form; S._fok = false; } if(S && opt.tag){ S.edit = opt.tag; S._fok = false; }   // direkt Korrektur bzw. Tag öffnen (2026-12-16)
+    if(S && opt.form){ S.form = opt.form; S._fok = false; } if(S && opt.tag){ if(S.md && fest(S.md.D, S.monat)) toast('Dieser Monat ist schon abgegeben und fest.', true); else { S.edit = opt.tag; S._fok = false; } }   // direkt Korrektur bzw. Tag öffnen (2026-12-16)
     zeichnen(); };
 })();

@@ -1055,7 +1055,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       const jetzt = new Date(), kand = rows.filter(r => !r.spaeter_bis || new Date(r.spaeter_bis) < jetzt); if(!kand.length) return;
       const { data: vis } = await c.from('zeit_visum').select('monat,am').eq('benutzer_id', uid);
       const r = kand.find(x => !(vis || []).some(v => v.monat === x.monat && new Date(v.am) > new Date(x.frei_am))); if(!r) return;
-      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=20'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=21'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
       const Z = window.KGZeit, mo = String(r.monat).slice(0, 10), y = +mo.slice(0, 4), m = +mo.slice(5, 7) - 1, e = Z.ds(new Date(y, m + 1, 0));
       const D = await Z.lade(c, [uid], [mo, Z.VISUM_AB].sort()[0], e), V = Z.verlauf(D, uid, e), M = Z.monat(D, uid, V, y, m);
       if(document.getElementById('kgMonFen')) return;

@@ -10,8 +10,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="/kg-doku.js?v=10"></script>
-<script src="/kg-zeit.js?v=20"></script>
-<script src="/kg-zeitkonto.js?v=15"></script>
+<script src="/kg-zeit.js?v=21"></script>
+<script src="/kg-zeitkonto.js?v=16"></script>
 <style>
 /* Zeit im Browser (2026-12-16): nur Administrator und HR (Recht Zeit › verwalten). Reiter Mitarbeitende | Kalender (Planer mit ?zeit=1) | Monatsabschluss. Erfasst wird nur auf dem Handy (zeit-live-v1). */
 :root{--ink:#323E4E;--grau:#6B7079;--line:#E1E5E9;--rot:#B0452F}
@@ -58,7 +58,7 @@ async function liste(main){
   const D = await Z.lade(KGD.sb, ids(), `${vm.slice(0, 4)}-01-01`, h); if(lauf !== LAUF) return;
   const abschl = vm >= Z.VISUM_AB, mn = Z.MON[+vm.slice(5, 7) - 1];
   const status = (id, V) => { if(!abschl || !V.start || V.start > Z.ds(new Date(hd.getFullYear(), hd.getMonth(), 0))) return ''; const s = Z.monStatus(D, id, V, vm);
-    return s.s === 'best' ? `<span class="ok">${KG.icon('check', 14)} visiert</span>` : s.s === 'frei' ? '<span class="grau">wartet auf Visum</span>' : s.s === 'einwand' ? `<span class="rot" title="${esc(s.r.einwand)}">stimmt nicht</span>` : s.s === 'geaendert' ? '<span class="rot">geändert</span>' : '<span class="grau">offen</span>'; };
+    return s.s === 'best' ? `<span class="ok">${KG.icon('check', 14)} abgeschlossen</span>` : s.s === 'frei' ? '<span class="grau">wartet auf Visum</span>' : s.s === 'einwand' ? `<span class="rot" title="${esc(s.r.einwand)}">stimmt nicht</span>` : s.s === 'geaendert' ? '<span class="rot">geändert</span>' : '<span class="grau">offen</span>'; };
   const zeile = p => { const id = p.benutzer_id, V = Z.verlauf(D, id, h), a = Z.anstAm(D, id, h), st = Z.stand(V, h), an = !!V.anker.datum, std = Z.stunde(a); let f = 0; V.tage.forEach((t, d) => { if(t.fehlt && d >= vm) f++; });
     return `<tr data-p="${id}" tabindex="0"><td class="l n"><span class="pkt" style="background:${p.farbe || '#8B9097'}"></span>${esc(p.name)}</td><td>${a ? (std ? 'Stundenlohn' : +a.pensum + ' %') : ''}</td>
       <td>${!an ? '<span class="grau">noch nicht gestartet</span>' : std ? '<span class="grau">–</span>' : zahl(st.saldo)}</td><td>${an && !std ? Z.tg(st.ferien) + ' T' : ''}</td><td class="rot">${f ? f + (f > 1 ? ' Tage' : ' Tag') : ''}</td>${abschl ? `<td>${status(id, V)}</td>` : ''}
@@ -75,19 +75,19 @@ async function monat(main){
   const y = YM.getFullYear(), m = YM.getMonth(), a = Z.ds(new Date(y, m, 1)), e = Z.ds(new Date(y, m + 1, 0));
   const D = await Z.lade(KGD.sb, ids(), a < '2026-01-01' ? a : '2026-01-01', e); if(lauf !== LAUF) return;   // ab Anfang, damit der Start gefunden wird
   const pers = PERS.filter(p => { const b = D.benutzer.get(p.benutzer_id); return p.aktiv ? !(b && b.austritt && b.austritt < a) : !!(b && b.austritt && b.austritt >= a); });   // im Monat Ausgetretene bleiben drin
-  const sum = { soll: 0, ist: 0, gut: 0, diff: 0, korr: 0, fehlt: 0 }, abschl = a >= Z.VISUM_AB && e < Z.heute(), alle = [], dt = x => Z.datum(String(x).slice(0, 10));
+  const sum = { soll: 0, ist: 0, gut: 0, diff: 0, korr: 0, fehlt: 0 }, abschl = a >= Z.VISUM_AB && e < Z.heute(), alle = [], offen = [], dt = x => Z.datum(String(x).slice(0, 10));
   const zeile = p => { const id = p.benutzer_id, V = Z.verlauf(D, id, e);
     if(!V.anker.datum || V.anker.datum > e) return `<tr data-p="${id}"><td class="l n">${esc(p.name)}</td><td colspan="10" class="grau l">noch nicht gestartet</td></tr>`;
     const M = Z.monat(D, id, V, y, m), st = abschl ? Z.monStatus(D, id, V, a) : null, seit = st && st.r && st.r.frei_am ? Math.floor((new Date() - new Date(st.r.frei_am)) / 864e5) : 0, kt = Z.krankTage(D, id, V, e);
-    sum.soll += M.soll; sum.ist += M.ist; sum.gut += M.gut; sum.diff += M.diff; sum.korr += M.korr; sum.fehlt += M.fehlt;
+    if(st && ['offen', 'geaendert', 'einwand'].includes(st.s)) offen.push(id); sum.soll += M.soll; sum.ist += M.ist; sum.gut += M.gut; sum.diff += M.diff; sum.korr += M.korr; sum.fehlt += M.fehlt;
     const kann = st && ['offen', 'geaendert', 'einwand'].includes(st.s); if(kann && st.s !== 'einwand' && !M.fehlt && !M.konflikt && !M.ohnePlan) alle.push(id);
-    const stT = !st ? '' : st.s === 'best' ? `<span class="ok" title="visiert am ${dt(st.v.am)}">${KG.icon('check', 14)} ${dt(st.v.am)}</span>` : st.s === 'frei' ? `<span class="${seit >= 5 ? 'rot' : 'grau'}" title="zum Visieren gegeben am ${dt(st.r.frei_am)}">${seit >= 5 ? `offen seit ${seit} T` : 'wartet'}</span>`
+    const stT = !st ? '' : st.s === 'best' ? `<span class="ok" title="visiert am ${dt(st.v.am)}">${KG.icon('check', 14)} abgeschlossen</span>` : st.s === 'frei' ? `<span class="${seit >= 5 ? 'rot' : 'grau'}" title="zum Visieren gegeben am ${dt(st.r.frei_am)}">${seit >= 5 ? `wartet seit ${seit} T` : 'wartet auf Visum'}</span>`
       : st.s === 'einwand' ? `<span class="rot" title="${esc(st.r.einwand)}">stimmt nicht</span>` : st.s === 'geaendert' ? '<span class="rot" title="Nach dem Visum geändert – nochmals zum Visieren geben">geändert</span>' : '<span class="grau">offen</span>';
     const kT = M.korrL.map(k => `${Z.datum(k.datum)}: ${k.std_min ? Z.hm(k.std_min, true) : ''}${+k.ferien_tage ? ' ' + (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) + ' T' : ''}${k.auszahlung ? ' (Auszahlung)' : ''} · ${k.notiz}`).join('\n');
     return `<tr data-p="${id}"><td class="l n">${esc(p.name)}${kt >= 22 ? `<br><small class="rot" title="Krank/Unfall über einen Monat im ${y}: Ferienkürzung prüfen (OR 329b)">Krank/Unfall ${Z.tg(kt)} T – Ferien prüfen</small>` : ''}</td><td>${hm(M.soll)}</td><td>${hm(M.ist)}</td><td class="grau">${M.gut ? hm(M.gut) : ''}</td><td>${zahl(M.diff)}</td>
       <td title="${esc(kT)}">${M.korr ? zahl(M.korr) : ''}${M.korrF ? ` <small>${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T</small>` : ''}${M.korrL.some(k => k.auszahlung) ? ' <small class="grau">Ausz.</small>' : ''}</td><td>${zahl(M.saldo1)}</td><td>${Z.tg(Math.round(M.ferien1 * 10) / 10)} T</td>
       <td class="rot">${[M.fehlt || '', M.konflikt ? `<span title="Im Planer abwesend, trotzdem Arbeit erfasst">${M.konflikt} prüfen</span>` : '', M.ohnePlan ? `<span title="Schule, Kurs, Ausflug oder Bezahlt frei erfasst, im Planer aber nicht geplant">${M.ohnePlan} Fixtag ohne Planer</span>` : ''].filter(Boolean).join(' · ')}</td>
-      <td>${stT}</td><td><button type="button" class="kb" data-ko="${id}" title="Stunden, Ferien oder Auszahlung">Korrektur</button>${kann ? `<button type="button" class="kb" data-fr="${id}">Zum Visieren</button>` : ''}</td></tr>`; };
+      <td>${stT}</td><td>${Z.monZu(D, id, a) ? '' : `<button type="button" class="kb" data-ko="${id}" title="Stunden, Ferien oder Auszahlung">Korrektur</button>`}${kann ? `<button type="button" class="kb" data-vb="${id}" title="Stempelkarte prüfen, dort zum Visieren geben">Visieren vorbereiten</button>` : ''}</td></tr>`; };
   const rows = gruppiert(pers, zeile, 11);
   // Jahresabschluss für alle: im Dezember-Blatt ab 1.1. Folgejahr; nur wer alle Monate visiert hat
   const jOk = [], jSkip = [], jHin = [];
@@ -105,13 +105,13 @@ async function monat(main){
   main.onkeydown = null;
   main.onclick = async ev => { const q = s => ev.target.closest(s); let b;
     if(b = q('[data-mn]')){ YM = new Date(y, m + +b.dataset.mn, 1); return monat(main); }
-    if(b = q('[data-fr]')) return frei([b.dataset.fr], `${PERS.find(p => p.benutzer_id === b.dataset.fr)?.name || ''} visiert beim nächsten Öffnen`);
-    if(b = q('[data-ko]')) return konto(b.dataset.ko, { tab: 'monat', monat: a, form: 'korr' });
+    if(b = q('[data-vb]')) return konto(b.dataset.vb, { tab: 'monat', monat: a, offen });
+    if(b = q('[data-ko]')) return konto(b.dataset.ko, { tab: 'monat', monat: a, form: 'korr', offen });
     if(q('#alleB')){ if(await KGD.dialog(`<h3>${Z.MON[m]} ${y} zum Visieren geben?</h3><p>${alle.length} Personen visieren beim nächsten Öffnen des Tools.</p>`, [['Abbrechen', 'ghost', null], ['Zum Visieren geben', 'prim', true]])) frei(alle, `${alle.length} zum Visieren gegeben`); return; }
     if(b = q('#jahrB')){ if(!(await KGD.dialog(`<h3>${y} für ${jOk.length} Personen abschliessen?</h3><p>Saldo und Ferien gehen aufs ${y + 1}. ${y} ist danach fest.</p>${jSkip.length ? `<p><b>Übersprungen, nicht alle Monate visiert:</b></p><ul>${liL(jSkip)}</ul>` : ''}${jHin.length ? `<p><b>Auszahlung einzeln im Zeitkonto:</b></p><ul>${liL(jHin)}</ul>` : ''}`, [['Abbrechen', 'ghost', null], [`${y} abschliessen`, 'prim', true]]))) return;
       b.disabled = true; const { error } = await KGD.sb.from('zeit_abschluss').insert(jOk.map(o => ({ benutzer_id: o.id, jahr: y, saldo_min: Math.round(o.P.saldo), ferien_rest: Math.round(o.P.ferien * 100) / 100 }))); b.disabled = false;
       if(error) return KGD.toast(error.message, true); KGD.toast(`${y} für ${jOk.length} Personen abgeschlossen`); return monat(main); }
-    if(b = q('tr[data-p]')) konto(b.dataset.p, { tab: 'monat', monat: a }); };
+    if(b = q('tr[data-p]')) konto(b.dataset.p, { tab: 'monat', monat: a, offen }); };
 }
 
 async function zeige(){ const main = $('appMain'), r = reiter();
