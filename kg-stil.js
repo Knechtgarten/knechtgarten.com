@@ -25,6 +25,8 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     check: '<path d="M5 13l4 4L19 7"/>',
     check2: '<path d="M3 12.5l4 4L13 9"/><path d="M11 15.5l1 1L21 7"/>',   // zwei Häkchen (Offerte zugesagt)
+    play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+    pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
     frage: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.7M12 16.8v.2"/>',   // In Abklärung
     blase: '<path d="M4.5 6h15v10H10.5L6.5 19.5V16h-2z"/><path d="M8.6 11h.01M12 11h.01M15.4 11h.01" stroke-width="2"/>',   // Notiz «In Abklärung» (Sprechblase)
     nullbetrag: '<text x="12" y="15.2" text-anchor="middle" font-size="9" font-weight="700" letter-spacing="-.3" fill="currentColor" stroke="none" font-family="system-ui,Segoe UI,sans-serif">0.00</text>',   // Offerte unvollständig (Zeilen mit 0)
@@ -292,7 +294,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     { k: 'zeit', n: 'Zeit', url: matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches ? 'zeit-live-v1.html' : 'einsatzplaner-live-v1.html?zeit=1', farbe: PAL.erde[1], akzent: PAL.erde[3], seiten: ['zeit-live-v1', 'zeit-personal-live-v1', 'zeit-kalender'] },
     { k: 'pend', n: 'Pendenzen', url: 'pendenzen-live-v1.html', farbe: PAL.orange[1], akzent: PAL.orange[3], modul: 'pendenzen', seiten: ['pendenzen-live-v1'] },
     // Umfragen (2026-12-10): Kleiderbestellung, Firmenessen, Ausflug, eigene Fragen; Antworten über den Balken auf dem Handy
-    { k: 'umfr', n: 'Umfragen', url: 'umfragen-live-v1.html', farbe: PAL.gold[1], akzent: PAL.gold[3], seiten: ['umfragen-live-v1'] },
+    { k: 'umfr', buero: true, n: 'Umfragen', url: 'umfragen-live-v1.html', farbe: PAL.gold[1], akzent: PAL.gold[3], seiten: ['umfragen-live-v1'] },
     // Sicherheit (2026-12-15): Handy-Seite für alle Mitarbeitenden – Notfall, Unfall melden (SUVA), eigene Kurse, Maschinen-QR. Büro: Planer › Sicherheit
     { k: 'sich', n: 'Sicherheit', url: 'sicherheit-live-v1.html', farbe: PAL.beere[1], akzent: PAL.beere[3], alle: true, seiten: ['sicherheit-live-v1'] },
     { k: 'plan', n: 'Einsatzplaner', url: 'einsatzplaner-live-v1.html', farbe: PAL.petrol[1], akzent: PAL.petrol[3], modul: 'einsatzplaner', seiten: ['einsatzplaner-live-v1', 'bauprogramm-live-v1', 'reservieren-live-v1', 'kalender-live-v1'] },
@@ -305,10 +307,10 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
         'werkzeug-pool-volumen-live-v1', 'werkzeug-bau-diagonale-live-v1', 'werkzeug-bau-kies-live-v1', 'werkzeug-bau-stahl-live-v1', 'werkzeug-bau-schalit-live-v1', 'werkzeug-pflege-spritz-live-v1', 'werkzeug-allg-gefaelle-live-v1'] },
     // Pläne & Bewilligungen: Grundstückskarte, Baugesuche vorbereiten (Geodaten, Näherbaurecht, Zustimmung Nachbarn, eBau)
     // Pool-Konfigurator: Rechteckbecken planen (Grundriss, Schnitt, 3D), Kundenblatt, Preisanfrage, Elektriker-Blatt
-    { k: 'pool', n: 'Pool-Konfigurator', url: 'pool-konfigurator-live-v1.html', farbe: PAL.blau[2], akzent: PAL.blau[4], seiten: ['pool-konfigurator-live-v1'] },
-    { k: 'bew', n: 'Pläne & Bewill.', url: 'bewilligungen-live-v1.html', farbe: PAL.grau[2], akzent: PAL.grau[4], seiten: ['bewilligungen-live-v1'] },
+    { k: 'pool', buero: true, n: 'Pool-Konfigurator', url: 'pool-konfigurator-live-v1.html', farbe: PAL.blau[2], akzent: PAL.blau[4], seiten: ['pool-konfigurator-live-v1'] },
+    { k: 'bew', buero: true, n: 'Pläne & Bewill.', url: 'bewilligungen-live-v1.html', farbe: PAL.grau[2], akzent: PAL.grau[4], seiten: ['bewilligungen-live-v1'] },
     // CAD: Gartenpläne zeichnen (Grundlage aus der Vermessung, Bauteile, automatische Vermassung); Pläne & Bewill. holt später Grundriss/Schnitt daraus
-    { k: 'cad', n: 'CAD', url: 'cad-live-v1.html', farbe: PAL.gruen[1], akzent: PAL.gruen[3], modul: 'cad', seiten: ['cad-live-v1'] },
+    { k: 'cad', buero: true, n: 'CAD', url: 'cad-live-v1.html', farbe: PAL.gruen[1], akzent: PAL.gruen[3], modul: 'cad', seiten: ['cad-live-v1'] },
     { k: 'doku', n: 'Doku-Tools', url: 'doku-live-v1.html', farbe: PAL.beere[1], akzent: PAL.beere[3],
       seiten: ['doku-live-v1', 'doku-dokument-live-v1', 'doku-datei-live-v1', 'doku-formular-live-v1', 'doku-katalog-live-v1', 'doku-liste-live-v1'] },
     // QR-Bestellung: Artikel per Lager-Kleber bestellen, Büro legt es über die Erweiterung in den Shop-Warenkorb (nur angebundene Shops)
@@ -628,6 +630,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   function sichtbar(t, s){
     if(t.k === 'home' || (aktuell && t.k === aktuell.k)) return true;
     if(t.admin) return !!s.rolle;   // Einstellungen: alle (mindestens eigene Tool-Auswahl), Inhalt je nach Rechten
+    if(t.buero && s.rolle && !['admin', 'buero_team'].includes(s.rolle) && (matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches)) return false;   // auf dem Handy nur fürs Büro (2026-12-16)
     const neu = erlaubt(TOOLRECHT[t.k]);
     if(neu !== null) return neu;
     if(!s.module || !t.modul) return true;
