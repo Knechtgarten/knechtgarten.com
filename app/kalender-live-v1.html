@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=133"></script>
-<script src="/kg-pflege.js?v=1"></script>
+<script src="/kg-pflege.js?v=2"></script>
 <title>Kalender – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#323E4E">
@@ -198,8 +198,8 @@ async function ladePflege(){
   const B = PERSONEN.find(p => p.id === PERSON)?.benutzer_id; if(!B) return [];
   const y0 = HEUTE.getFullYear();
   const [ka, arb, kat, fe, be] = await Promise.all([
-    sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,kws_minus,woche_abw,standard_aus,fixe_tage,fixe_woche,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,zustaendig_id').eq('zustaendig_id', B),
-    sb.from('pflege_arbeit').select('id,name,standard_kws,dauer_min,platz_reservieren'),
+    sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,notiz,beschrieb,kws_minus,woche_abw,standard_aus,fixe_tage,fixe_woche,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,zustaendig_id').eq('zustaendig_id', B),
+    sb.from('pflege_arbeit').select('id,name,standard_kws,dauer_min,platz_reservieren,ablauf'),
     sb.from('pflege_kategorie').select('id,name'),
     sb.from('planer_feiertag').select('datum'),
     sb.from('planer_einsatz').select('beginn,ende').eq('person_id', PERSON).lt('beginn', add(PF0, 470).toISOString()).gt('ende', PF0.toISOString())]);
@@ -211,7 +211,7 @@ async function ladePflege(){
     sb.from('pflege_einsatz_status').select('kunde_kategorie_id,jahr,kw,buendel').in('kunde_kategorie_id', kkIds).in('jahr', [y0 - 1, y0, y0 + 1]),
     sb.from('planer_einsatz').select('pflege_kunde_kategorie_id,pflege_jahr,pflege_kw,pflege_buendel').in('pflege_kunde_kategorie_id', kkIds)]);
   const KK = kk.data || [], kids = [...new Set(KK.map(x => x.kunde_id))];
-  const [{ data: ku }] = await Promise.all([sb.from('pflege_kunde').select('kunde_id,abo_typ').in('kunde_id', kids),
+  const [{ data: ku }] = await Promise.all([sb.from('pflege_kunde').select('kunde_id,abo_typ,notiz').in('kunde_id', kids),
     (async () => { const neu = kids.filter(id => !KUNDEN[id]); if(neu.length) ((await sb.from('kunde').select('id,name,firma,vorname,nachname,strasse,plz,ort,geo_lat,geo_lon').in('id', neu)).data || []).forEach(k => KUNDEN[k.id] = k); })()]);
   const frei = new Set((fe.data || []).map(x => tIdx(pd(x.datum)))), isOff = d => { const w = add(PF0, d).getDay(); return w === 0 || w === 6 || frei.has(d); };
   const key = (k, y, w, b) => `${k}_${y}_${w}_${b ?? ''}`;
@@ -225,12 +225,12 @@ async function ladePflege(){
     const liste = KGPflege.auf(L.filter(a => a.kunde_kategorie_id === kk.id), id => A[id]); // eigene Wochen (Schloss) aufgeteilt
     weeks.forEach(({ y, w, mon }) => {
       if([B, ''].some(b => erl.has(key(kk.id, y, w, b)) || lnk.has(key(kk.id, y, w, b)))) return;
-      const arbs = []; let min = 0, fd = null, allein = true, res = null;
+      const arbs = [], nl = []; let min = 0, fd = null, allein = true, res = null;
       liste.forEach(a => { if(!jahrJa(a, y)) return; const s = a.arbeit_id ? A[a.arbeit_id] : null;
         const { fx, drin: inStd } = pfWoche(a, s, w); // Standardarbeit geht vor (wie Planer)
-        if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arbs.push(KGPflege.name(a, s)); if(res == null && s && s.platz_reservieren) res = s.name;
+        if(!fx && !inStd) return; if(fx && fd == null) fd = fx.wt || 1; arbs.push(KGPflege.name(a, s)); nl.push({ name: KGPflege.name(a, s), notiz: a.notiz, ablauf: [s?.ablauf, a.beschrieb].filter(Boolean).join('\n') }); if(res == null && s && s.platz_reservieren) res = s.name;
         if(!a.allein) allein = false; /* allein nur, wenn alle Arbeiten allein (2026-12-06) */ min += (a.dauer_min ?? s?.dauer_min) ?? 60; });
-      if(arbs.length) P.push({ kk: kk.id, kid: kk.kunde_id, y, w, mon, kat: kt.name, arbs, min, allein, res, fdTag: fd != null ? mon + fd - 1 : null });
+      if(arbs.length) P.push({ kk: kk.id, kid: kk.kunde_id, y, w, mon, kat: kt.name, arbs, notiz: KGPflege.notiz(nl, u.notiz) || null, min, allein, res, fdTag: fd != null ? mon + fd - 1 : null });
     }); });
   // Fixe Tage genau dort, die übrigen als Kette ab Montag ihrer Woche um belegte Zeiten herum
   const blk = (be.data || []).map(r => [zuU(r.beginn), zuU(r.ende)]), out = [], fixT = {};
@@ -247,7 +247,7 @@ async function ladePflege(){
       break; }
     out.push({ p, s: cur, e }); cur = e; });
   return out.map(({ p, s, e }) => ({ id: 'pv:' + key(p.kk, p.y, p.w, B), vor: { kk: p.kk, y: p.y, w: p.w, b: B, allein: p.allein, std: p.min / 60 },
-    person_id: PERSON, art: 'termin', abgemacht: false, beginn: vonU(s), ende: vonU(e), kunde_id: p.kid, titel: `${p.kat}: ${p.arbs.join(', ')}`, notiz: null, planer_datei: [] }));
+    person_id: PERSON, art: 'termin', abgemacht: false, beginn: vonU(s), ende: vonU(e), kunde_id: p.kid, titel: `${p.kat}: ${p.arbs.join(', ')}`, notiz: p.notiz, planer_datei: [] }));
 }
 async function lade(neu){
   const von = add(S.w, -21), bis = add(S.w, 56);
@@ -268,7 +268,7 @@ async function lade(neu){
 }
 async function speichern(r, patch, text){
   if(r.vor){ // Pflege-Vorschlag einplanen = Einsatz anlegen, verknüpft wie im Einsatzplaner (Kunde+Kategorie, Jahr, KW, Bündel)
-    const v = r.vor, row = { person_id: PERSON, art: 'termin', beginn: patch.beginn || r.beginn, ende: patch.ende || r.ende, kunde_id: r.kunde_id, titel: r.titel, notiz: patch.notiz ?? null,
+    const v = r.vor, row = { person_id: PERSON, art: 'termin', beginn: patch.beginn || r.beginn, ende: patch.ende || r.ende, kunde_id: r.kunde_id, titel: r.titel, notiz: patch.notiz !== undefined ? patch.notiz : r.notiz || null,
       abgemacht: patch.abgemacht ?? true, erstellt_von: UID, allein: !!v.allein, pflege_kunde_kategorie_id: v.kk, pflege_jahr: v.y, pflege_kw: v.w, pflege_buendel: v.b };
     const { data, error } = await sb.from('planer_einsatz').insert(row).select('*, planer_datei(id,art,name,storage_pfad)').single();
     if(error){ fehler(error, 'Einplanen'); return false; }

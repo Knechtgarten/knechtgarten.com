@@ -19,5 +19,14 @@
     return out;
   }
   const name = (a, std) => std ? (a.eigen_k && a.titel) || std.name : a.titel;
-  window.KGPflege = { FELDER, abw, wochen, auf, name };
+  // EINE Notiz pro Termin (Stefan 2026-12-16): Notizen der Arbeiten + Ablauf der Standardarbeit + Notiz zum Kunden; mehrere Arbeiten mit Namen davor
+  // liste = [{ name, notiz, ablauf }] (ablauf = Text oder Zeilen)
+  function notiz(liste, kunde){
+    const teile = (liste || []).map(a => { const ab = (Array.isArray(a.ablauf) ? a.ablauf : String(a.ablauf || '').split('\n')).map(s => s.trim()).filter(Boolean).map(s => '– ' + s).join('\n');
+      return { n: a.name, t: [String(a.notiz || '').trim(), ab].filter(Boolean).join('\n') }; });
+    const t = teile.filter(x => x.t).map(x => teile.length > 1 ? `${x.n}: ${x.t}` : x.t), k = String(kunde || '').trim();
+    if(k) t.push('Kunde: ' + k);
+    return t.join('\n\n');
+  }
+  window.KGPflege = { FELDER, abw, wochen, auf, name, notiz };
 })();

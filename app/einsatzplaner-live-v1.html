@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=133"></script>
-<script src="/kg-pflege.js?v=1"></script>
+<script src="/kg-pflege.js?v=2"></script>
 <script src="/kg-verlauf.js?v=4"></script>
 <script src="/kg-zeit.js?v=19"></script>
 <script src="/kg-zeitkonto.js?v=11"></script>
@@ -2478,7 +2478,7 @@ function personRow(p, W, bgx, offen = false){
     if(zoom !== 'tag') sP.forEach((q, i) => { if(!i || sP[i - 1][3] !== q[3] || q[2] || wl.some(([x]) => Math.abs(x - X(q[0]) - 3) < 1)) return;
       wl.push([X(q[0]) + 3, XW(q[0], Math.min(sV[sV.length - 1][1], Math.floor(q[0] / 7) * 7 + 7)) - 5]); });
     const hKonf = hilfeKonflikt(it); if(hKonf) tip += `\n\nAchtung: ${hKonf}`;
-    const pfB = it.pkk ? pfBesuch(it) : null; if(pfB) tip += `\n${pfB}`;
+    const pfB = it.pkk ? pfBesuch(it) : null, pfA = it.pkk ? pfArbeit(it) : ''; if(pfA) tip = tip.replace('\n', () => `\n${pfA}\n`); /* Arbeit direkt unter dem Kunden */ if(pfB) tip += `\n${pfB}`;
     const tipD = L.dupMit?.size ? `${tip}\n\nÜbereinander mit: ${[...L.dupMit].map(id => byId(id)).filter(Boolean).map(o => labOf(o)).join(', ')}` : tip;
     sP.forEach((sg, i) => {
       const l = X(sg[0]) + rd, w = Math.max(3, XW(sg[0], sg[1]) - 2 * rd), dupC = sg[2] ? ' dup' + (sg[2] % 10) + (sg[2] >= 10 ? ' duprot' : '') : '';
@@ -4794,9 +4794,10 @@ function fixFolgejahre(p, nd){
 }
 async function provToEinsatz(pid, mid, s, e, ok, pl, ueber, weicht, fw){
   const p = PROV.find(x => x.id === pid); if(!p) return;
-  const neu = await neuerEinsatz({ mid, kind: 'termin', s: r48(s), e: r48(e), kid: p.kid, title: `${p.kat.name}: ${p.arb.join(', ')}`, text: VNOT[p.id]?.n || '', ok, pl: pl !== undefined ? pl : VNOT[p.id]?.pl || null, pkk: p.kk, pb: p.b, pj: p.y, pkw: p.w, ueber: !!ueber, weicht: !!weicht, allein: !!p.allein, fw: !!fw }, false); // «Allein» aus dem Pflege-Tool
+  const neu = await neuerEinsatz({ mid, kind: 'termin', s: r48(s), e: r48(e), kid: p.kid, title: `${p.kat.name}: ${p.arb.join(', ')}`, text: VNOT[p.id]?.n || pflegeNotiz(p.kk, p.y, p.w, p.b), ok, pl: pl !== undefined ? pl : VNOT[p.id]?.pl || null, pkk: p.kk, pb: p.b, pj: p.y, pkw: p.w, ueber: !!ueber, weicht: !!weicht, allein: !!p.allein, fw: !!fw }, false); // «Allein» aus dem Pflege-Tool
   if(neu && VNOT[p.id]){ await sb.from('planer_vorschlag_notiz').delete().eq('kunde_kategorie_id', p.kk).eq('jahr', p.y).eq('kw', p.w).eq('buendel', p.b); delete VNOT[p.id]; }
   if(neu) renderRows(); // kein Hinweis mit Rückgängig: offen/abgemacht wechselt man einfach durch Ziehen
+  if(neu && selProv === pid){ selProv = null; openPanel(neu.id); } // Detailansicht war offen: jetzt der eingeplante Termin (ohne Schraffur «zu planen»)
 }
 
 // ---------------------------------------------------------------------------
@@ -5656,8 +5657,8 @@ function bindWindow(){
         EINS = EINS.filter(x => x !== it); renderRows();
         const { error } = await sb.from('planer_einsatz').delete().eq('id', it.id); if(error){ fehler(error, 'Zurück zum Vorschlag'); await neuLaden(); return; }
         await pflegeErledigtWeg(it);
-        if(it.text) await vnotSpeichern(pv, { n: it.text });
-        await neuLaden(); toast(`${labOf(it)}: wieder Pflege-Vorschlag`); return; }
+        if(it.text && it.text.trim() !== pflegeNotiz(pv.kk, pv.y, pv.w, pv.b).trim()) await vnotSpeichern(pv, { n: it.text });
+        const warOffen = selId === it.id; await neuLaden(); if(warOffen){ selId = null; $('side').innerHTML = ''; openProvPanel(pv.id); } toast(`${labOf(it)}: wieder Pflege-Vorschlag`); return; }
       const vorher = { s: d.s0, e: d.e0, mid: d.mid0, ok: d.ok0, fw: d.fw0, soll: it.soll, ...(d.pz0 ? { pz: d.pz0 } : {}), ...(d.at0 ? { at: d.at0 } : {}) };
       // Team-Anlass / Intern auf belegte Zeit gezogen: gesperrt, zurück an den alten Platz (2026-12-08)
       if(it.kind === 'termin' && (it.ityp || istTeamZeile(it.mid)) && !P[it.mid]?.ist_ablage){ const ohne = [it.id, ...internGeschwister(it).map(x => x.id)];
@@ -6019,6 +6020,10 @@ function pflegeArbeiten(kk, y, w, b){
 }
 // Eingeplanter Pflege-Einsatz: Planungswert + Erfahrungswert des Besuchs (2026-12-07)
 const pfBC = { pf: null, m: new Map() }; // Zwischenspeicher pro geladenem PF (Balken werden oft neu gezeichnet)
+// Titel der Arbeit(en) eines eingeplanten Pflege-Termins, z. B. «Winterschnitt Februar» (Titel ohne Kategorie davor)
+const pfArbeit = it => { const t = String(it.title || ''), i = t.indexOf(': '); return i > 0 ? t.slice(i + 2) : t; };
+// Notiz aus der Pflegekarte für einen Besuch (Kategorie-Eintrag, Jahr, KW, Person): Vorgabe für das Notizfeld
+const pflegeNotiz = (kkId, y, w, b) => { const kk = PF?.kk.find(k => k.id === kkId); return kk ? KGPflege.notiz(pflegeArbeiten(kk, y, w, b || null), PF.ku[kk.kunde_id]?.notiz) : ''; };
 function pfBesuch(it){
   try {
   if(!it?.pkk || !PF?.kk) return null;
@@ -6033,26 +6038,23 @@ function pfBesuch(it){
 }
 function pflegeHTML(kid, nurKk, d0, b){
   if(!PF || !PF.ku[kid]) return '';
-  const ku = PF.ku[kid], y = isoKwJahr(d0), w = kw(d0);
+
   const kks = PF.kk.filter(k => k.kunde_id === kid && (!nurKk || k.id === nurKk));
-  const zeitTxt = m => m == null ? 'Zeit fehlt' : fmtN(m / 60) + ' Std.';
-  let arb = '', eck = '', bp = '';
+  let eck = '', bp = ''; // Arbeiten, Ablauf und Kundennotiz stehen seit 2026-12-16 im Feld «Notiz»
   kks.forEach(kk => { const kat = PF.kat[kk.kategorie_id]; if(!kat) return;
-    pflegeArbeiten(kk, y, w, nurKk ? b : null).forEach(a => { arb += `<div class="arb"><span class="t">${esc(kat.name)}: ${esc(a.name)} · ${zeitTxt(a.min)}</span>${a.notiz ? `<span class="small" style="white-space:pre-wrap;display:block;margin:2px 0 4px"><b>Bei diesem Kunden:</b> ${esc(a.notiz)}</span>` : ''}${a.ablauf.map(s => `<span class="chk"><i></i>${esc(s)}</span>`).join('')}</div>`; });
     const felder = (PF.feld || []).filter(f => f.kategorie_id === kk.kategorie_id).sort((a, b) => a.reihenfolge - b.reihenfolge);
     const zeilen = felder.map(f => { const v = (kk.werte || {})[f.id]; if(v == null || v === '') return ''; const t = f.typ === 'janein' ? (v === true || v === 'ja' ? 'Ja' : 'Nein') : String(v) + (f.einheit ? ' ' + f.einheit : ''); return `<dt>${esc(f.name)}</dt><dd>${esc(t)}</dd>`; }).join('');
     if(zeilen) eck += `${kks.length > 1 ? `<b class="small">${esc(kat.name)}</b>` : ''}<dl class="dl">${zeilen}</dl>`;
     (kk.bewaesserung || []).forEach(v => { bp += `<tr><td><b>${esc(v.name || 'Ventil')}</b></td>${(v.muster || []).slice(0, 1).map(m => `<td>${esc(m.von || '')}–${esc(m.bis || '')}</td><td><span class="days">${['Mo','Di','Mi','Do','Fr','Sa','So'].map((t, i) => `<i class="${(m.tage || []).includes(i) ? 'on' : ''}">${t}</i>`).join('')}</span></td>`).join('')}</tr>`; });
   });
   let h = '';
-  h += accHTML('p-arb', 'Arbeiten und Ablauf', 'tasks', arb ? null : '', arb || '<span class="small muted">Diese Woche keine Arbeiten aus dem Jahresplan.</span>', true);
-  if(ku.notiz) h += accHTML('p-zug', 'Kunde und Zugang', 'key', null, `<span style="white-space:pre-wrap">${esc(ku.notiz)}</span>`, false);
+
   if(eck) h += accHTML('p-eck', 'Eckdaten', 'sliders', null, eck, false);
   if(bp) h += accHTML('p-bp', 'Bewässerungsplan', 'drop', null, `<div style="overflow-x:auto"><table class="bp">${bp}</table></div>`, false);
   h += accHTML('p-fot', 'Fotos vom Kunden', 'image', '…', `<div class="files" id="pfFotos"><span class="small muted">Lade …</span></div>`, false);
-  h += accHTML('p-dok', 'Angebote und Dokumente', 'file', '…', `<div class="docs" id="pfDoks"><span class="small muted">Lade …</span></div>`, false);
-  h += `<a class="btn btn-ghost" style="align-self:flex-start" href="pflege-kunden-live-v1.html#k=${esc(kid)}" target="_blank" rel="noopener">${I('ext')}Im Pflege-Tool öffnen</a>`;
-  return `<div class="pfhd">${I('leaf')}<b>Pflege-Infos</b></div>` + h;
+  h += accHTML('p-dok', 'Dokumente vom Kunden', 'file', '…', `<div class="docs" id="pfDoks"><span class="small muted">Lade …</span></div>`, false);
+  h += `<a class="btn btn-ghost" style="align-self:flex-start" href="pflege-kunden-live-v1.html#k=${esc(kid)}" target="_blank" rel="noopener">${I('ext')}Pflegekarte öffnen</a>`;
+  return h;
 }
 async function pflegeMedien(kid){
   const f = $('pfFotos'), d = $('pfDoks'); if(!f && !d) return;
@@ -6062,6 +6064,7 @@ async function pflegeMedien(kid){
   ]);
   const setN = (key, n) => { const s = $('side').querySelector(`[data-acc="${key}"] .n`); if(s) s.textContent = n; };
   setN('p-fot', (fotos || []).length); setN('p-dok', (doks || []).length);
+  [['p-fot', fotos], ['p-dok', doks]].forEach(([k, l]) => { const s = $('side').querySelector(`[data-acc="${k}"]`); if(s && !(l || []).length) s.remove(); }); // nichts da = Abschnitt weg
   if(f){ if(!(fotos || []).length) f.innerHTML = '<span class="small muted">Keine</span>';
     else { const { data: u } = await sb.storage.from('pflege-fotos').createSignedUrls(fotos.map(x => x.storage_pfad.replace(/\.jpg$/, '_t.jpg')), 3600); const { data: g } = await sb.storage.from('pflege-fotos').createSignedUrls(fotos.map(x => x.storage_pfad), 3600);
       f.innerHTML = fotos.map((x, i) => `<div class="file" data-gross="${esc(g?.[i]?.signedUrl || '')}" title="${esc(x.beschriftung || '')}"><img src="${esc(u?.[i]?.signedUrl || g?.[i]?.signedUrl || '')}" alt=""></div>`).join('');
@@ -6187,7 +6190,7 @@ function openPanel(id, isNew){
   $('side').innerHTML = `<aside class="sidepanel">
     <div class="sd-head"><div${offen ? ' class="offenhd" title="Auftrag zu planen, wandert mit"' : ' style="min-width:0"'}><h3>${esc(it.kind === 'absenz' ? (it.title || 'Absenz') : titleOf(it))}${auftrag && ed && !kundeNeu ? `<button class="kedit" id="pKEdit" title="Kunde oder Titel ändern" aria-label="Kunde oder Titel ändern">${I('edit')}</button>` : ''}</h3>${k && kOrt(k) ? `<div class="small muted">${I('pin').replace('class="i"', 'class="i" style="width:12px;height:12px;vertical-align:-2px"')} ${esc(kOrt(k))}</div>` : ''}</div>${punkte}${allKnopf}${it.serie || it.wdh ? `<span class="icon-btn on sdrep" id="pWdh" title="Wiederkehrender Termin" aria-label="Wiederkehrender Termin">${I('repeat')}</span>` : ''}<button class="icon-btn" id="pX" aria-label="Schliessen">${I('x')}</button></div>
     ${kchips || (bpKnopf ? `<div class="kchips">${bpKnopf}</div>` : "")}    ${kundeNeu && istTeamZeile(it.mid) ? `<div class="kneu"><input type="text" id="pTitel" value="${esc(it.title)}" placeholder="Titel, z. B. Firmenausflug, Schulung"></div>` : kundeNeu ? `<div class="kneu"><input type="text" id="pKunde" value="${esc(KUNDEN[it.kid] ? kLabel(KUNDEN[it.kid]) : '')}" placeholder="Kunde suchen"><input type="text" id="pTitel" value="${esc(it.title)}" placeholder="${it.kid ? 'Zusatz, z. B. Hecke schneiden' : 'oder Titel, z. B. Werkhof, Besichtigung'}"></div>` : ''}
-    ${zeile}${it.pkk && pfBesuch(it) ? `<div class="small muted">${esc(pfBesuch(it))}</div>` : ''}${kopie}${zust}${zeitZ}
+    ${it.pkk && pfArbeit(it) ? `<div class="kopf2"><b>${esc(pfArbeit(it))}</b></div>` : ''}${zeile}${it.pkk && pfBesuch(it) ? `<div class="small muted">${esc(pfBesuch(it))}</div>` : ''}${kopie}${zust}${zeitZ}
     ${fixe}
     ${it.kind === 'absenz' ? `<div class="abs-chips">${ABST.map(t => `<button data-pabs="${esc(t.name)}" class="${t.name === it.title ? 'on' : ''}" ${dis}><i style="background:${absStyle(t.name).bg}"></i>${esc(t.name)}</button>`).join('')}</div>` : ''}
     ${it.kind === 'termin' && it.ityp ? `<div class="abs-chips">${ITYP.map(t => `<button data-pityp="${t.id}" class="${t.id === it.ityp ? 'on' : ''}" ${dis}><i style="background:${t.farbe}"></i>${esc(t.name)}</button>`).join('')}</div>${internGeschwister(it).length ? `<div class="small muted">Gilt auch für ${internGeschwister(it).map(x => esc(first(P[x.mid]?.name || ''))).join(', ')}</div>` : ''}` : ''}
@@ -6285,16 +6288,17 @@ function openProvPanel(pid){
   const darf = team ? PERSONEN.some(x => x.aktiv && canEdit(x.id) && x.gruppe_id === gid) : canEdit(p.lane.slice(2));
   $('side').innerHTML = `<aside class="sidepanel">
     <div class="sd-head"><div class="offenhd" title="Auftrag zu planen, wandert mit"><h3>${esc(kName(k))}</h3>${kOrt(k) ? `<div class="small muted">${I('pin').replace('class="i"', 'class="i" style="width:12px;height:12px;vertical-align:-2px"')} ${esc(kOrt(k))}</div>` : ''}</div><button class="icon-btn" id="pX" aria-label="Schliessen">${I('x')}</button></div>
+    <div class="kopf2"><b>${esc(p.arb.join(', '))}</b></div>
     <div class="kopf2"><b>${esc(wer || '')}</b> · <b>Geplant ${planTxtP(p)}</b></div><div class="small muted">Erfahrungswert ${fmtN(p.min / 60)} Std.</div>
     <label class="zst">Zuständig<select id="vPl" ${darf ? '' : 'disabled'}><option value="">– selber abgemacht –</option>${PERSONEN.filter(x => x.ist_projektleiter && x.aktiv).map(x => `<option value="${x.id}"${x.id === VNOT[p.id]?.pl ? ' selected' : ''}>${esc(plKurz(x))}</option>`).join('')}</select></label>
-    <div class="fld"><label>Notiz</label><textarea id="vNotiz" placeholder="z. B. Kunde ruft zurück, nur vormittags, Schlüssel holen …">${esc(VNOT[p.id]?.n || '')}</textarea><span class="small muted" id="vSave"></span></div>
+    <div class="fld"><label>Notiz</label><textarea id="vNotiz" placeholder="z. B. Kunde ruft zurück, nur vormittags, Schlüssel holen …">${esc(VNOT[p.id]?.n || pflegeNotiz(p.kk, p.y, p.w, p.b))}</textarea><span class="small muted" id="vSave"></span></div>
     ${pflegeHTML(p.kid, p.kk, p.mon, p.b)}
   </aside>`;
   $('pX').onclick = () => { selProv = null; $('side').innerHTML = ''; };
   bindAcc(); pflegeMedien(p.kid);
   // Notiz und Zuständig zum Vorschlag (eigene Tabelle, gehen beim Abmachen in den Einsatz)
   const speichereV = async neu => { $('vSave').textContent = 'Speichere …'; const ok = await vnotSpeichern(p, neu); $('vSave').textContent = ok ? 'Gespeichert' : ''; };
-  let vt; $('vNotiz').oninput = e => { clearTimeout(vt); const n = e.target.value.trim(); vt = setTimeout(() => speichereV({ n }), 700); };
+  let vt; $('vNotiz').oninput = e => { clearTimeout(vt); let n = e.target.value.trim(); if(n === pflegeNotiz(p.kk, p.y, p.w, p.b).trim()) n = ''; /* gleich wie Pflegekarte = folgt ihr weiter */ vt = setTimeout(() => speichereV({ n }), 700); };
   $('vPl').onchange = e => speichereV({ pl: e.target.value || null });
 }
 // Fotos und Dokumente des Auftrags (eigene Dateien, gleiche Darstellung wie beim Pflege-Kunden)
