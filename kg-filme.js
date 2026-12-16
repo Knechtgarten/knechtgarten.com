@@ -125,6 +125,23 @@
         { t: 'Zeitpunkt und Thema wählen, dann hochladen. Das Foto liegt gleich beim richtigen Kunden.', f: async a => { await a.tipp('[data-hz="bau"]'); await a.tipp('[data-hb="c2"]'); await a.tipp('[data-hok]'); await a.warte(1800); } },
         { t: 'Zurück in der Liste: Oben wechselst du zu den Lieferanten.', f: async a => { await a.tipp('[data-gzu]'); await a.tipp('[data-zu]'); await a.schreib('#q', ''); await a.tipp('[data-art="lief"]'); await a.warte(1200); } }
       ] },
+    doku: { titel: 'Dokumente: GAV und Reglement', tool: 'doku', seite: 'doku-live-v1.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '.kg-kzeile',
+      // Erfundene, neutrale Texte: der Film läuft ohne Anmeldung, darum nie das echte Reglement
+      daten: () => { const T = [['Zeiterfassung', 'Hier steht, wie und bis wann du deine Stunden erfasst.'], ['Arbeitsstart und Arbeitsschluss', 'Hier steht, wann der Arbeitstag beginnt und wie der Arbeitsweg zählt.'], ['Mittagspause', 'Hier steht, wie lange die Pause dauert.'], ['Bekleidung', 'Hier steht, welche Kleider du bekommst und was du selber kaufst.'], ['Krankheit', 'Hier steht, wem du dich meldest und ab wann es ein Arztzeugnis braucht.'], ['Unfall', 'Hier steht, was nach einem Unfall zu tun ist.'], ['Spesenregelung', 'Hier steht, welche Auslagen vergütet werden.'], ['Ferienregelung', 'Hier steht, bis wann du Ferien eingibst und wann Sperrzeit ist.'], ['Schäden', 'Hier steht, was du bei einem Schaden machst.']].map(([titel, t]) => ({ titel, html: `<p>${t}</p><p>Das ist ein Mustertext für den Film. Den richtigen Text findest du im Tool.</p>` }));
+        return { benutzer: [{ id: ICH, rolle: 'mitarbeiter', aktiv: true, email: 'anna@muster.ch', anzeigename: 'Anna Muster' }],
+          doku_ordner: [{ id: 'o1', name: 'Mitarbeiter', farbe: 'violett', sortierung: 1, fuer_alle: true }],
+          doku_vorlage: [{ id: 'v1', ordner_id: 'o1', ordner: { name: 'Mitarbeiter' }, schluessel: 'gav', name: 'Gesamtarbeitsvertrag (GAV)', beschreibung: 'GAV Grüne Branche', art: 'pdf', stand: '2027-01-01', datei_pfad: 'gav.pdf', sortierung: 1 },
+            { id: 'v2', ordner_id: 'o1', ordner: { name: 'Mitarbeiter' }, schluessel: 'reglement', name: 'Reglement / Firmenordnung', beschreibung: 'Arbeitszeit, Spesen, Ferien, Kleider und mehr', art: 'abschnitte', stand: '2027-01-01', datei_pfad: 'r.pdf', sortierung: 2 }],
+          doku_version: [{ id: 'd1', vorlage_id: 'v2', datei_pfad: 'r.pdf', stand: '2027-01-01', inhalt: T }] }; },
+      schritte: [
+        { t: 'Unter «Doku-Tools» findest du die Dokumente für alle Mitarbeitenden.', f: async a => { await a.zeig('.kg-kachel', 2600); } },
+        { t: 'Das Reglement antippen: Es öffnet sich direkt zum Lesen.', f: async a => { await a.seite('.kg-kzeile[href*="v=v2"]', 'doku-datei-live-v1.html', '?v=v2', '.dl-inh a'); await a.warte(1800); } },
+        { t: 'Im Inhalt ein Thema antippen, zum Beispiel «Ferienregelung».', f: async a => { await a.tipp('.dl-inh a[data-t="7"]'); await a.warte(2000); } },
+        { t: 'Mit «Inhalt» kommst du zurück zur Übersicht.', f: async a => { await a.tipp('#lAuf'); await a.warte(1500); } },
+        { t: 'Mit «PDF» lädst du das ganze Reglement herunter.', f: async a => { await a.oben(); await a.zeig('#lPdf', 2200); } },
+        { t: 'Zurück zu den Dokumenten geht es oben links.', f: async a => { await a.seite('#ordnerLink', 'doku-live-v1.html', '', '.kg-kzeile'); await a.warte(900); } },
+        { t: 'Der Gesamtarbeitsvertrag (GAV) ist ein PDF. Auf «Öffnen» tippen und lesen.', f: async a => { await a.seite('.kg-kzeile[href*="v=v1"]', 'doku-datei-live-v1.html', '?v=v1', '#oeffnenBtn'); await a.zeig('#oeffnenBtn', 2200); } }
+      ] },
     zeit: { titel: 'Zeit erfassen', tool: 'zeit', seite: 'zeit-live-v1.html', heute: '2027-06-17T16:50:00', ich: ICH, bereit: '.tag.heute',
       daten: () => ({
         benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', recht_gruppe_id: null, aktiv: true, eintritt: '2020-03-01', austritt: null, geburtsdatum: '1990-04-12', pensum: 100 }],
