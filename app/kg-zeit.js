@@ -78,7 +78,7 @@
       alle(() => sb.from('planer_absenz_typ').select('name,zeit_wirkung,grauton,gestreift')),
       alle(() => sb.from('planer_feiertag').select('datum,name')),
       alle(() => sb.from('planer_person').select('id,benutzer_id,name').in('benutzer_id', ids)),
-      alle(() => sb.from('zeit_freigabe').select('*').in('benutzer_id', ids).gte('gueltig_bis', new Date().toISOString())).catch(() => []),
+      alle(() => sb.from('zeit_freigabe').select('*').in('benutzer_id', ids).or(`gueltig_bis.gte.${new Date().toISOString()},notiz.not.is.null`)).catch(() => []),
       alle(() => sb.from('zeit_visum').select('*').in('benutzer_id', ids).order('am').order('id')).catch(() => []),
       alle(() => sb.from('zeit_monat').select('*').in('benutzer_id', ids).order('monat').order('id')).catch(() => [])]);
     const grp = (rows, k) => { const m = new Map(ids.map(i => [i, []])); rows.forEach(r => m.get(r[k])?.push(r)); return m; };
@@ -219,11 +219,14 @@
   Z.monRow = (D, id, m) => (D.mon.get(id) || []).find(x => x.monat === m) || null;
   // Monat zu (2026-12-16): visiert, oder zum Visieren draussen und noch kein «Stimmt nicht» – die DB sperrt dann Zeiten, Korrekturen, Absenzen und Pensum (zeit_monate_zu)
   Z.monZu = (D, id, m) => { const r = Z.monRow(D, id, m); return !!Z.letztesVisum(D, id, m) || !!(r && r.frei_am && !r.einwand); };
+  // «Korrigieren lassen» (2026-12-16): letzter Auftrag des Büros zu diesem Monat (zeit_freigabe mit Notiz). z: offen | erledigt | abgelaufen
+  Z.korrAuftrag = (D, id, m) => { const f = (D.frei.get(id) || []).filter(x => x.notiz && String(x.von).slice(0, 7) === m.slice(0, 7)).sort((a, b) => String(b.erstellt_am).localeCompare(String(a.erstellt_am)))[0];
+    return f ? { ...f, z: f.erledigt_am ? 'erledigt' : new Date(f.gueltig_bis) >= new Date() ? 'offen' : 'abgelaufen' } : null; };
   Z.monStatus = (D, id, V, m) => { const v = Z.letztesVisum(D, id, m), r = Z.monRow(D, id, m);
     if(v && !Z.visumGeaendert(D, id, V, m, v)) return { s: 'best', v, r };
-    if(r && r.einwand) return { s: 'einwand', v, r };
+    const k = Z.korrAuftrag(D, id, m); if(r && r.einwand && !(k && new Date(k.erstellt_am) > new Date(r.einwand_am))) return { s: 'einwand', v, r };
     if(r && r.frei_am && (!v || new Date(r.frei_am) > new Date(v.am))) return { s: 'frei', v, r };
-    return { s: v ? 'geaendert' : 'offen', v, r }; };
+    return { s: v ? 'geaendert' : 'offen', v, r, k }; };
   // Korrektur bestätigt? = Monat ihres Datums ist (danach) bestätigt
   Z.korrBest = (D, id, k) => { const v = Z.letztesVisum(D, id, String(k.datum).slice(0, 7) + '-01'); return v && new Date(v.am) >= new Date(k.erstellt_am) ? v : null; };
   Z.visumOffen = (D, id, V) => { if(!V.start) return null; const h = Z.heute(), b = D.benutzer.get(id);

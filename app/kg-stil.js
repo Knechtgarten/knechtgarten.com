@@ -11,7 +11,7 @@
    3) Runder Icon-Knopf wie .icobtn im Offerten-Tool: Klasse .kg-ibtn (Löschen: .kg-ibtn.danger).
    Überschrift-Icons (z. B. bei aufklappbaren Abschnitten) dürfen eigene sein – hier geht es um Knöpfe. */
 // Testumgebung Zeiterfassung: nur in einem Tab, der im Testmodus ist (kg-test.js, 2026-12-16)
-try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=5"><\/script>'); } catch(e){}
+try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=6"><\/script>'); } catch(e){}
 (function(){
   const P = {
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -1045,17 +1045,30 @@ body.kg-tippt .kg-handyleiste{display:none !important}
   });
   // ---------- Monatsabschluss (2026-12-10): vom Büro freigegebener Monat → Fenster «März bestätigen» beim Öffnen jedes Tools ----------
   // Bestätigen = zeit_visieren (Zeitpunkt, Gerät, Zahlen), «Später» = 12 Std. Ruhe, «Stimmt nicht» = Notiz ans Büro (Monatsliste).
+  // «Korrigieren lassen» (2026-12-16): Notiz vom Büro zu einem Monat, gleiche Art Fenster. «Später» = 12 Std. Ruhe auf diesem Gerät.
+  async function korrFenster(c, uid){
+    const { data } = await c.from('zeit_freigabe').select('*').eq('benutzer_id', uid).not('notiz', 'is', null).is('erledigt_am', null).gte('gueltig_bis', new Date().toISOString()).order('von'); if(!data || !data.length) return false;
+    const { data: mz } = await c.from('zeit_monat').select('monat').eq('benutzer_id', uid).not('frei_am', 'is', null).is('einwand', null);   // schon zum Visieren gegeben → erledigt
+    const f = data.find(x => !(mz || []).some(q => q.monat === String(x.von).slice(0, 7) + '-01') && !(+localStorage.getItem('kg-korr-' + x.id) > Date.now())); if(!f || document.getElementById('kgMonFen')) return false;
+    const handy = matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches || !!window.KGTest, mon = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][+f.von.slice(5, 7) - 1];
+    const d = document.createElement('div'); d.id = 'kgMonFen'; d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
+    d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${mon} korrigieren" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
+      <div style="font-size:18px;font-weight:600">${mon} ${f.von.slice(0, 4)} korrigieren</div><div data-n style="white-space:pre-line;line-height:1.45"></div>
+      ${handy ? `<a href="/zeit-live-v1.html?v=monat&d=${f.von}" style="background:#323E4E;color:#fff;border-radius:8px;padding:13px;font-size:15px;font-weight:600;text-align:center;text-decoration:none">Jetzt korrigieren</a>` : '<div style="font-size:13px;color:#5f646b">Öffne dafür «Zeit» auf dem Handy.</div>'}
+      <button type="button" style="border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Später</button></div>`;
+    d.querySelector('[data-n]').textContent = f.notiz; d.querySelector('button').onclick = () => { localStorage.setItem('kg-korr-' + f.id, Date.now() + 432e5); d.remove(); }; document.body.appendChild(d); return true; }
   async function monatsFenster(){
     try {
       if(/zeit-live-v1\.html/.test(location.pathname) || document.getElementById('kgMonFen')) return;
       if(!window.supabase || !window.supabase.createClient) return;
       KG._sb = KG._sb || window.supabase.createClient('https://oalapdxinqlnzwxhyuzy.supabase.co', 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P');
       const c = KG._sb, { data: { session } } = await c.auth.getSession(); if(!session) return; const uid = session.user.id;
+      if(await korrFenster(c, uid)) return;
       const { data: rows, error } = await c.from('zeit_monat').select('*').eq('benutzer_id', uid).not('frei_am', 'is', null).is('einwand', null).order('monat'); if(error || !rows || !rows.length) return;
       const jetzt = new Date(), kand = rows.filter(r => !r.spaeter_bis || new Date(r.spaeter_bis) < jetzt); if(!kand.length) return;
       const { data: vis } = await c.from('zeit_visum').select('monat,am').eq('benutzer_id', uid);
       const r = kand.find(x => !(vis || []).some(v => v.monat === x.monat && new Date(v.am) > new Date(x.frei_am))); if(!r) return;
-      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=21'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=22'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
       const Z = window.KGZeit, mo = String(r.monat).slice(0, 10), y = +mo.slice(0, 4), m = +mo.slice(5, 7) - 1, e = Z.ds(new Date(y, m + 1, 0));
       const D = await Z.lade(c, [uid], [mo, Z.VISUM_AB].sort()[0], e), V = Z.verlauf(D, uid, e), M = Z.monat(D, uid, V, y, m);
       if(document.getElementById('kgMonFen')) return;

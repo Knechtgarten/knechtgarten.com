@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   const KG = window.KG = window.KG || {};
-  const ZEIT_JS = '/kg-zeit.js?v=21';
+  const ZEIT_JS = '/kg-zeit.js?v=22';
   let S = null;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ic = (n, s) => (KG.icon ? KG.icon(n, s || 14) : '');
@@ -48,6 +48,8 @@
 #kgZk tr.ed td{background:#EEF5FB}
 #kgZk tr.sec td{background:#F5F7F9;font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em}
 #kgZk td input,#kgZk td select,#kgZk .zk-box input,#kgZk .zk-box select{font:inherit;font-size:12.5px;border:1px solid #C5CCD5;border-radius:5px;padding:2px 5px;box-sizing:border-box;color:#323E4E;background:#fff}
+#kgZk .zk-akt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#kgZk .zk-auf{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;background:#F5F7F9;border:1px solid #DDE2E8;border-radius:8px;padding:8px 12px;font-size:13px}
 #kgZk tr.tf td,#kgZk tr.kf td{overflow:visible;white-space:normal;padding:10px 8px;border-top:1px solid #C3D7E8;border-bottom:1px solid #C3D7E8}
 #kgZk .tfz{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap} #kgZk .tfz label,#kgZk .tfs{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#6B7280}
 #kgZk .tfz input,#kgZk .tfz select{height:30px;font-size:13px;padding:2px 7px} #kgZk .tft{font-size:13px;min-width:74px;align-self:center} #kgZk .tft small{display:block;font-weight:400;color:#6B7280;max-width:150px}
@@ -93,6 +95,20 @@
       <button type="button" class="zk-btn gh" data-f="0">Abbrechen</button><button type="button" class="zk-btn" data-f="1"${gefahr ? ' style="background:#B0452F"' : ''}>${esc(ok || 'OK')}</button></div></div>`;
     const zu = v => { m.remove(); res(v); }; m.addEventListener('click', ev => { ev.stopPropagation(); const b = ev.target.closest('[data-f]'); if(ev.target === m) zu(false); else if(b) zu(b.dataset.f === '1'); });
     m.addEventListener('keydown', ev => { if(ev.key === 'Escape'){ ev.stopPropagation(); zu(false); } }); d.appendChild(m); setTimeout(() => m.querySelector('[data-f="1"]').focus(), 0); }); }
+  // «Korrigieren lassen» (2026-12-16): Notiz aufs Handy, fehlende und unstimmige Tage stehen als Vorschlag drin. Monat ist 7 Tage offen oder bis die Person «Erledigt» tippt.
+  function korrLassen(a){ const Z = window.KGZeit, { D, V } = S.md, M = Z.monat(D, S.id, V, +a.slice(0, 4), +a.slice(5, 7) - 1), tg = k => M.tage.filter(t => t[k]).map(t => Z.tagTxt(t.d)).join(', '), f = tg('fehlt'), k = tg('konflikt'), o = tg('ohnePlan');
+    const vor = [f && `Es fehlen: ${f}`, k && `Im Planer abwesend, aber Arbeit eingetragen: ${k}`, o && `Schule, Kurs oder frei eingetragen, aber nicht geplant: ${o}`].filter(Boolean).join('\n');
+    const d = document.getElementById('kgZk'), m = document.createElement('div'); m.className = 'zk-mod';
+    m.innerHTML = `<div class="zk-modin"><div style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(vorname())} soll den ${Z.MON[+a.slice(5, 7) - 1]} korrigieren</div>
+      <textarea rows="6" maxlength="1000" placeholder="Was fehlt oder ist falsch?" ${PW} style="width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid #C5CCD5;border-radius:7px;padding:8px 10px;color:#323E4E;resize:vertical">${esc(vor)}</textarea>
+      <div class="zk-muted" style="font-size:12px;margin:6px 0 14px">Der Monat ist dafür 7 Tage auf dem Handy offen.</div>
+      <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="zk-btn gh" data-f="0">Abbrechen</button><button type="button" class="zk-btn" data-f="1">Senden</button></div></div>`;
+    m.addEventListener('keydown', ev => { ev.stopPropagation(); if(ev.key === 'Escape') m.remove(); });
+    m.addEventListener('click', async ev => { ev.stopPropagation(); const b = ev.target.closest('[data-f]'); if(!b) return; if(b.dataset.f === '0') return m.remove();
+      const notiz = m.querySelector('textarea').value.trim(); if(!notiz) return toast('Bitte kurz schreiben, was fehlt oder falsch ist.', true); b.disabled = true;
+      const { error } = await sb().from('zeit_freigabe').insert({ benutzer_id: S.id, von: a, bis: monEnde(a), notiz, gueltig_bis: new Date(+new Date() + 7 * 864e5).toISOString() }); b.disabled = false; if(error) return fehler(error);
+      m.remove(); S.dirty = true; toast(`${vorname()} sieht die Notiz beim nächsten Öffnen des Tools.`); await neu(); });
+    d.appendChild(m); const ta = m.querySelector('textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   const fehler = e => toast((e && (e.message || e.details)) || String(e), true);
 
   // ---------- Daten ----------
@@ -201,6 +217,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     if(st.s === 'best') return `<span class="chip ok" title="vom Mitarbeiter visiert">✓ abgeschlossen ${d(st.v.am)} ${new Date(st.v.am).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
     if(st.s === 'frei') return `<span class="chip blau">wartet auf Visum seit ${d(st.r.frei_am)}</span>`;
     if(st.s === 'einwand') return `<span class="chip rot" title="${esc(st.r.einwand)}">stimmt nicht: ${esc(st.r.einwand)}</span>`;
+    if(st.k) return st.k.z === 'erledigt' ? `<span class="chip ok" title="${esc(st.k.notiz)}">korrigiert ${d(st.k.erledigt_am)}</span>` : st.k.z === 'offen' ? `<span class="chip blau" title="${esc(st.k.notiz)}">wird korrigiert</span>` : `<span class="chip rot" title="${esc(st.k.notiz)}">nicht korrigiert</span>`;
     if(st.s === 'geaendert') return '<span class="chip rot">nach Visum geändert</span>';
     const tg = Math.floor((new Date(h) - new Date(monEnde(m))) / 864e5); return `<span class="chip ${tg >= 5 ? 'rot' : 'grau'}">offen${tg >= 5 ? ` · seit ${tg} T` : ''}</span>`; }
 
@@ -261,16 +278,21 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       ${M.korr ? `<span>Korrekturen <b>${hh(M.korr, true)}</b></span>` : ''}<span>Monat <b>${hh(M.diff + M.korr, true) || '0 Std.'}</b></span><span>Saldo Ende <b>${hh(M.saldo1, true) || '0 Std.'}</b></span><span>Ferien-Rest <b>${Z.tg(M.ferien1)} T</b></span>
       <div style="flex:1"></div>${M.fehlt ? `<span style="color:#B0452F;font-weight:600">${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag</span>` : ''}
       ${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, a) : '<span class="zk-muted">vor dem Monatsabschluss</span>'}
+</div>`;
+    // Knöpfe alle zusammen unter der Stempelkarte (2026-12-16)
+    const auf = !fx && Z.korrAuftrag(D, id, a), knoepfe = `${!fx && a < Z.addS(h, -Z.SPERRE_TAGE) && !(auf && auf.z === 'offen') ? freiK(D, a, e) : ''}
+      ${!fx && a <= h && !(auf && auf.z === 'offen') ? `<button type="button" class="zk-btn" data-zka="korrl:${a}" title="Notiz aufs Handy: Was fehlt oder falsch ist">${esc(vorname())} korrigieren lassen …</button>` : ''}
       ${st && st.s === 'frei' ? `<button type="button" class="zk-btn gh" data-zka="zurueck:${a}" title="Solange ${esc(vorname())} noch nicht visiert hat">Zurückholen</button>` : ''}
-      ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}</div>`;
+      ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}`;
+    const aufT = !auf ? '' : `<div class="zk-auf"><div><b>${auf.z === 'erledigt' ? `${esc(vorname())} hat am ${Z.datum(Z.ds(new Date(auf.erledigt_am)))} korrigiert` : auf.z === 'offen' ? `${esc(vorname())} korrigiert, offen bis ${bisTxt(auf.gueltig_bis)}` : `${esc(vorname())} hat nicht korrigiert`}</b><div style="white-space:pre-line">${esc(auf.notiz)}</div></div>${auf.z === 'offen' ? `<button type="button" class="zk-btn gh" data-zka="freiweg:${auf.id}">Zurückziehen</button>` : ''}</div>`;
     return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:16%"><col style="width:112px"><col style="width:74px"><col style="width:106px"><col style="width:108px"><col style="width:102px"><col style="width:108px"><col style="width:112px"><col><col style="width:96px"><col style="width:34px"></colgroup>
       <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Znüni</th><th class="r">Mittag</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      ${S.form === 'korr' ? '' : fx ? `<div><button type="button" class="zk-btn add" data-zka="kjetzt">+ Korrektur im ${Z.MON[+h.slice(5, 7) - 1]}</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">${Z.MON[mo]} ist fest. Korrekturen zählen im laufenden Monat.</span></div>` : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Tag ändern: Stift in der Zeile</span>${a < Z.addS(h, -Z.SPERRE_TAGE) ? freiK(D, a, e) : ''}</div>`}${fuss}`; }
+      ${aufT}${S.form === 'korr' ? '' : fx ? `<div class="zk-akt"><button type="button" class="zk-btn add" data-zka="kjetzt">+ Korrektur im ${Z.MON[+h.slice(5, 7) - 1]}</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">${Z.MON[mo]} ist fest. Korrekturen zählen im laufenden Monat.</span><div style="flex:1"></div>${knoepfe}</div>` : `<div class="zk-akt"><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Tag ändern: Stift in der Zeile</span><div style="flex:1"></div>${knoepfe}</div>`}${fuss}`; }
   // Gesperrte Tage (älter als 7 Tage) für 24 Std. aufheben: Person kann diesen Monat selber auf dem Handy nachtragen (2026-12-16)
   const bisTxt = x => { const d = new Date(x); return `${window.KGZeit.tagTxt(window.KGZeit.ds(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr`; };
-  function freiK(D, a, e){ const f = (D.frei.get(S.id) || []).find(x => new Date(x.gueltig_bis) >= new Date() && x.von <= e && x.bis >= a);
-    return f ? `<span class="zk-muted" style="font-size:12px;margin-left:14px">Sperrung aufgehoben bis ${bisTxt(f.gueltig_bis)}</span> <button type="button" class="zk-lk" style="margin-left:8px" data-zka="freiweg:${f.id}">Wieder sperren</button>`
-      : ` <button type="button" class="zk-lk" style="margin-left:14px;vertical-align:middle" data-zka="frei:${a}" title="${esc(vorname())} kann gesperrte Tage in diesem Monat 24 Stunden lang selber nachtragen">Sperrung 24 Stunden aufheben</button>`; }
+  function freiK(D, a, e){ const f = (D.frei.get(S.id) || []).find(x => !x.notiz && new Date(x.gueltig_bis) >= new Date() && x.von <= e && x.bis >= a);
+    return f ? `<span class="zk-muted" style="font-size:12px">Sperrung aufgehoben bis ${bisTxt(f.gueltig_bis)}</span> <button type="button" class="zk-btn" data-zka="freiweg:${f.id}">Wieder sperren</button>`
+      : ` <button type="button" class="zk-btn" data-zka="frei:${a}" title="${esc(vorname())} kann gesperrte Tage in diesem Monat 24 Stunden lang selber nachtragen">Sperrung 24 Stunden aufheben</button>`; }
   // Tag bearbeiten (2026-12-16): gleiche Möglichkeiten wie auf dem Handy – Arbeit mit Znüni und Mittag getrennt, Schule/Kurs/… ganzer oder halber Tag, Abwesend; Total rechnet mit
   const ZN = [0, 15, 30, 45, 60], MT = [0, 15, 30, 45, 60, 75, 90, 105, 120];
   function tagForm(t){ const Z = window.KGZeit, r = t.r, l = r && r.beginn ? r : [...(S.md.D.tage.get(S.id) || new Map()).values()].filter(x => x.beginn && !x.fix && x.tag < t.d).sort((a, b) => b.tag.localeCompare(a.tag))[0] || { beginn: '07:00', ende: '17:00', znueni_min: 15, mittag_min: 60 };
@@ -422,6 +444,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     if(a === 'druck'){ if(!S.md) return; return Z.drucken(Z.stempelkarte(S.md.D, S.id, S.md.V, +S.monat.slice(0, 4), +S.monat.slice(5, 7) - 1)); }
     if(a === 'frei'){ t.disabled = true; const { error } = await sb().from('zeit_freigabe').insert({ benutzer_id: S.id, von: x, bis: monEnde(x) }); t.disabled = false; if(error) return fehler(error);
       toast(`Sperrung aufgehoben: ${vorname()} kann ${Z.MON[+x.slice(5, 7) - 1]} 24 Stunden lang nachtragen.`); return neu(); }
+    if(a === 'korrl') return korrLassen(x);
     if(a === 'freiweg'){ t.disabled = true; const { error } = await sb().from('zeit_freigabe').delete().eq('id', x); t.disabled = false; if(error) return fehler(error); toast('Wieder gesperrt.'); return neu(); }
     if(a === 'knew'){ S.form = 'korr'; S.edit = null; S._fok = false; return zeichnen(); }
     if(a === 'kjetzt'){ S.monat = Z.heute().slice(0, 7) + '-01'; S.edit = null; await vorbereiten(); S.form = 'korr'; S._fok = false; return zeichnen(); }
