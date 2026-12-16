@@ -18,7 +18,7 @@ declare
   tabs text[] := array['benutzer','planer_absenz_typ','planer_feiertag','app_einstellung','planer_einsatz','planer_datei','planer_sperre',
     'zeit_anstellung','zeit_tag','zeit_korrektur','zeit_abschluss','zeit_monat','zeit_visum','zeit_freigabe','zeit_austritt'];
   ohne text[] := array['benutzer_admin_schutz','benutzer_gruppe_rolle_sync'];
-  rpcs text[] := array['zeit_visieren','zeit_freigeben','zeit_spaeter','zeit_einwand','zeit_freigabe_erledigt','zeit_bestaetigen','zeit_austritt_bestaetigen','planer_ein_austritt','meine_gruppen_mitglieder'];
+  rpcs text[] := array['zeit_visieren','zeit_freigeben','zeit_spaeter','zeit_einwand','zeit_freigabe_erledigt','zeit_monat_oeffnen','zeit_bestaetigen','zeit_austritt_bestaetigen','planer_ein_austritt','meine_gruppen_mitglieder'];
   hilf text[] := array['ist_admin','ist_buero_oder_admin','ist_eingeloggter_benutzer','recht_wert','planer_darf_person','planer_ein_austritt','meine_gruppen_mitglieder'];
   t text; r record; s text; fk text[] := '{}'; pol text[] := '{}'; trg text[] := '{}'; vor text := 'set local search_path = test, public';
 begin
