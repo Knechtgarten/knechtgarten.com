@@ -80,6 +80,8 @@
       const merk = new Map(), lager = { getItem: k => merk.has(k) ? merk.get(k) : null, setItem: (k, v) => merk.set(k, String(v)), removeItem: k => merk.delete(k), clear: () => merk.clear() };
       ['localStorage', 'sessionStorage'].forEach(k => { try { Object.defineProperty(w, k, { value: lager, configurable: true }); } catch(e){} });
       w.fetch = () => Promise.reject(new Error('Film: kein Netz')); w.prompt = () => null; w.alert = () => {}; w.confirm = () => true; w.print = () => {}; w.open = () => null;
+      /* Standort: immer erfunden (Thun), nie der echte des Handys und keine Frage nach Freigabe */
+      try { Object.defineProperty(w.navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude: 46.758, longitude: 7.628, accuracy: 8 } }), 700), watchPosition: () => 0, clearWatch(){} } }); } catch(e){}
       if(film.breit){ const mm = w.matchMedia.bind(w); w.matchMedia = q => /pointer: ?coarse|hover: ?none/.test(q) ? { matches: false, addEventListener(){}, addListener(){}, removeEventListener(){} } : mm(q); }
       Object.entries(film.lager || {}).forEach(([k, v]) => merk.set(k, v));
       // Eigener kleiner Verlauf: kein Film-Schritt im Verlauf der Anleitung, «Zurück» in der Seite geht trotzdem

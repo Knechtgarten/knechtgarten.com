@@ -174,6 +174,39 @@
         { t: 'Maschine antippen: Nummer, Service und technische Daten.', f: async a => { await a.tipp('[data-act="open"][data-id="m1"]'); await a.warte(1200); await a.zeig('.stueckkarte', 2600); } },
         { t: 'Unten bei «Mehr» findest du Arbeitssicherheit und Anwendung.', f: async a => { await a.tipp('.mehr [data-k="sicher"]'); await a.warte(2000); } }
       ] },
+    werk: { titel: 'Werkzeuge', tool: 'werkzeuge', seite: 'werkzeuge-live-v1.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '.kg-kachel',
+      daten: () => ({ benutzer: [{ id: ICH, rolle: 'mitarbeitende', aktiv: true, email: 'anna@muster.ch', anzeigename: 'Anna Muster' }], werkzeug_favorit: [] }),
+      schritte: [
+        { t: 'Hier findest du Rechner für Pool, Bau und Pflege.', f: async a => { await a.zeig('.kg-kachel:has(a[href^="werkzeug-pool-chlor"])', 2600); } },
+        { t: 'Werkzeug antippen, zum Beispiel «Rechter Winkel».', f: async a => { await a.seite('a[href^="werkzeug-bau-diagonale"]', 'werkzeug-bau-diagonale-live-v1.html', '', '#t'); await a.warte(1200); } },
+        { t: 'Zwei Seiten eingeben. Die dritte wird sofort gerechnet: 3 und 4 Meter ergeben 5 Meter.', f: async a => { await a.schreib('#r', '3'); await a.schreib('#s', '4'); await a.zeig('label.t', 2200); } },
+        { t: 'Brauchst du ein Werkzeug oft? Auf den Stern tippen.', f: async a => { await a.tipp('.kgw-titel [data-stern]'); await a.warte(1200); } },
+        { t: 'Zurück in der Liste steht es jetzt zuoberst, und auch auf deiner Startseite.', f: async a => { await a.seite('.kgw-zurueck', 'werkzeuge-live-v1.html', '', '.kg-kachel'); await a.zeig('.kg-kachel', 2400); } },
+        { t: '«Kies-Gewicht»: Material wählen.', f: async a => { await a.seite('a[href^="werkzeug-bau-kies"]', 'werkzeug-bau-kies-live-v1.html', '', '#sorte'); await a.warte(500); await a.waehl('#sorte', '201'); await a.zeig('#sorte', 1400); } },
+        { t: 'Mit Plus und Minus die Menge anpassen. Unten steht das Gewicht in Tonnen.', f: async a => { await a.tipp('[data-pm="m3"][data-schritt="0.5"]'); await a.tipp('[data-pm="m3"][data-schritt="0.5"]'); await a.zeig('.kgw-gross', 2600); } }
+      ] },
+    sicher: { titel: 'Notfall und Sicherheit', tool: 'sich', seite: 'sicherheit-live-v1.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '.asn-grid',
+      rpc: { as_quittieren: (db, p) => { db.as_teilnahme.forEach(t => { if(t.id === p.p_teilnahme) t.quittiert_am = HEUTE + 'T09:32:00'; }); return true; } },
+      daten: () => { const kurs = { id: 'ku1', art: 'intern', titel: 'Sicher arbeiten am Hang', von: '2027-06-15', bis: '2027-06-15', ort: 'Magazin', referent: 'Beat Beispiel', inhalt: 'Vor der Arbeit den Hang anschauen.\nNie direkt unter einer Maschine arbeiten.', fragen: [{ frage: 'Wo stehst du nie?', antworten: ['Unterhalb der Maschine', 'Seitlich mit Abstand'], richtig: 0 }] },
+          alt = { id: 'ku2', art: 'extern', titel: 'Nothilfekurs', von: '2026-03-12', bis: '2026-03-12', ort: 'Thun' };
+        return { benutzer: [{ id: ICH, rolle: 'mitarbeitende', aktiv: true, email: 'anna@muster.ch', anzeigename: 'Anna Muster' }],
+          planer_person: [{ id: 'p1', name: 'Anna', benutzer_id: ICH, aktiv: true }],
+          planer_einsatz: [ein('e1', 'p1', 'k1', HEUTE, HEUTE, { mit_person_id: null })],
+          kunde: [{ id: 'k1', name: 'Familie Muster', strasse: 'Gartenweg 1', plz: '3600', ort: 'Thun', geo_lat: 46.75, geo_lon: 7.62 }],
+          as_kurs: [kurs, alt], as_teilnahme: [{ id: 'at1', kurs_id: 'ku1', person_id: 'p1', quittiert_am: null, teilgenommen: true, gueltig_bis: null, kurs }, { id: 'at2', kurs_id: 'ku2', person_id: 'p1', quittiert_am: '2026-03-12T17:00:00', teilgenommen: true, gueltig_bis: '2028-03-12', kurs: alt }],
+          app_einstellung: [{ schluessel: 'notfall', wert: JSON.stringify({ suva_url: '#', erste_hilfe: 'In jedem Fahrzeug und im Magazin', nummern: [{ name: 'Büro', tel: '033 000 00 00' }], spitaeler: [{ name: 'Spital Muster', adr: 'Spitalweg 1, 3600 Thun', lat: 46.765, lon: 7.63 }] }) },
+            { schluessel: 'sicherheit_regeln', wert: JSON.stringify([{ titel: 'Grundregeln auf jeder Baustelle', text: '- Schutzausrüstung tragen\n- Baustelle absperren\n- Bei Gefahr: Stopp sagen' }, { titel: 'Leitern und Arbeiten in der Höhe', text: '- Leiter vor dem Gebrauch prüfen' }, { titel: 'Heben und Tragen', text: '- Schwere Sachen zu zweit tragen' }]) }] }; },
+      schritte: [
+        { t: 'Im Notfall: Auf der Startseite oben auf das rote Zeichen tippen. Dann bist du hier.', f: async a => { await a.warte(600); await a.zeig('#notfall .asq-kopf', 2600); } },
+        { t: 'Nummer antippen, zum Beispiel 144 für die Sanität. Das Handy ruft direkt an.', f: async a => { await a.zeig('.asn-grid', 3000); } },
+        { t: 'Hier steht dein Standort. Die Koordinaten kannst du der Sanität oder der Rega durchgeben.', f: async a => { await a.zeig('#notfall .asn-k', 3200); } },
+        { t: 'Weiter unten: das nächste Spital mit Route und die Nummern von Knechtgarten.', f: async a => { await a.zeig('#notfall .asn-k:has(.asn-r)', 2200); await a.zeig('#notfall .asn-k:has(.asn-tel)', 1800); } },
+        { t: 'Einen Unfall meldest du hier bei der SUVA. Danach das Büro informieren.', f: async a => { await a.zeig('#suva', 2800); } },
+        { t: 'Nach einem internen Kurs erscheint oben ein gelber Balken. Antippen.', f: async a => { await a.oben(); await a.warte(600); await a.tipp('[data-asq]'); await a.warte(1400); } },
+        { t: 'Inhalt lesen, Fragen beantworten, Haken setzen und quittieren.', f: async a => { await a.tipp('.asq-a[data-a="0"]'); await a.tipp('#asqCb'); await a.tipp('#asqGo'); await a.warte(1200); } },
+        { t: 'Unter «Regeln & Merkblätter» liest du, wie wir sicher arbeiten.', f: async a => { await a.tipp('[data-rg="0"]'); await a.warte(2600); } },
+        { t: 'Klebt ein QR-Code auf der Maschine? Hier scannen, dann siehst du ihre Schutzausrüstung.', f: async a => { await a.tipp('.asq-ov [data-zu]'); await a.zeig('#scanBtn', 2600); } }
+      ] },
     zeit: { titel: 'Zeit erfassen', tool: 'zeit', seite: 'zeit-live-v1.html', heute: '2027-06-17T16:50:00', ich: ICH, bereit: '.tag.heute',
       daten: () => ({
         benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', recht_gruppe_id: null, aktiv: true, eintritt: '2020-03-01', austritt: null, geburtsdatum: '1990-04-12', pensum: 100 }],
