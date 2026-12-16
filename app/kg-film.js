@@ -49,7 +49,7 @@
     const geraet = box.firstElementChild, innen = geraet.firstElementChild, finger = innen.children[0], ring = innen.children[1];
     let H = 700, fr = null, db = null;
     // Höhe folgt dem Platz (Handy: schmaler Rahmen), Breite der Seite bleibt immer 375
-    const passen = () => { const p = box.getBoundingClientRect(), s = Math.min(1, (p.height - 4) / 640, (p.width - 4) / B); H = Math.min(720, Math.max(560, (p.height - 4) / s));
+    const passen = () => { const p = box.getBoundingClientRect(), s = Math.min(1.35, (p.height - 4) / 640, (p.width - 4) / B); H = Math.min(720, Math.max(560, (p.height - 4) / s));
       innen.style.cssText = `width:${B}px;height:${H}px;transform:scale(${s})`; geraet.style.width = B * s + 'px'; geraet.style.height = H * s + 'px'; };
     passen(); addEventListener('resize', passen);
 
