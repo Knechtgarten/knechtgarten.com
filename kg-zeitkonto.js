@@ -107,7 +107,7 @@
     m.addEventListener('click', async ev => { ev.stopPropagation(); const b = ev.target.closest('[data-f]'); if(!b) return; if(b.dataset.f === '0') return m.remove();
       const notiz = m.querySelector('textarea').value.trim(); if(!notiz) return toast('Bitte kurz schreiben, was fehlt oder falsch ist.', true); b.disabled = true;
       const { error } = await sb().from('zeit_freigabe').insert({ benutzer_id: S.id, von: a, bis: monEnde(a), notiz, gueltig_bis: new Date(+new Date() + 7 * 864e5).toISOString() }); b.disabled = false; if(error) return fehler(error);
-      m.remove(); S.dirty = true; toast(`${vorname()} sieht die Notiz beim nächsten Öffnen des Tools.`); await neu(); });
+      m.remove(); S.dirty = true; S.offen?.delete(S.id); toast(`${vorname()} sieht die Notiz beim nächsten Öffnen des Tools.`); await neu(); });
     d.appendChild(m); const ta = m.querySelector('textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   const fehler = e => toast((e && (e.message || e.details)) || String(e), true);
 
@@ -463,7 +463,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       t.disabled = true; const { error } = await sb().rpc('zeit_freigeben', { p_ids: [S.id], p_monat: x }); t.disabled = false; if(error) return fehler(error);
       S.dirty = true; toast(`${Z.MON[+x.slice(5, 7) - 1]}: ${vorname()} visiert beim nächsten Öffnen des Tools.`);
       const i = S.liste.indexOf(S.id); S.offen?.delete(S.id);   // weiter zur nächsten Person, die noch offen ist
-      const w = S.tab === 'monat' && i >= 0 ? S.liste.slice(i + 1).find(q => !S.offen || S.offen.has(q)) : null; return w ? person(w) : neu(); }
+      const w = S.tab === 'monat' && i >= 0 ? S.liste.slice(i + 1).find(q => !S.offen || S.offen.has(q)) : null; if(w) return person(w); if(S.offen && !S.offen.size) toast('Alle offenen Personen sind durch.'); return neu(); }
     if(a === 'oeffne'){ S.monat = x; S.tab = 'monat'; S.edit = null; S.form = null; await vorbereiten(); return zeichnen(); }
     if(a === 'jahr'){ const y = +x; if(S.auf.has(y)) S.auf.delete(y); else { S.auf.add(y); zeichnen(); await jahrBauen(y); } return zeichnen(); }
     if(a === 'blatt'){ const y = +x, Dy = await Z.lade(sb(), [S.id], `${y}-01-01`, `${y}-12-31`), Vy = Z.verlauf(Dy, S.id, `${y}-12-31`); return Z.drucken(Z.jahresblatt(Dy, S.id, Vy, y, (Dy.absch.get(S.id) || []).find(q => q.jahr === y))); }
