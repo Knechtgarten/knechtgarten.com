@@ -477,7 +477,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       t.disabled = true; const { error } = await sb().rpc('zeit_freigeben', { p_ids: [S.id], p_monat: x }); t.disabled = false; if(error) return fehler(error);
       S.dirty = true; toast(`${Z.MON[+x.slice(5, 7) - 1]}: ${vorname()} visiert beim nächsten Öffnen des Tools.`);
       const i = S.liste.indexOf(S.id); S.offen?.delete(S.id);   // weiter zur nächsten Person, die noch offen ist
-      const w = S.tab === 'monat' && i >= 0 ? S.liste.slice(i + 1).find(q => !S.offen || S.offen.has(q)) : null; if(w) return person(w); if(S.offen && !S.offen.size) toast('Alle offenen Personen sind durch.'); return neu(); }
+      const w = S.offen && S.tab === 'monat' && i >= 0 ? S.liste.slice(i + 1).find(q => S.offen.has(q)) : null; /* nur aus dem Monatsabschluss heraus */ if(w) return person(w); if(S.offen && !S.offen.size) toast('Alle offenen Personen sind durch.'); return neu(); }
     if(a === 'oeffne') return wechsel('monat', x);
     if(a === 'jahr'){ const y = +x; if(S.auf.has(y)) S.auf.delete(y); else { S.auf.add(y); zeichnen(); await jahrBauen(y); } return zeichnen(); }
     if(a === 'blatt'){ const y = +x, Dy = await Z.lade(sb(), [S.id], `${y}-01-01`, `${y}-12-31`), Vy = Z.verlauf(Dy, S.id, `${y}-12-31`); return Z.drucken(Z.jahresblatt(Dy, S.id, Vy, y, (Dy.absch.get(S.id) || []).find(q => q.jahr === y))); }
