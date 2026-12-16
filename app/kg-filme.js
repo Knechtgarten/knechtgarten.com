@@ -4,7 +4,33 @@
   const FEIER = [{ datum: '2027-05-06', name: 'Auffahrt' }, { datum: '2027-05-17', name: 'Pfingstmontag' }];
   const werktage = (von, bis) => { const l = []; for(const d = new Date(von + 'T12:00'); d <= new Date(bis + 'T12:00'); d.setDate(d.getDate() + 1)){ const s = d.toISOString().slice(0, 10); if(d.getDay() % 6 && !FEIER.some(f => f.datum === s)) l.push(s); } return l; };
 
+  const HEUTE = '2027-06-17';
   KG.filme = {
+    start: { titel: 'Überblick Startseite', tool: 'home', seite: 'heute-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#einsatz .ez', lager: { 'kg-so-gehts': '1' },
+      daten: () => ({
+        benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', recht_gruppe_id: 'g1', aktiv: true }],
+        recht_gruppe: [{ id: 'g1', schluessel: 'va_bau', ist_admin: false, handy_widgets: ['einsatz', 'erfassen', 'schnell'] }],
+        recht_eintrag: [...['plan', 'pend', 'wissen', 'werkzeuge', 'doku', 'zeit', 'pflege'].map(t => ({ gruppe_id: 'g1', tool_key: t, bereich_key: '_tool', aktion: 'sichtbar', wert: 'J' })), { gruppe_id: 'g1', tool_key: 'pflege', bereich_key: 'kunden', aktion: 'anzeigen', wert: 'A' }],
+        app_favorit: ['plan', 'pend', 'wissen'].map((k, i) => ({ id: i, app_key: k, sortierung: i, erstellt_am: '2027-01-01' })),
+        planer_person: [{ id: 'p1', benutzer_id: ICH, name: 'Anna', aktiv: true }],
+        planer_einsatz: [
+          { id: 'e1', person_id: 'p1', art: 'baustelle', kunde_id: 'k1', titel: 'Muster', beginn: '2027-06-17T07:00:00', ende: '2027-06-17T18:00:00', notiz: 'Natursteinmauer fertig setzen, Kies für den Sitzplatz einbauen.' },
+          { id: 'e2', person_id: 'p1', art: 'baustelle', kunde_id: 'k2', titel: 'Beispiel', beginn: '2027-06-18T07:00:00', ende: '2027-06-18T18:00:00', notiz: 'Stauden pflanzen.' },
+          { id: 'h1', person_id: 'p2', mit_person_id: 'p1', art: 'hilfe', beginn: '2027-06-17T07:00:00', ende: '2027-06-18T18:00:00', person: { name: 'Beat' } }],
+        kunde: [{ id: 'k1', name: 'Familie Muster', strasse: 'Musterweg 1', plz: '3600', ort: 'Thun' }, { id: 'k2', name: 'Familie Beispiel', strasse: 'Gartenstrasse 5', plz: '3612', ort: 'Steffisburg' }],
+        pendenz_board: [{ id: 'b1', typ: 'person', besitzer_id: ICH }], pendenz_liste: [{ id: 'l1', board_id: 'b1', art_id: 'sammel', titel: 'App-Box' }], pendenz: [] }),
+      schritte: [
+        { t: 'Das ist deine Startseite. Bei «Mein Einsatz» siehst du, wo du heute arbeitest und mit wem.', f: async a => { await a.zeig('[data-w="einsatz"]', 2800); } },
+        { t: 'Mit den Pfeilen beim Datum siehst du die nächsten Tage. Wischen geht auch.', f: async a => { await a.tipp('[data-tagpf="1"]'); await a.warte(1200); await a.tipp('[data-tagpf="-1"]'); } },
+        { t: 'Der kleine Pfeil rechts öffnet die Details. Von dort startest du auch die Navigation.', f: async a => { await a.tipp('.ezd'); await a.zeig('.blatt .knoepfe', 2000); await a.tipp('.blatt [data-zu]'); } },
+        { t: 'Etwas nicht vergessen? Hier eine Pendenz schreiben und auf der Tastatur senden, oder ins Mikrofon sprechen.', f: async a => { await a.schreib('#pzText', 'Kies nachbestellen'); await a.enter('#pzText'); await a.warte(1200); await a.zeig('#pzMic', 1200); } },
+        { t: 'Die Leiste unten ist auf jeder Seite da: Kontakte, Foto, Reservieren und Zeit.', f: async a => { await a.zeig('.kg-hl-haupt', 2800); } },
+        { t: 'Im Schnellzugriff liegen die Apps, die du oft brauchst. Unter «Apps» findest du alle.', f: async a => { await a.zeig('[data-w="schnell"]'); await a.tipp('[data-apps]'); } },
+        { t: 'Den Stern antippen: Die App kommt auf deine Startseite. Nochmals antippen nimmt sie wieder weg.', f: async a => { await a.tipp('[data-stern="werkzeuge"]'); await a.warte(1000); } },
+        { t: 'Mit «Start» kommst du immer zurück. Die neue App ist jetzt im Schnellzugriff.', f: async a => { await a.tipp('[data-hl="start"]'); await a.zeig('#schnell a[href^="werkzeuge"]', 2200); } },
+        { t: 'Der rote Helm: Notfallnummern, Unfall melden und alles zur Sicherheit.', f: async a => { await a.zeig('#nfKopf a', 2600); } },
+        { t: 'Im Menü oben rechts findest du unter «So geht’s» alle Filme. Dort meldest du dich auch ab.', f: async a => { await a.tipp('#menuBtn'); await a.zeig('.mnu [data-so]', 2800); } }
+      ] },
     zeit: { titel: 'Zeit erfassen', tool: 'zeit', seite: 'zeit-live-v1.html', heute: '2027-06-17T16:50:00', ich: ICH, bereit: '.tag.heute',
       daten: () => ({
         benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', recht_gruppe_id: null, aktiv: true, eintritt: '2020-03-01', austritt: null, geburtsdatum: '1990-04-12', pensum: 100 }],
@@ -34,7 +60,7 @@
           a.db.zeit_monat = [{ id: 'm1', benutzer_id: ICH, monat: '2027-05-01', frei_am: '2027-06-03T08:00:00', einwand: null, verlauf: [] }];
           await a.tipp('.tab[data-v="woche"]'); await a.zeig('#visum .abschl', 2600); await a.zeig('[data-vnein]'); } },
         { t: 'Stimmt alles? Auf «Visieren» tippen. Der Monat ist dann abgeschlossen.', f: async a => { await a.tipp('[data-visum]'); await a.warte(1200); } },
-        { t: 'Das ist alles. Diesen Film findest du oben rechts beim Fragezeichen.', f: async a => { await a.oben(); await a.zeig('.wer [data-film]', 2600); } }
+        { t: 'Das ist alles. Alle Filme findest du auf der Startseite im Menü oben rechts unter «So geht’s».', f: async a => { await a.oben(); await a.zeig('[data-hl="start"]', 2600); } }
       ] }
   };
 })();
