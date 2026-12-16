@@ -110,7 +110,7 @@ begin
     execute format('insert into test.%I (%s) select %s from public.%I', t, sp, sp, t); end loop;
   -- Persönliches gehört nicht in den Test
   update test.benutzer set strasse = null, plz_ort = null, telefon = null, notfallkontakt = null, notizen = null, ahv_nr = null, unterschrift_pfad = null, mail_dokumente = null, zeit_ende = null,
-    zeit_start = case when eintritt is null or eintritt < y0 then y0 else eintritt end;
+    zeit_start = case when eintritt is null or eintritt < y0 then y0 else eintritt end where id is not null;
   delete from test.app_einstellung where schluessel <> 'zeit' and schluessel not in ('google_maps_browser_key', 'sicherheit_regeln');
   delete from zeit_anstellung where ab > '2026-12-31';
   update zeit_anstellung a set ab = '2026-01-01' where not exists (select 1 from zeit_anstellung b where b.benutzer_id = a.benutzer_id and b.ab < a.ab);
