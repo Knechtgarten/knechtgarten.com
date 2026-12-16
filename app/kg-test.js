@@ -48,7 +48,7 @@
 
   // ---- Steuerung ----
   const T = window.KGTest = { ST, setze(o, ziel){ Object.assign(ST, o); sessionStorage.setItem(KEY, JSON.stringify(ST)); if(ziel) location.href = ziel; else location.reload(); },
-    ende(ziel){ sessionStorage.removeItem(KEY); location.href = ziel || '/zeit-personal-live-v1.html'; },
+    ende(ziel){ sessionStorage.removeItem(KEY); location.href = ziel || '/einsatzplaner-live-v1.html?zeit=1'; },
     client(){ return T._c = T._c || window.supabase.createClient(BASIS, 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P'); } };
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   async function balken(){
