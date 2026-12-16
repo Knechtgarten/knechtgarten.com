@@ -263,7 +263,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       const buero = !!(r && r.erfasst_von && r.erfasst_von !== id);   // vom Büro geändert = Stift kräftig, sonst hell
       const flag = t.fehlt ? '<span class="flag" style="color:#B0452F">fehlt</span>' : t.konflikt || t.ohnePlan ? '<span class="flag" style="color:#9A6B00" title="Planer und Erfassung passen nicht zusammen">prüfen</span>'
         : buero ? '<span class="flag" style="color:#5B8DB8" title="Vom Büro eingetragen oder geändert">geändert</span>' : t.fei ? `<span class="flag zk-muted">${esc(t.fei)}</span>` : '';
-      const notiz = [r && r.notiz, fixT, t.gut ? `angerechnet ${hh(t.gut)}` : '', ...kz.map(k => k.notiz)].filter(Boolean).join(' · ');
+      const notiz = [r && r.notiz, fixT, ...kz.map(k => k.notiz)].filter(Boolean).join(' · ');
       const cls = t.fehlt ? 'fehlt' : t.konflikt || t.ohnePlan ? 'pruef' : we || t.fei ? 'we' : '';
       const kannStift = !fx && !t.aus && !t.vor && (!we || r);
       rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hs(r.znueni_min || 0) : ''}</td><td class="r">${r && r.beginn ? hs(r.mittag_min || 0) : ''}</td>
