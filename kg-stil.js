@@ -11,7 +11,7 @@
    3) Runder Icon-Knopf wie .icobtn im Offerten-Tool: Klasse .kg-ibtn (Löschen: .kg-ibtn.danger).
    Überschrift-Icons (z. B. bei aufklappbaren Abschnitten) dürfen eigene sein – hier geht es um Knöpfe. */
 // Testumgebung Zeiterfassung: nur in einem Tab, der im Testmodus ist (kg-test.js, 2026-12-16)
-try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=3"><\/script>'); } catch(e){}
+try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=4"><\/script>'); } catch(e){}
 (function(){
   const P = {
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
