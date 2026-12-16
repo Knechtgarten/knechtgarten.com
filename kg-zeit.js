@@ -55,9 +55,9 @@
   Z.ist = (r, basis) => r ? Z.arbeit(r) + Z.fixMin(r, basis) : 0;
   Z.FIX = { schule: 'Schule', kurs: 'Kurs', ausflug: 'Ausflug', bezahlt: 'Bezahlt frei' };
   Z.FIX_GRUND = ['Umzug', 'Hochzeit', 'Geburt', 'Todesfall', 'Vaterschaft'];   // «Bezahlt frei»: Grund kommt in die Notiz
-  // Kurztext eines erfassten Tages: «07:00–17:00» / «Kurs» / «Schule ½ · 13:00–17:00» / «Abwesend»
+  // Kurztext eines erfassten Tages: «07:00–17:00» / «Kurs» / «Schule halber Tag · 13:00–17:00» / «Abwesend»
   Z.zeitTxt = r => { if(!r) return ''; if(r.abwesend) return 'Abwesend';
-    const z = r.beginn && r.ende ? `${r.beginn.slice(0, 5)}–${r.ende.slice(0, 5)}` : '', f = r.fix ? Z.FIX[r.fix] + (+r.fix_anteil < 1 ? (r.beginn && Z.tm(r.beginn) >= 720 ? ' Vormittag' : ' Nachmittag') : '') : '';
+    const z = r.beginn && r.ende ? `${r.beginn.slice(0, 5)}–${r.ende.slice(0, 5)}` : '', f = r.fix ? Z.FIX[r.fix] + (+r.fix_anteil < 1 ? ' halber Tag' : '') : '';
     return [f, z].filter(Boolean).join(' · '); };
   Z.name = b => b ? (b.anzeigename || b.email || '') : '';
   Z.wochenSoll = a => a ? WKEY.slice(1, 6).reduce((s, k) => s + (+a[k] || 0), 0) + (+a.min_sa || 0) : Z.STD * (Z.CFG.arbeitstage || 5);
@@ -202,8 +202,8 @@
   Z.krankTage = (D, id, V, bis) => { let n = 0; const j = bis.slice(0, 4); V.tage.forEach((t, d) => { if(d.startsWith(j) && d <= bis) n += t.krankT || 0; }); return n; };
   // Jahre ohne Feiertage in planer_feiertag (sonst zählt der Feiertag als Arbeitstag)
   Z.feiertageFehlen = (D, y) => ![...D.feier.keys()].some(d => d.startsWith(String(y)));
-  // Mitarbeitende: nur 8 Tage zurück, ausser das Büro hat freigeschaltet
-  Z.SPERRE_TAGE = 8;
+  // Mitarbeitende: nur 7 Tage zurück (Mittwoch → letzter Mittwoch, 2026-12-16), ausser das Büro hat freigeschaltet
+  Z.SPERRE_TAGE = 7;
   Z.offenFuerMA = (D, id, s) => s >= Z.addS(Z.heute(), -Z.SPERRE_TAGE) || (D.frei.get(id) || []).some(f => new Date(f.gueltig_bis) >= new Date() && s >= f.von && s <= f.bis);
   // Monatsvisum: ältester abgelaufener Monat ohne (gültiges) Visum; geändert nach dem Visum = nochmals visieren
   Z.VISUM_AB = '2026-12-01';
@@ -240,7 +240,7 @@
   Z.stempelkarte = (D, id, V, y, m) => {
     const M = Z.monat(D, id, V, y, m), b = D.benutzer.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const zeile = t => { const r = t.r, we = !t.basis && !r && !t.abs.length;
-      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', t.u50 ? t.u50n : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + (Z.tm(r.beginn) >= 720 ? ' Vormittag' : ' Nachmittag') : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
+      const abw = [t.fei ? 'Feiertag: ' + t.fei : '', t.u50 ? t.u50n : '', ...t.abs.map(x => x.name + (x.anteil < 1 ? ' ' + Z.tg(x.anteil) : '')), r && r.fix && r.beginn ? Z.FIX[r.fix] + ' halber Tag' : '', r && r.notiz ? r.notiz : '', t.korr ? 'Korrektur ' + Z.hm(t.korr, true) : ''].filter(Boolean).join(' · ');
       return `<tr class="${we ? 'we' : ''}${t.fehlt ? ' fehlt' : ''}"><td>${Z.tagTxt(t.d)}</td><td>${r && r.beginn ? r.beginn.slice(0, 5) : r ? esc(Z.zeitTxt(r)) : ''}</td><td>${r && r.ende ? r.ende.slice(0, 5) : ''}</td><td>${r && r.beginn ? Z.hm(r.znueni_min) : ''}</td><td>${r && r.beginn ? Z.hm(r.mittag_min) : ''}</td>`
         + `<td class="r">${r ? Z.hm(t.ist) : ''}</td><td class="r">${t.soll ? Z.hm(t.soll) : ''}</td><td class="r">${t.diff ? Z.hm(t.diff, true) : ''}</td><td>${t.fehlt ? 'fehlt · ' : ''}${esc(abw)}</td></tr>`; };
     return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Stempelkarte ${MON[m]} ${y} – ${esc(Z.name(b))}</title><style>
