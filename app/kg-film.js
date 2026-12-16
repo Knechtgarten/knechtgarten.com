@@ -48,7 +48,7 @@
   // ---------- Abspieler ----------
   class Stopp extends Error {}
   KG.film = (box, film, meldung) => {
-    let lauf = 0, amEnde = false, spielt = false, schnell = false, schritt = 0, seite = null;
+    let lauf = 0, amEnde = false, spielt = false, schnell = false, schritt = 0; const seiten = {};
     box.innerHTML = '<div class="kf-geraet"><div class="kf-innen"><div class="kf-finger"></div><div class="kf-ring"></div></div></div>';
     const geraet = box.firstElementChild, innen = geraet.firstElementChild, finger = innen.children[0], ring = innen.children[1];
     let H = 700, fr = null, db = null, quer = false; const W = film.breit ? 1200 : B; if(film.breit) finger.classList.add('maus');
@@ -65,18 +65,20 @@
     const warte = (ms, l) => new Promise((ok, no) => { if(schnell) return setTimeout(() => l === lauf ? ok() : no(new Stopp()), 4); let rest = ms, t = performance.now();
       const tick = () => { if(l !== lauf) return no(new Stopp()); const n = performance.now(); if(spielt) rest -= Math.min(100, n - t); t = n; rest <= 0 ? ok() : setTimeout(tick, 25); }; tick(); });
 
-    async function laden(l){
-      if(fr) fr.remove(); quer = false; passen(); finger.style.opacity = 0; ring.style.opacity = 0;
-      seite = seite || await fetch('/' + film.seite, { cache: 'no-store' }).then(r => { if(!r.ok) throw new Error('Seite ' + r.status); return r.text(); });
+    // neu = { seite, frage, bereit }: mitten im Film auf eine andere Seite wechseln (Daten bleiben, alte Seite bleibt stehen, bis die neue da ist)
+    async function laden(l, neu){
+      const alt = neu ? fr : null, datei = neu ? neu.seite : film.seite, frage = neu ? neu.frage : film.frage, bereit = neu ? neu.bereit : film.bereit;
+      if(fr && !neu) fr.remove(); ring.style.opacity = 0; if(!neu){ innen.querySelectorAll('iframe').forEach(x => x.remove()); quer = false; passen(); finger.style.opacity = 0; }
+      const html = seiten[datei] = seiten[datei] || await fetch('/' + datei, { cache: 'no-store' }).then(r => { if(!r.ok) throw new Error('Seite ' + r.status); return r.text(); });
       if(l !== lauf) throw new Stopp();
-      fr = document.createElement('iframe'); fr.title = film.titel; fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); innen.prepend(fr);
-      const w = fr.contentWindow, d = fr.contentDocument; db = film.daten();
+      fr = document.createElement('iframe'); fr.title = film.titel; fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:absolute;inset:0'; innen.prepend(fr);
+      const w = fr.contentWindow, d = fr.contentDocument; if(!neu) db = film.daten();
       d.open();
       const jetzt = new Date(film.heute).getTime(), los = Date.now(), Echt = w.Date;
       w.Date = class extends Echt { constructor(...a){ a.length ? super(...a) : super(jetzt + (Date.now() - los)); } static now(){ return jetzt + (Date.now() - los); } };
       const merk = new Map(), lager = { getItem: k => merk.has(k) ? merk.get(k) : null, setItem: (k, v) => merk.set(k, String(v)), removeItem: k => merk.delete(k), clear: () => merk.clear() };
       ['localStorage', 'sessionStorage'].forEach(k => { try { Object.defineProperty(w, k, { value: lager, configurable: true }); } catch(e){} });
-      w.fetch = () => Promise.reject(new Error('Film: kein Netz')); w.prompt = () => null; w.alert = () => {}; w.confirm = () => true; w.print = () => {};
+      w.fetch = () => Promise.reject(new Error('Film: kein Netz')); w.prompt = () => null; w.alert = () => {}; w.confirm = () => true; w.print = () => {}; w.open = () => null;
       if(film.breit){ const mm = w.matchMedia.bind(w); w.matchMedia = q => /pointer: ?coarse|hover: ?none/.test(q) ? { matches: false, addEventListener(){}, addListener(){}, removeEventListener(){} } : mm(q); }
       Object.entries(film.lager || {}).forEach(([k, v]) => merk.set(k, v));
       // Eigener kleiner Verlauf: kein Film-Schritt im Verlauf der Anleitung, «Zurück» in der Seite geht trotzdem
@@ -87,12 +89,13 @@
       w.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if(l) e.preventDefault(); });   /* nie wegnavigieren */
       const kl = w.HTMLInputElement.prototype.click; w.HTMLInputElement.prototype.click = function(){ if(this.type !== 'file') kl.call(this); };   /* nie die echte Dateiauswahl öffnen */
       w.supabase = schein(db, film.rpc, film.ich, film.bild);
-      w.history.replaceState(null, '', '/' + film.seite + (film.frage || ''));
-      d.write(seite.replace(/<script[^>]*supabase-js[^>]*><\/script>/gi, '').replace('</head>', '<style>*{scrollbar-width:none}::-webkit-scrollbar{display:none}</style></head>'));
+      w.history.replaceState(null, '', '/' + datei + (frage || ''));
+      d.write(html.replace(/<script[^>]*supabase-js[^>]*><\/script>/gi, '').replace('</head>', '<style>*{scrollbar-width:none}::-webkit-scrollbar{display:none}</style></head>'));
       d.close();
-      for(let i = 0; i < 200 && !d.querySelector(film.bereit); i++){ await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); }
-      if(!d.querySelector(film.bereit)) throw new Error('Seite startet nicht');
-      if(film.bereitKlick){ await new Promise(r => setTimeout(r, 150)); d.querySelector(film.bereitKlick).click(); }
+      for(let i = 0; i < 200 && !d.querySelector(bereit); i++){ await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); }
+      if(!d.querySelector(bereit)) throw new Error('Seite startet nicht: ' + datei);
+      if(alt){ await new Promise(r => setTimeout(r, 120)); alt.remove(); }
+      if(film.bereitKlick && !neu){ await new Promise(r => setTimeout(r, 150)); d.querySelector(film.bereitKlick).click(); }
     }
 
     const befehle = l => { const d = () => fr.contentDocument;
@@ -141,6 +144,8 @@
         // «Aufgenommenes» Foto in ein Datei-Feld legen (Bild = film.bild(pfad))
         foto: async (s, pfad) => { const w = fr.contentWindow, i = new Image(); i.src = film.bild(pfad); await i.decode(); const c = document.createElement('canvas'); c.width = 480; c.height = 480; c.getContext('2d').drawImage(i, 0, 0, 480, 480);
           const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)), dt = new w.DataTransfer(), e = d().querySelector(s); dt.items.add(new w.File([b], 'foto.jpg', { type: 'image/jpeg', lastModified: w.Date.now() - 1000 })); e.files = dt.files; e.dispatchEvent(new w.Event('change', { bubbles: true })); await warte(400, l); },
+        // Link antippen und die Seite dahinter laden (Links selber sind im Film gesperrt)
+        seite: async (s, datei, frage, bereit) => { if(s) await a.tipp(s); await laden(l, { seite: datei, frage, bereit }); await warte(300, l); },
         drehen: async q => { finger.style.opacity = 0; ring.style.opacity = 0; geraet.style.transition = innen.style.transition = 'none'; quer = q; passen(); await new Promise(r => setTimeout(r, 320)); await warte(500, l); },
         enter: async s => { const e = await suche(s); e.dispatchEvent(new fr.contentWindow.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await warte(600, l); },
         oben: async () => { fr.contentWindow.scrollTo({ top: 0, behavior: schnell ? 'auto' : 'smooth' }); await warte(400, l); } };
