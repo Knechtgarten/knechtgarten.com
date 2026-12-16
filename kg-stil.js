@@ -11,7 +11,7 @@
    3) Runder Icon-Knopf wie .icobtn im Offerten-Tool: Klasse .kg-ibtn (Löschen: .kg-ibtn.danger).
    Überschrift-Icons (z. B. bei aufklappbaren Abschnitten) dürfen eigene sein – hier geht es um Knöpfe. */
 // Testumgebung Zeiterfassung: nur in einem Tab, der im Testmodus ist (kg-test.js, 2026-12-16)
-try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=6"><\/script>'); } catch(e){}
+try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=7"><\/script>'); } catch(e){}
 (function(){
   const P = {
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -1068,9 +1068,9 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       const jetzt = new Date(), kand = rows.filter(r => !r.spaeter_bis || new Date(r.spaeter_bis) < jetzt); if(!kand.length) return;
       const { data: vis } = await c.from('zeit_visum').select('monat,am').eq('benutzer_id', uid);
       const r = kand.find(x => !(vis || []).some(v => v.monat === x.monat && new Date(v.am) > new Date(x.frei_am))); if(!r) return;
-      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=24'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=25'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
       const Z = window.KGZeit, mo = String(r.monat).slice(0, 10), y = +mo.slice(0, 4), m = +mo.slice(5, 7) - 1, e = Z.ds(new Date(y, m + 1, 0));
-      const D = await Z.lade(c, [uid], [mo, Z.VISUM_AB].sort()[0], e), V = Z.verlauf(D, uid, e), M = Z.monat(D, uid, V, y, m);
+      const D = await Z.lade(c, [uid], [mo, Z.VISUM_AB].sort()[0], e), V = Z.verlauf(D, uid, e), M = Z.monat(D, uid, V, y, m), wa = Z.wiederAuf(D, uid, mo);   // wa: abgeschlossen und vom Büro wieder geöffnet
       if(document.getElementById('kgMonFen')) return;
       const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
       const zl = (l, v, b) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span>${b ? `<b>${v}</b>` : `<span>${v}</span>`}</div>`;
@@ -1078,7 +1078,8 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       const d = document.createElement('div'); d.id = 'kgMonFen';
       d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
       d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${Z.MON[m]} visieren" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
-        <div style="font-size:18px;font-weight:600">${Z.MON[m]} ${y} visieren</div>
+        <div style="font-size:18px;font-weight:600">${Z.MON[m]} ${y} ${wa ? 'nochmals ' : ''}visieren</div>
+        ${wa ? `<div style="background:#F5F7F9;border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.45"><span style="white-space:pre-line">${esc(wa.notiz)}</span>${Z.monDiff(wa.vorher, Z.monBild(D, uid, V, mo)).map(q => `<br>${esc(q[0])}: ${q[1]} → <b>${q[2]}</b>`).join('')}</div>` : ''}
         <div style="display:flex;flex-direction:column;gap:5px">${zl('Gearbeitet', Z.hm(M.ist) || '0 Std.', true)}${zl('Soll', Z.hm(M.soll) || '0 Std.')}${zl('Monat', Z.hm(M.diff, true) || '0 Std.')}${korr}
           <div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl('Saldo Ende ' + Z.MON[m], Z.hm(M.saldo1, true) || '0 Std.', true)}</div>${zl('Ferien übrig', Z.tg(M.ferien1) + ' T', true)}
           ${M.fehlt ? `<div style="color:#C0392B;font-size:12.5px">${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}

@@ -6,7 +6,7 @@
   let Z0 = null; try { Z0 = JSON.parse(sessionStorage.getItem(KEY)); } catch(e){} if(!Z0 || window.KGTest) return;
   const ST = Object.assign({ heute: '2027-02-03', person: null }, Z0);
   const TAB = new Set(['benutzer','planer_absenz_typ','planer_feiertag','app_einstellung','planer_einsatz','planer_datei','planer_sperre','zeit_anstellung','zeit_tag','zeit_korrektur','zeit_abschluss','zeit_monat','zeit_visum','zeit_freigabe','zeit_austritt']);
-  const RPC = new Set(['zeit_visieren','zeit_freigeben','zeit_spaeter','zeit_einwand','zeit_freigabe_erledigt','zeit_bestaetigen','zeit_austritt_bestaetigen','planer_ein_austritt','meine_gruppen_mitglieder']);
+  const RPC = new Set(['zeit_visieren','zeit_freigeben','zeit_spaeter','zeit_einwand','zeit_freigabe_erledigt','zeit_monat_oeffnen','zeit_bestaetigen','zeit_austritt_bestaetigen','planer_ein_austritt','meine_gruppen_mitglieder']);
   const RPC_LESEN = new Set(['pflege_zustaendige','qr_bestellung_punkt']), STILL = new Set(['tool_aufruf']);   // STILL: ohne Meldung weglassen
   const SEITEN = /\/(zeit-live-v1|zeit-personal-live-v1|zeit-test-live-v1|zeit-einstellungen-live-v1|einsatzplaner-live-v1|tool-d-kunden-live-v1)\.html/;
 

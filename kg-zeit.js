@@ -215,29 +215,42 @@
     if([...(D.tage.get(id) || new Map()).values()].some(r => r.tag >= m && r.tag <= e && r.geaendert_am && new Date(r.geaendert_am) > new Date(v.am))) return true;
     if((D.korr.get(id) || []).some(k => k.datum >= m && k.datum <= e && new Date(k.erstellt_am) > new Date(v.am))) return true;
     if(v.saldo_min == null) return false; const M = Z.monat(D, id, V, +m.slice(0, 4), +m.slice(5, 7) - 1);
-    return Math.abs(Math.round(M.saldo1) - v.saldo_min) > 1 || Math.abs(Math.round(M.ist) - (v.ist_min || 0)) > 1
+    // Nur der eigene Monat zählt: ändert ein früherer, wieder geöffneter Monat, wandert der Saldo mit und dieser Monat bleibt abgeschlossen (2026-12-16)
+    const vm = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)), p = (D.visum.get(id) || []).filter(x => x.monat === vm && x.saldo_min != null && new Date(x.am) <= new Date(v.am)).slice(-1)[0];
+    return (p ? Math.abs(Math.round(M.saldo1 - M.saldo0) - (v.saldo_min - p.saldo_min)) > 2 : Math.abs(Math.round(M.saldo1) - v.saldo_min) > 1) || Math.abs(Math.round(M.ist) - (v.ist_min || 0)) > 1
       || (v.ferien_bezogen != null && Math.abs(Math.round(M.fer * 100) / 100 - +v.ferien_bezogen) > .011); };
   // Monatsabschluss (2026-12-10): Büro gibt frei (zeit_monat) → Mitarbeiter bestätigt (zeit_visum). Status für Monatsliste/Kachel.
   Z.monRow = (D, id, m) => (D.mon.get(id) || []).find(x => x.monat === m) || null;
   // Monat zu (2026-12-16): visiert, oder zum Visieren draussen und noch kein «Stimmt nicht» – die DB sperrt dann Zeiten, Korrekturen, Absenzen und Pensum (zeit_monate_zu)
-  Z.monZu = (D, id, m) => { const r = Z.monRow(D, id, m); return !!Z.letztesVisum(D, id, m) || !!(r && r.frei_am && !r.einwand); };
+  Z.monZu = (D, id, m) => { const r = Z.monRow(D, id, m); return (!!Z.letztesVisum(D, id, m) && !Z.wiederAuf(D, id, m)) || !!(r && r.frei_am && !r.einwand); };
+  // Abgeschlossenen Monat wieder geöffnet (2026-12-16): letzter Eintrag aus verlauf {am, von, notiz, visum, vorher}, bis neu visiert ist; sonst null
+  Z.wiederAuf = (D, id, m) => { const r = Z.monRow(D, id, m), v = Z.letztesVisum(D, id, m); return r && r.auf_am && v && new Date(r.auf_am) >= new Date(v.am) ? (r.verlauf || []).slice(-1)[0] || { am: r.auf_am, notiz: '' } : null; };
+  // Zahlen eines Monats zum Vergleichen (vor dem Öffnen gespeichert) und Liste der Unterschiede [Was, vorher, jetzt]
+  Z.monBild = (D, id, V, m) => { const M = Z.monat(D, id, V, +m.slice(0, 4), +m.slice(5, 7) - 1), abs = {}, plus = (n, x) => { if(x) abs[n] = Math.round(((abs[n] || 0) + x) * 100) / 100; };
+    M.tage.forEach(t => { if(t.aus || t.vor) return; t.abs.forEach(x => { if(x.w !== 'fix') plus(x.name, x.anteil); }); if(t.u50) plus(t.u50n, t.u50); if(t.r && t.r.fix) plus(Z.FIX[t.r.fix] || t.r.fix, +t.r.fix_anteil || 1); if(t.r && t.r.abwesend) plus('Abwesend', 1); });
+    return { ist: Math.round(M.ist), monat: Math.round(M.diff + M.korr), abs }; };
+  Z.monDiff = (a, b) => { if(!a || !b) return []; const out = [];
+    [...new Set([...Object.keys(a.abs || {}), ...Object.keys(b.abs || {})])].sort().forEach(n => { const x = (a.abs || {})[n] || 0, y = (b.abs || {})[n] || 0; if(Math.abs(x - y) > .01) out.push([n, Z.tg(x) + ' T', Z.tg(y) + ' T']); });
+    if(Math.abs(a.ist - b.ist) > 1) out.push(['Gearbeitet', Z.hm(a.ist) || '0 Std.', Z.hm(b.ist) || '0 Std.']); if(Math.abs(a.monat - b.monat) > 1) out.push(['Monat ±', Z.hm(a.monat, true) || '0 Std.', Z.hm(b.monat, true) || '0 Std.']);
+    return out; };
+  Z.diffTxt = l => l.map(x => `${x[0]}: ${x[1]} → ${x[2]}`).join(' · ');
   // «Korrigieren lassen» (2026-12-16): letzter Auftrag des Büros zu diesem Monat (zeit_freigabe mit Notiz). z: offen | erledigt | abgelaufen
-  Z.korrAuftrag = (D, id, m) => { const f = (D.frei.get(id) || []).filter(x => x.notiz && String(x.von).slice(0, 7) === m.slice(0, 7)).sort((a, b) => String(b.erstellt_am).localeCompare(String(a.erstellt_am)))[0];
+  Z.korrAuftrag = (D, id, m) => { const q = Z.monRow(D, id, m), f = (D.frei.get(id) || []).filter(x => x.notiz && !(q && q.auf_am && new Date(x.erstellt_am) < new Date(q.auf_am)) && String(x.von).slice(0, 7) === m.slice(0, 7)).sort((a, b) => String(b.erstellt_am).localeCompare(String(a.erstellt_am)))[0];
     return f ? { ...f, z: f.erledigt_am ? 'erledigt' : new Date(f.gueltig_bis) >= new Date() ? 'offen' : 'abgelaufen' } : null; };
   Z.monStatus = (D, id, V, m) => { const v = Z.letztesVisum(D, id, m), r = Z.monRow(D, id, m);
-    if(v && !Z.visumGeaendert(D, id, V, m, v)) return { s: 'best', v, r };
+    const wa = Z.wiederAuf(D, id, m); if(v && !wa && !Z.visumGeaendert(D, id, V, m, v)) return { s: 'best', v, r };
     const k = Z.korrAuftrag(D, id, m); if(r && r.einwand && !(k && new Date(k.erstellt_am) > new Date(r.einwand_am))) return { s: 'einwand', v, r };
     if(r && r.frei_am && (!v || new Date(r.frei_am) > new Date(v.am))) return { s: 'frei', v, r };
-    return { s: v ? 'geaendert' : 'offen', v, r, k }; };
+    return { s: wa ? 'auf' : v ? 'geaendert' : 'offen', v, r, k, wa }; };
   // Korrektur bestätigt? = Monat ihres Datums ist (danach) bestätigt
   Z.korrBest = (D, id, k) => { const v = Z.letztesVisum(D, id, String(k.datum).slice(0, 7) + '-01'); return v && new Date(v.am) >= new Date(k.erstellt_am) ? v : null; };
   Z.visumOffen = (D, id, V) => { if(!V.start) return null; const h = Z.heute(), b = D.benutzer.get(id);
     let m = (V.start > Z.VISUM_AB ? V.start : Z.VISUM_AB).slice(0, 7) + '-01';
     while(m < h.slice(0, 7) + '-01'){ const e = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
       if(!(b && b.austritt && b.austritt < m)){ const v = Z.letztesVisum(D, id, m);
-        const geaendert = Z.visumGeaendert(D, id, V, m, v);
+        const wa = Z.wiederAuf(D, id, m), geaendert = !!wa || Z.visumGeaendert(D, id, V, m, v);
         const r = Z.monRow(D, id, m);   // erst nach Freigabe durchs Büro (2026-12-10)
-        if((!v || geaendert) && r && r.frei_am && (!v || new Date(r.frei_am) > new Date(v.am))) return { monat: m, y: +m.slice(0, 4), m: +m.slice(5, 7) - 1, nochmals: !!v, r }; }
+        if((!v || geaendert) && r && r.frei_am && (!v || new Date(r.frei_am) > new Date(v.am))) return { monat: m, y: +m.slice(0, 4), m: +m.slice(5, 7) - 1, nochmals: !!v, r, wa }; }
       m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7), 1)); }
     return null; };
   Z.kurz = n => /^unbezahlt/i.test(String(n || '')) ? 'Unbez. Urlaub' : n;   // mittellang, wenn der ganze Name nicht passt
