@@ -61,6 +61,8 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     kalender: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h6"/>',
     anhaenger: '<rect x="1.5" y="8" width="16.5" height="4.6" rx="1"/><path d="M18 12l4.5 1.1"/><circle cx="7.3" cy="16" r="2.2"/><circle cx="12.3" cy="16" r="2.2"/>',   // Anhänger (Reservieren)
     karte:  '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+    ton:'<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11"/>',
+    tonAus:'<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
     mikrofon:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     chev: '<path d="M6 9l6 6 6-6"/>',
     warn: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.5"/>',
