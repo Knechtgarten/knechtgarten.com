@@ -4,6 +4,8 @@
    - «Heute» ist fest (film.heute), damit der Film immer gleich aussieht.
    - Ein Finger tippt wirklich auf die Knöpfe. Ändert sich das Tool, ändert sich der Film mit; nur die Schritte müssen stimmen.
    Filme stehen in kg-filme.js: KG.filme = { zeit: { titel, seite, heute, daten(), rpc, schritte: [{ t: Text, f: async a => {} }] } }
+   PC-Film: breit: true (Seite 1200 px breit, Mauszeiger statt Finger) mit a.klick(ort, { rechts }) · a.zug(von, nach); ort = Selektor, { sel, rand: 'r' }
+   oder im Planer { p: Person, tag: '2027-06-21', h: 0–1 Anteil des Tages }.
    Schritt-Befehle: a.zieh(sel, dx, dy) (dx = dy = 0: antippen bei Seiten mit Zieh-Logik) · a.wisch(sel, dx) · a.waehl(sel, wert) · a.drehen(quer) · a.tipp(sel) · a.zeig(sel, ms) · a.rad(sel, text) · a.schreib(sel, text) · a.warte(ms) · a.oben() · a.db (Tabellen) */
 (function(){
   const KG = window.KG = window.KG || {}, B = 375;
@@ -49,9 +51,10 @@
     let lauf = 0, amEnde = false, spielt = false, schnell = false, schritt = 0, seite = null;
     box.innerHTML = '<div class="kf-geraet"><div class="kf-innen"><div class="kf-finger"></div><div class="kf-ring"></div></div></div>';
     const geraet = box.firstElementChild, innen = geraet.firstElementChild, finger = innen.children[0], ring = innen.children[1];
-    let H = 700, fr = null, db = null, quer = false;
+    let H = 700, fr = null, db = null, quer = false; const W = film.breit ? 1200 : B; if(film.breit) finger.classList.add('maus');
     // Höhe folgt dem Platz (Handy: schmaler Rahmen), Breite der Seite bleibt immer 375
     const passen = () => { const p = box.getBoundingClientRect();
+      if(film.breit){ const s = Math.min(1.2, (p.width - 4) / W, (p.height - 4) / 600); H = Math.min(760, Math.max(600, (p.height - 4) / s)); innen.style.cssText = `width:${W}px;height:${H}px;transform:scale(${s})`; geraet.style.width = W * s + 'px'; geraet.style.height = H * s + 'px'; return; }
       if(quer){ const s = Math.min(1.35, (p.width - 4) / 667, (p.height - 4) / B); H = B; innen.style.cssText = `width:667px;height:${B}px;transform:scale(${s})`; geraet.style.width = 667 * s + 'px'; geraet.style.height = B * s + 'px'; return; }
       const s = Math.min(1.35, (p.height - 4) / 640, (p.width - 4) / B); H = Math.min(720, Math.max(560, (p.height - 4) / s));
       innen.style.cssText = `width:${B}px;height:${H}px;transform:scale(${s})`; geraet.style.width = B * s + 'px'; geraet.style.height = H * s + 'px'; };
@@ -74,6 +77,7 @@
       const merk = new Map(), lager = { getItem: k => merk.has(k) ? merk.get(k) : null, setItem: (k, v) => merk.set(k, String(v)), removeItem: k => merk.delete(k), clear: () => merk.clear() };
       ['localStorage', 'sessionStorage'].forEach(k => { try { Object.defineProperty(w, k, { value: lager, configurable: true }); } catch(e){} });
       w.fetch = () => Promise.reject(new Error('Film: kein Netz')); w.prompt = () => null; w.alert = () => {}; w.confirm = () => true; w.print = () => {};
+      if(film.breit){ const mm = w.matchMedia.bind(w); w.matchMedia = q => /pointer: ?coarse|hover: ?none/.test(q) ? { matches: false, addEventListener(){}, addListener(){}, removeEventListener(){} } : mm(q); }
       Object.entries(film.lager || {}).forEach(([k, v]) => merk.set(k, v));
       w.history.pushState = (...x) => w.history.replaceState(...x);   /* kein Film-Schritt im Verlauf der Anleitung */
       w.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if(l) e.preventDefault(); });   /* nie wegnavigieren */
@@ -83,20 +87,34 @@
       d.close();
       for(let i = 0; i < 200 && !d.querySelector(film.bereit); i++){ await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); }
       if(!d.querySelector(film.bereit)) throw new Error('Seite startet nicht');
+      if(film.bereitKlick){ await new Promise(r => setTimeout(r, 150)); d.querySelector(film.bereitKlick).click(); }
     }
 
     const befehle = l => { const d = () => fr.contentDocument;
       const suche = async s => { for(let i = 0; i < 60; i++){ const e = [...d().querySelectorAll(s)].find(x => x.offsetParent !== null || x.getClientRects().length); if(e) return e; await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); } throw new Error('Nicht gefunden: ' + s); };
-      const sichtbar = async e => { const r = e.getBoundingClientRect(); if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 1 && n === y) break; y = n; } } };
+      const sichtbar = async e => { const r = e.getBoundingClientRect(); if(film.breit){ if(r.top < 0 || r.bottom > H){ e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await warte(200, l); } return; } if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 1 && n === y) break; y = n; } } };
       const hin = async (x, y) => { finger.style.transition = schnell ? 'none' : ''; finger.style.opacity = 1; finger.style.transform = `translate(${x}px,${y}px)`; await warte(620, l); };
       const mitte = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
       // zum Element; rutscht es unterwegs noch (sanftes Scrollen), nochmals nachfahren
       const auf = async e => { for(let i = 0; i < 4; i++){ const [x, y] = mitte(e); await hin(x, y); const [u, v] = mitte(e); if(Math.hypot(u - x, v - y) < 3) break; } return mitte(e); };
+      // PC: Ort auf der Seite → [x, y]; im Planer über Person und Tag
+      const punkt = async o => { if(typeof o === 'string') o = { sel: o }; const w = fr.contentWindow;
+        if(o.p){ const n = (await suche(`.lane[data-mid="${o.p}"]`)).getBoundingClientRect(), t = d().querySelectorAll('#tl .hlane .hc.t2')[Math.round((new Date(o.tag + 'T12:00') - new Date(film.d0 + 'T12:00')) / 864e5)].getBoundingClientRect();
+          return [t.left + t.width * (o.h ?? .5), n.top + Math.min(n.height, 24) / 2]; }   // film.d0 = erster Tag in der Kopfzeile
+        const e = await suche(o.sel); await sichtbar(e); const r = e.getBoundingClientRect(); return [o.rand === 'r' ? r.right - 3 : o.rand === 'l' ? r.left + 3 : o.x != null ? r.left + o.x : r.left + r.width / 2, r.top + r.height / 2]; };
+      const maus = (t, x, y, knopf = 0) => { const w = fr.contentWindow, z = d().elementFromPoint(x, y) || d().body, K = /^pointer/.test(t) ? w.PointerEvent : w.MouseEvent;
+        z.dispatchEvent(new K(t, { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, button: t === 'pointermove' ? -1 : knopf, buttons: t === 'pointerdown' || t === 'pointermove' ? 1 : 0, clientX: x, clientY: y })); return z; };
       const a = {
+        klick: async (o, { rechts } = {}) => { let [x, y] = await punkt(o); await hin(x, y); [x, y] = await punkt(o); finger.classList.add(rechts ? 'rechts' : 'druck'); await warte(170, l); const k = rechts ? 2 : 0;
+          const z = maus('pointerdown', x, y, k); if(rechts) maus('contextmenu', x, y, 2); maus('pointerup', x, y, k); if(!rechts){ const n = d().elementFromPoint(x, y); if(n === z) n.dispatchEvent(new fr.contentWindow.MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y })); if(n && n.focus && /^(INPUT|TEXTAREA)$/.test(n.tagName)) n.focus({ preventScroll: true }); }
+          await warte(rechts ? 260 : 0, l); finger.classList.remove('druck', 'rechts'); await warte(500, l); },
+        zug: async (von, nach) => { const [x, y] = await punkt(von), [u, v] = Array.isArray(nach) ? [x + nach[0], y + nach[1]] : await punkt(nach); await hin(x, y); finger.classList.add('druck'); maus('pointerdown', x, y); await warte(300, l); finger.style.transition = 'none'; const n = schnell ? 5 : 36;
+          for(let i = 1; i <= n; i++){ const q = i / n, f = q * q * (3 - 2 * q), px = x + (u - x) * f, py = y + (v - y) * f; finger.style.transform = `translate(${px}px,${py}px)`; maus('pointermove', px, py); await warte(28, l); }
+          await warte(300, l); finger.style.transition = ''; maus('pointerup', u, v); finger.classList.remove('druck'); await new Promise(r => setTimeout(r, 60)); await warte(600, l); },
         db, warte: ms => warte(ms, l),
         tipp: async s => { const e = await suche(s); await sichtbar(e); await auf(e); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
         zeig: async (s, ms = 1800) => { const e = await suche(s); await sichtbar(e); const r = e.getBoundingClientRect(); finger.style.opacity = 0;
-          const B2 = quer ? 667 : B, li = Math.max(3, r.left - 5), ob = Math.max(3, r.top - 5), re = Math.min(B2 - 3, r.right + 5), un = Math.min(H - 3, r.bottom + 5);   // nie über den Rand
+          const B2 = quer ? 667 : W, li = Math.max(3, r.left - 5), ob = Math.max(3, r.top - 5), re = Math.min(B2 - 3, r.right + 5), un = Math.min(H - 3, r.bottom + 5);   // nie über den Rand
           ring.style.cssText = `opacity:1;left:${li}px;top:${ob}px;width:${re - li}px;height:${un - ob}px`; await warte(ms, l); ring.style.opacity = 0; await warte(200, l); },
         // Drehrad: Finger zieht, Rad läuft in Schritten bis zum Wert
         rad: async (s, txt) => { const e = await suche(s), z = [...e.querySelectorAll('[data-j]')].find(x => x.textContent.trim() === txt); if(!z) throw new Error('Rad: ' + txt);
