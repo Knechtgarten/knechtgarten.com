@@ -12,7 +12,7 @@
   const kopie = x => JSON.parse(JSON.stringify(x));
 
   // ---------- Schein-Datenbank: so viel von supabase-js, wie die Tools brauchen ----------
-  function schein(db, rpc, ich){
+  function schein(db, rpc, ich, bild){   // bild(pfad) = erfundenes Bild als Daten-URL
     let nr = 1;
     const von = tab => { const flt = [], ord = []; let werte = null, art = 'lesen', konf = null, eins = false, zurueck = false, grenze = null, ab = 0;
       const b = {
@@ -41,7 +41,7 @@
     const c = { from: von, rpc: async (n, p) => ({ data: rpc && rpc[n] ? (await rpc[n](db, p || {})) ?? null : null, error: null }),
       auth: { getSession: async () => ({ data: { session: sitzung } }), getUser: async () => ({ data: { user: sitzung.user } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe(){} } } }), signOut: async () => ({ error: null }) },
       channel: () => kanal, removeChannel(){}, realtime: { setAuth: async () => {} }, functions: { invoke: async () => ({ data: null, error: null }) },
-      storage: { from: () => ({ createSignedUrl: async () => ({ data: null, error: null }), createSignedUrls: async () => ({ data: [], error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }), upload: async () => ({ data: null, error: null }) }) } };
+      storage: { from: () => ({ createSignedUrl: async p => ({ data: bild ? { signedUrl: bild(p) } : null, error: null }), createSignedUrls: async l => ({ data: bild ? l.map(p => ({ path: p, signedUrl: bild(p) })) : [], error: null }), remove: async () => ({ error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }), upload: async () => ({ data: null, error: null }) }) } };
     return { createClient: () => c };
   }
 
@@ -79,9 +79,14 @@
       w.fetch = () => Promise.reject(new Error('Film: kein Netz')); w.prompt = () => null; w.alert = () => {}; w.confirm = () => true; w.print = () => {};
       if(film.breit){ const mm = w.matchMedia.bind(w); w.matchMedia = q => /pointer: ?coarse|hover: ?none/.test(q) ? { matches: false, addEventListener(){}, addListener(){}, removeEventListener(){} } : mm(q); }
       Object.entries(film.lager || {}).forEach(([k, v]) => merk.set(k, v));
-      w.history.pushState = (...x) => w.history.replaceState(...x);   /* kein Film-Schritt im Verlauf der Anleitung */
+      // Eigener kleiner Verlauf: kein Film-Schritt im Verlauf der Anleitung, «Zurück» in der Seite geht trotzdem
+      const vl = [null], ers = w.history.replaceState.bind(w.history), adr = u => { if(u != null) try { ers(null, '', u); } catch(e){} };
+      Object.defineProperty(w.history, 'state', { get: () => vl[vl.length - 1], configurable: true });
+      w.history.pushState = (s, t, u) => { vl.push(s); adr(u); }; w.history.replaceState = (s, t, u) => { vl[vl.length - 1] = s; adr(u); };
+      w.history.back = () => setTimeout(() => { if(vl.length > 1) vl.pop(); w.dispatchEvent(new w.PopStateEvent('popstate', { state: vl[vl.length - 1] })); }, 0);
       w.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if(l) e.preventDefault(); });   /* nie wegnavigieren */
-      w.supabase = schein(db, film.rpc, film.ich);
+      const kl = w.HTMLInputElement.prototype.click; w.HTMLInputElement.prototype.click = function(){ if(this.type !== 'file') kl.call(this); };   /* nie die echte Dateiauswahl öffnen */
+      w.supabase = schein(db, film.rpc, film.ich, film.bild);
       w.history.replaceState(null, '', '/' + film.seite + (film.frage || ''));
       d.write(seite.replace(/<script[^>]*supabase-js[^>]*><\/script>/gi, '').replace('</head>', '<style>*{scrollbar-width:none}::-webkit-scrollbar{display:none}</style></head>'));
       d.close();
@@ -133,6 +138,9 @@
         wisch: async (s, dx) => { const e = await suche(s), [x, y0] = mitte(e), y = Math.min(y0, H * .6), w = fr.contentWindow, te = (t, px) => { const v = new w.Event(t, { bubbles: true, cancelable: true }), p = [{ clientX: px, clientY: y }]; Object.defineProperty(v, 'touches', { value: t === 'touchend' ? [] : p }); Object.defineProperty(v, 'changedTouches', { value: p }); e.dispatchEvent(v); };
           await hin(x - dx / 2, y); finger.classList.add('druck'); te('touchstart', x - dx / 2); await warte(170, l); finger.style.transform = `translate(${x + dx / 2}px,${y}px)`; await warte(480, l); te('touchmove', x + dx / 2); te('touchend', x + dx / 2); finger.classList.remove('druck'); await warte(500, l); },
         waehl: async (s, wert) => { const e = await suche(s); await sichtbar(e); await hin(...mitte(e)); finger.classList.add('druck'); await warte(170, l); e.value = wert; e.dispatchEvent(new fr.contentWindow.Event('change', { bubbles: true })); finger.classList.remove('druck'); await warte(500, l); },
+        // «Aufgenommenes» Foto in ein Datei-Feld legen (Bild = film.bild(pfad))
+        foto: async (s, pfad) => { const w = fr.contentWindow, i = new Image(); i.src = film.bild(pfad); await i.decode(); const c = document.createElement('canvas'); c.width = 480; c.height = 480; c.getContext('2d').drawImage(i, 0, 0, 480, 480);
+          const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)), dt = new w.DataTransfer(), e = d().querySelector(s); dt.items.add(new w.File([b], 'foto.jpg', { type: 'image/jpeg', lastModified: w.Date.now() - 1000 })); e.files = dt.files; e.dispatchEvent(new w.Event('change', { bubbles: true })); await warte(400, l); },
         drehen: async q => { finger.style.opacity = 0; ring.style.opacity = 0; geraet.style.transition = innen.style.transition = 'none'; quer = q; passen(); await new Promise(r => setTimeout(r, 320)); await warte(500, l); },
         enter: async s => { const e = await suche(s); e.dispatchEvent(new fr.contentWindow.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await warte(600, l); },
         oben: async () => { fr.contentWindow.scrollTo({ top: 0, behavior: schnell ? 'auto' : 'smooth' }); await warte(400, l); } };
