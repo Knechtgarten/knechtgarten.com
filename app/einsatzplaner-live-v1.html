@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=133"></script>
+<script src="/kg-pflege.js?v=1"></script>
 <script src="/kg-verlauf.js?v=4"></script>
 <script src="/kg-zeit.js?v=19"></script>
 <script src="/kg-zeitkonto.js?v=11"></script>
@@ -4599,12 +4600,13 @@ async function ladePflege(){
       fetchAll(() => sb.from('pflege_arbeit').select('id,kategorie_id,name,standard_kws,dauer_min,ablauf,platz_reservieren,plan_wert,reihenfolge')),
       fetchAll(() => sb.from('pflege_kunde').select('kunde_id,abo_typ,notiz'), ['kunde_id']),
       fetchAll(() => sb.from('pflege_kunde_kategorie').select('id,kunde_id,kategorie_id,werte,bewaesserung')),
-      fetchAll(() => sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,kws_minus,beschrieb,kws,standard_aus,fixe_tage,abgewaehlte_jahre,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,anmelden,fixe_woche,zustaendig_id,notiz,platz_reservieren,plan_wert')),
+      fetchAll(() => sb.from('pflege_kunde_arbeit').select('id,kunde_kategorie_id,arbeit_id,titel,kws_minus,woche_abw,beschrieb,kws,standard_aus,fixe_tage,abgewaehlte_jahre,rhythmus_jahre,start_jahr,ende_jahr,dauer_min,allein,anmelden,fixe_woche,zustaendig_id,notiz,platz_reservieren,plan_wert')),
       fetchAll(() => sb.from('pflege_einsatz_status').select('kunde_kategorie_id,jahr,kw,buendel').in('jahr', [y, y + 1]), ['kunde_kategorie_id', 'jahr', 'kw', 'buendel']),
       fetchAll(() => sb.from('pflege_feld').select('id,kategorie_id,name,typ,einheit,reihenfolge'))
     ]);
     const m = l => { const o = {}; l.forEach(x => o[x.id] = x); return o; };
-    PF = { feld, kat: m(kat), arb: m(arb), ku: Object.fromEntries(ku.map(x => [x.kunde_id, x])), kk, ka, st: new Set(st.map(s => `${s.kunde_kategorie_id}_${s.jahr}_${s.kw}_${s.buendel ?? ""}`)) }; // Bündel = zuständige Person (benutzer_id) oder «-»; leer = ganze Woche (alt)
+    const AM = m(arb);
+    PF = { feld, kat: m(kat), arb: AM, ku: Object.fromEntries(ku.map(x => [x.kunde_id, x])), kk, ka: KGPflege.auf(ka, id => AM[id]), /* eigene Wochen (Schloss) aufgeteilt */ st: new Set(st.map(s => `${s.kunde_kategorie_id}_${s.jahr}_${s.kw}_${s.buendel ?? ""}`)) }; // Bündel = zuständige Person (benutzer_id) oder «-»; leer = ganze Woche (alt)
   }catch(e){ console.warn('Pflege-Daten nicht geladen', e); PF = null; }
 }
 // Abgemachter Pflege-Termin, dessen Tag vorbei ist = im Pflege-Tool erledigt (ersetzt das Abhaken im Jahresplan)
@@ -4634,7 +4636,7 @@ const pfJahrAktiv = (a, y) => { const r = +a.rhythmus_jahre || 1, s = +a.start_j
 // Standardarbeit geht vor (Stefan 2026-12-05): Arbeit mit Standardwochen kommt immer in ihre Standardwoche, zusammen mit allen anderen Kunden –
 // ein fixer Tag beim Kunden zählt nur als «dieser Durchgang» (nächste Standardwoche). Echter fixer Tag nur, wenn «Terminiert» (fixe_woche) oder ohne Standardwochen.
 const pfNaechste = (sk, kw) => sk.reduce((b, k) => { const d = x => Math.min(Math.abs(x - kw), 52 - Math.abs(x - kw)); return b == null || d(k) < d(b) ? k : b; }, null);
-const pfWoche = (a, std, w) => { const sk = (std?.standard_kws || []).filter(k => !(a.kws_minus || []).includes(k)),   /* einzelne Standardwochen beim Kunden weggelassen (2026-12-08) */ fxs = Array.isArray(a.fixe_tage) ? a.fixe_tage.filter(f => f && f.kw) : [];
+const pfWoche = (a, std, w) => { const sk = KGPflege.wochen(a, std),   /* ohne beim Kunden entfernte Wochen; eigene Woche (Schloss) */ fxs = Array.isArray(a.fixe_tage) ? a.fixe_tage.filter(f => f && f.kw) : [];
   if(std && sk.length && !a.fixe_woche) return { fx: null, drin: fxs.length ? fxs.some(f => pfNaechste(sk, f.kw) === w) : (!a.standard_aus && sk.includes(w)) };
   const fx = fxs.find(f => f.kw === w) || null; return { fx, drin: !!fx || (!!std && !a.standard_aus && sk.includes(w)) }; };
 const teamLaneId = () => (GRUPPEN.find(g => /pflege|service/i.test(g.name)) || GRUPPEN[0])?.id;
@@ -4662,7 +4664,7 @@ function computeProv(){
         const { fx, drin: inStd } = pfWoche(a, std, w);
         if(!fx && !inStd) return;
         if(fx && fd == null) fd = fx.wt || 1;
-        arb.push(std ? std.name : a.titel);
+        arb.push(KGPflege.name(a, std));
         // Pflegeslot nur aus Standardarbeiten (auch mit fixem Tag = offener Slot an diesem Tag); Einzelarbeit derselben Woche fährt mit.
         // Arbeit ohne «Platz reservieren» = Kundentag ohne Slot (2026-11-28 / 2026-12-05)
         if(inStd && std && (std.standard_kws || []).length && !a.fixe_woche){ mitStd = true; if(res == null && (a.platz_reservieren ?? !!std.platz_reservieren)) res = std.name; }
@@ -6012,7 +6014,7 @@ function pflegeArbeiten(kk, y, w, b){
   const out = [];
   PF.ka.filter(a => a.kunde_kategorie_id === kk.id && (!b || (a.zustaendig_id || '-') === b)).sort((x, y) => (PF.arb[x.arbeit_id]?.reihenfolge ?? 1e9) - (PF.arb[y.arbeit_id]?.reihenfolge ?? 1e9)).forEach(a => { if(!pfJahrAktiv(a, y)) return; const std = a.arbeit_id ? PF.arb[a.arbeit_id] : null;
     if(!pfWoche(a, std, w).drin) return; /* Standardwochen + fixe Tage, Standardarbeit geht vor (2026-12-05) */ const dm = a.dauer_min ?? std?.dauer_min;
-    out.push({ name: std ? std.name : a.titel, min: dm, pw: a.plan_wert ?? std?.plan_wert ?? null, ablauf: String((std?.ablauf || '') + (a.beschrieb ? '\n' + a.beschrieb : '')).split('\n').map(s => s.trim()).filter(Boolean), notiz: a.notiz || '' }); });
+    out.push({ name: KGPflege.name(a, std), min: dm, pw: a.plan_wert ?? std?.plan_wert ?? null, ablauf: String((std?.ablauf || '') + (a.beschrieb ? '\n' + a.beschrieb : '')).split('\n').map(s => s.trim()).filter(Boolean), notiz: a.notiz || '' }); });
   return out;
 }
 // Eingeplanter Pflege-Einsatz: Planungswert + Erfahrungswert des Besuchs (2026-12-07)
