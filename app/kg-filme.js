@@ -22,6 +22,13 @@
         ein('ab', 'p7', null, '2027-06-17', '2027-06-18', { art: 'absenz', titel: 'Schule' }), ein('h3', 'p7', null, '2027-06-14', '2027-06-16', { art: 'hilfe', mit_person_id: 'p5' })],
       kunde: [['k1', 'Muster', 'Musterweg 1', '3600', 'Thun'], ['k2', 'Beispiel', 'Gartenstrasse 5', '3612', 'Steffisburg'], ['k3', 'Seerose', 'Seeweg 12', '3653', 'Oberhofen'], ['k4', 'Lindenhof', 'Lindenweg 3', '3627', 'Heimberg'], ['k5', 'Sonnmatt', 'Sonnmattweg 8', '3616', 'Schwarzenegg']]
         .map(([id, n, s, plz, ort]) => ({ id, name: 'Familie ' + n, firma: null, vorname: null, nachname: 'Familie ' + n, strasse: s, plz, ort })) }; };
+  // Gezeichnete Gartenbilder statt echter Fotos: vorher-1, bau-1, fertig-1, fertig-2 …
+  const gartenbild = pfad => { const v = /vorher/.test(pfad), b = !v && !/fertig/.test(pfad), z = /2/.test(String(pfad).replace(/_t/, '').split('/').pop().slice(0, 9)), baum = (x, y, r, f) => `<rect x="${x - 4}" y="${y}" width="8" height="${r + 18}" fill="#6B5344"/><circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 240 240"><rect width="240" height="240" fill="${z ? '#C9DDEA' : '#D6E7F4'}"/><path d="M0 92Q60 60 120 84T240 74V240H0z" fill="#A9BCA0"/><rect y="104" width="240" height="136" fill="${v ? '#A79A76' : b ? '#B59B78' : '#86B06A'}"/>${baum(38, 78, 28, v ? '#7E8B5B' : '#4F7F4A')}${baum(206, 84, 22, '#5F8F55')}`
+      + (v ? '<path d="M20 170q12-30 20 0q10-34 22 0q8-22 18 0M120 200q12-30 20 0q10-34 22 0q8-22 18 0M150 140q10-20 16 0q10-24 18 0" fill="#6F7A45"/>'
+        : b ? '<path d="M60 150h130v60H60z" fill="#8A7256"/><path d="M60 150h130v10H60z" fill="#6E5A43"/><path d="M14 214l34-44 34 44z" fill="#C8BBA5"/><path d="M196 150v70M184 220h24" stroke="#323E4E" stroke-width="5"/>'
+        : z ? '<path d="M96 240Q112 170 124 108h18Q150 170 180 240z" fill="#D9D4C8"/><g fill="#B487B8"><circle cx="64" cy="176" r="10"/><circle cx="82" cy="166" r="9"/><circle cx="48" cy="190" r="9"/></g><g fill="#E6C75A"><circle cx="196" cy="180" r="9"/><circle cx="212" cy="194" r="10"/></g>'
+        : '<rect x="58" y="142" width="134" height="62" rx="4" fill="#E4E0D6"/><rect x="68" y="150" width="114" height="46" rx="2" fill="#5FA9C4"/><path d="M76 166q10-6 20 0t20 0 20 0 20 0 18 0" stroke="#D6EEF5" stroke-width="3" fill="none"/><g fill="#B487B8"><circle cx="26" cy="204" r="9"/><circle cx="40" cy="212" r="9"/></g>') + '</svg>'); };
   KG.filme = {
     start: { titel: 'Überblick Startseite', tool: 'home', seite: 'heute-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#einsatz .ez', lager: { 'kg-so-gehts': '1' },
       daten: () => ({
@@ -97,6 +104,26 @@
         { t: 'Unter «Zu planen» liegen Arbeiten, die noch keinen festen Termin haben.', f: async a => { await a.tipp('#tP'); await a.zeig('.ev.plan', 2200); } },
         { t: 'Antippen und «Einplanen»: Tag und Zeit wählen, fertig.', f: async a => { await a.zieh('.ev.plan'); await a.warte(900); await a.tipp('#sh [data-a="ein"]'); await a.warte(1200); await a.tipp('#sh [data-a="ok"]'); await a.warte(1200); } },
         { t: 'Für eine andere Woche nach links oder rechts wischen. Mit der Lupe findest du jeden Termin.', f: async a => { await a.wisch('#wk', -190); await a.warte(700); await a.zeig('#lupe', 1800); } }
+      ] },
+    kontakte: { titel: 'Kontakte', tool: 'kunden', seite: 'kontakte-handy-live-v1.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '#liste .k', bild: gartenbild, rpc: { recht_darf: () => false },
+      daten: () => { const l = [['Aebi', 'Anita', 'Amselweg 2', '3600', 'Thun'], ['Beispiel', 'Bruno', 'Gartenstrasse 5', '3612', 'Steffisburg'], ['Berg', 'Barbara', 'Bergweg 7', '3615', 'Heimenschwand'], ['Dorfmatt', 'Daniel', 'Dorfstrasse 4', '3614', 'Unterlangenegg'], ['Feld', 'Franziska', 'Feldweg 9', '3627', 'Heimberg'], ['Garten', 'Georg', 'Höheweg 11', '3604', 'Thun'], ['Hofer', 'Hanna', 'Hofstrasse 3', '3653', 'Oberhofen'], ['Lindenhof', 'Lena', 'Lindenweg 3', '3627', 'Heimberg'], ['Muster', 'Maria', 'Musterweg 1', '3600', 'Thun'], ['Rosengarten', 'Reto', 'Rosenweg 6', '3652', 'Hilterfingen'], ['Seerose', 'Silvia', 'Seeweg 12', '3653', 'Oberhofen'], ['Sonnmatt', 'Simon', 'Sonnmattweg 8', '3616', 'Schwarzenegg'], ['Wiesental', 'Werner', 'Wiesenweg 10', '3617', 'Fahrni']];
+        return { kunde: l.map(([n, v, s, plz, ort], i) => ({ id: 'k' + i, name: v + ' ' + n, firma: null, vorname: v, nachname: n, strasse: s, plz, ort, kontaktdaten: { mobil: `079 000 00 ${10 + i}`, emails: [`${v}.${n}@muster.ch`.toLowerCase()] }, geo_lat: null, geo_lon: null })),
+          lieferant: [['Muster Baumschule', 'Pflanzweg 1', 'Thun'], ['Beispiel Natursteine', 'Steinstrasse 20', 'Spiez'], ['Kieswerk Muster', 'Grubenweg 5', 'Uttigen']].map(([n, s, ort], i) => ({ id: 'l' + i, name: n, firma: n, strasse: s, plz: '3600', ort, kontaktdaten: { telefon1: `033 000 00 ${10 + i}` }, archiviert_am: null })), easybill_lieferant: [],
+          pendenz: [{ id: 'z1', kunde_id: 'k8', erledigt: false, titel: 'Kies nachbestellen', zeit: null }],
+          pflege_kategorie: [{ id: 'c1', name: 'Garten', farbe: '#62A055', reihenfolge: 1 }, { id: 'c2', name: 'Pool', farbe: '#4F93B8', reihenfolge: 2 }, { id: 'c3', name: 'Bewässerung', farbe: '#E0A83B', reihenfolge: 3 }],
+          pflege_foto: [['vorher-1', 'vorher', '2027-04-05'], ['vorher-2', 'vorher', '2027-04-05'], ['bau-1', 'bau', '2027-05-11'], ['fertig-1', 'fertig', '2027-06-10'], ['fertig-2', 'fertig', '2027-06-11']].map(([p, z, d]) => ({ id: p, kunde_id: 'k8', storage_pfad: p + '.jpg', zeitpunkt: z, aufgenommen_am: d + 'T10:00:00', beschriftung: null })),
+          pflege_foto_kategorie: [{ foto_id: 'fertig-1', kategorie_id: 'c2' }] }; },
+      schritte: [
+        { t: 'Hier findest du alle Kunden und Lieferanten, nach Nachnamen sortiert.', f: async a => { await a.warte(2200); } },
+        { t: 'Rechts auf einen Buchstaben tippen: Die Liste springt dorthin.', f: async a => { await a.zieh('#az [data-b="S"]'); await a.warte(1300); await a.oben(); } },
+        { t: 'Schneller geht es mit der Suche: Name, Ort oder Telefonnummer eintippen.', f: async a => { await a.schreib('#q', 'Muster'); await a.warte(1300); } },
+        { t: 'Kontakt antippen: Adresse, Telefon, Mail und offene Pendenzen.', f: async a => { await a.tipp('.k[data-id="k8"]'); await a.warte(2400); } },
+        { t: 'Mit den grossen Knöpfen rufst du direkt an, schreibst ein Mail oder startest die Navigation.', f: async a => { await a.zeig('.aktion', 3000); } },
+        { t: '«Ordner» zeigt die Dokumente des Kunden im Google Drive.', f: async a => { await a.zeig('[data-ordner]', 2400); } },
+        { t: '«Fotos» zeigt alle Bilder vom Garten: vorher, Bauablauf und fertig.', f: async a => { await a.tipp('[data-fotos]'); await a.warte(1800); await a.tipp('[data-gid="fertig-1"]'); await a.warte(1500); await a.tipp('[data-glbzu]'); } },
+        { t: 'Mit der Kamera oben rechts machst du ein neues Foto.', f: async a => { await a.tipp('[data-gcam]'); await a.foto('#gIn', 'bau-2'); await a.warte(1200); } },
+        { t: 'Zeitpunkt und Thema wählen, dann hochladen. Das Foto liegt gleich beim richtigen Kunden.', f: async a => { await a.tipp('[data-hz="bau"]'); await a.tipp('[data-hb="c2"]'); await a.tipp('[data-hok]'); await a.warte(1800); } },
+        { t: 'Zurück in der Liste: Oben wechselst du zu den Lieferanten.', f: async a => { await a.tipp('[data-gzu]'); await a.tipp('[data-zu]'); await a.schreib('#q', ''); await a.tipp('[data-art="lief"]'); await a.warte(1200); } }
       ] },
     zeit: { titel: 'Zeit erfassen', tool: 'zeit', seite: 'zeit-live-v1.html', heute: '2027-06-17T16:50:00', ich: ICH, bereit: '.tag.heute',
       daten: () => ({
