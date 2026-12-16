@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   const KG = window.KG = window.KG || {};
-  const ZEIT_JS = '/kg-zeit.js?v=22';
+  const ZEIT_JS = '/kg-zeit.js?v=23';
   let S = null;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ic = (n, s) => (KG.icon ? KG.icon(n, s || 14) : '');
@@ -15,6 +15,7 @@
   const pad = n => String(n).padStart(2, '0');
   // Zeit als «8 h 24», «+0 h 21», «−3 h 24»
   const hh = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const a = Math.abs(m), s = window.KGZeit?.std ? window.KGZeit.std(a) : `${Math.floor(a / 60)} Std. ${a % 60} Min.`; return m < 0 ? '−' + s : vz && m > 0 ? '+' + s : s; };
+  const hs = (m, vz) => window.KGZeit.hs(m, vz);   // gleiche Zeit in Spalten
   // Eingabe → Minuten: «2:30», «2 h 30», «-8h24», «1.5» (Std.), «15 T 7:54» (T = Tagessoll)
   const pm = v => { let t = String(v ?? '').trim().toLowerCase().replace(/−/g, '-'); if(!t) return 0; const neg = t.startsWith('-'); t = t.replace(/^[+-]\s*/, ''); let tage = 0;
     const mt = t.match(/^(\d+(?:[.,]\d+)?)\s*t(?:ag|age)?(?![a-z])\s*(.*)$/); if(mt){ tage = parseFloat(mt[1].replace(',', '.')); t = mt[2].trim(); }
@@ -262,13 +263,13 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       const notiz = [r && r.notiz, fixT, t.gut ? `angerechnet ${hh(t.gut)}` : '', ...kz.map(k => k.notiz)].filter(Boolean).join(' · ');
       const cls = t.fehlt ? 'fehlt' : t.konflikt || t.ohnePlan ? 'pruef' : we || t.fei ? 'we' : '';
       const kannStift = !fx && !t.aus && !t.vor && (!we || r);
-      rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hh(r.znueni_min || 0) : ''}</td><td class="r">${r && r.beginn ? hh(r.mittag_min || 0) : ''}</td>
-        <td class="r">${r ? hh(t.ist) : ''}</td><td class="r">${t.soll ? hh(t.soll) : ''}</td><td class="r">${t.diff ? hh(t.diff, true) : ''}</td><td class="r" style="font-weight:600">${kTxt}${kWo}</td>
+      rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hs(r.znueni_min || 0) : ''}</td><td class="r">${r && r.beginn ? hs(r.mittag_min || 0) : ''}</td>
+        <td class="r">${r ? hs(t.ist) : ''}</td><td class="r">${t.soll ? hs(t.soll) : ''}</td><td class="r">${t.diff ? hs(t.diff, true) : ''}</td><td class="r" style="font-weight:600">${kTxt}${kWo}</td>
         <td title="${esc(notiz)}" class="zk-muted">${esc(notiz)}</td><td>${flag}</td><td class="ak">${kannStift ? `<button type="button" class="zk-ib zk-hov" data-zka="tag:${s}" title="Zeiten ändern" aria-label="Tag bearbeiten">${ic('edit', 12)}</button>` : ''}</td></tr>`; });
     const kL = M.korrL.slice();
     const kZeile = k => { const bv = Z.korrBest(D, id, k), was = k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein';
         rows += `<tr><td><b>${esc(was)}</b></td><td colspan="2" class="zk-muted">gebucht ${Z.datum(k.datum)}${k.erstellt_von && k.erstellt_von !== id ? ' · Büro' : ''}</td><td></td><td></td><td></td><td></td><td></td>
-          <td class="r" style="font-weight:600">${k.std_min ? hh(k.std_min, true) : ''}${+k.ferien_tage ? ` ${+k.ferien_tage > 0 ? '+' : ''}${Z.tg(+k.ferien_tage)} T` : ''}</td><td title="${esc(k.notiz)}">${k.auszahlung && k.bezug_datum ? '' : ''}${esc(k.notiz)}</td><td>${bv ? '<span class="flag" style="color:#2F6B3E">✓ visiert</span>' : ''}</td>
+          <td class="r" style="font-weight:600">${k.std_min ? hs(k.std_min, true) : ''}${+k.ferien_tage ? ` ${+k.ferien_tage > 0 ? '+' : ''}${Z.tg(+k.ferien_tage)} T` : ''}</td><td title="${esc(k.notiz)}">${k.auszahlung && k.bezug_datum ? '' : ''}${esc(k.notiz)}</td><td>${bv ? '<span class="flag" style="color:#2F6B3E">✓ visiert</span>' : ''}</td>
           <td class="ak">${bv || gesperrt(k.datum) ? '' : `<button type="button" class="zk-ib danger zk-hov" data-zka="kweg:${k.id}" title="Korrektur löschen" aria-label="Korrektur löschen">${ic('trash', 12)}</button>`}</td></tr>`; };
     const kAlt = kL.filter(k => k.bezug_datum), kAllg = kL.filter(k => !k.bezug_datum);
     if(kAlt.length){ rows += `<tr class="sec"><td colspan="12">Korrekturen zu Tagen früherer Monate · zählen in diesem Monat</td></tr>`; kAlt.forEach(kZeile); }
@@ -383,8 +384,8 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const bis = y === cy ? h.slice(0, 7) + '-01' : `${y}-12-01`, von = erst && erst > `${y}-01-01` ? erst : `${y}-01-01`; const ms = [];
     for(let m = bis; m >= von; m = Z.ds(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1))) ms.push(m);
     let rows = ms.map(m => { const M = Z.monat(D, id, V, y, +m.slice(5, 7) - 1), vorbei = monVorbei(m), st = vorbei && erst && m >= erst ? Z.monStatus(D, id, V, m) : null;
-      return `<tr><td style="padding-left:30px"><b>${Z.MON[+m.slice(5, 7) - 1]}</b></td><td class="r">${hh(M.soll)}</td><td class="r">${hh(M.ist)}</td><td class="r">${M.gut ? hh(M.gut) : ''}</td><td class="r">${M.korr || M.korrF ? `<button type="button" class="zk-lk" data-zka="oeffne:${m}" title="${esc(M.korrL.map(k => (k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein') + ': ' + k.notiz).join(' · '))} – Monatsblatt öffnen" style="text-decoration:underline dotted">${M.korr ? hh(M.korr, true) : ''}${M.korrF ? ` ${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T` : ''}</button>` : ''}</td><td class="r">${hh(M.diff + M.korr, true)}</td>
-        <td class="r"><b>${hh(M.saldo1, true) || '0 Std.'}</b></td><td class="r">${Z.tg(M.ferien1)} T</td><td>${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, m) : ''}${M.fehlt && vorbei ? ` <span class="flag" style="color:#B0452F">${M.fehlt} fehlt</span>` : ''}</td>
+      return `<tr><td style="padding-left:30px"><b>${Z.MON[+m.slice(5, 7) - 1]}</b></td><td class="r">${hs(M.soll)}</td><td class="r">${hs(M.ist)}</td><td class="r">${M.gut ? hs(M.gut) : ''}</td><td class="r">${M.korr || M.korrF ? `<button type="button" class="zk-lk" data-zka="oeffne:${m}" title="${esc(M.korrL.map(k => (k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein') + ': ' + k.notiz).join(' · '))} – Monatsblatt öffnen" style="text-decoration:underline dotted">${M.korr ? hs(M.korr, true) : ''}${M.korrF ? ` ${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T` : ''}</button>` : ''}</td><td class="r">${hs(M.diff + M.korr, true)}</td>
+        <td class="r"><b>${hs(M.saldo1, true)}</b></td><td class="r">${Z.tg(M.ferien1)} T</td><td>${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, m) : ''}${M.fehlt && vorbei ? ` <span class="flag" style="color:#B0452F">${M.fehlt} fehlt</span>` : ''}</td>
         <td style="text-align:right">${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" style="padding:3px 10px;font-size:12px" data-zka="oeffne:${m}">Visieren vorbereiten</button> ` : ''}<button type="button" class="zk-lk" data-zka="oeffne:${m}">öffnen</button></td></tr>`; }).join('');
     const jab = a ? `<span style="color:#2F6B3E">✓ abgeschlossen</span> · Saldo ${hh(a.saldo_min, true) || '0 Std.'} · Ferien ${Z.tg(+a.ferien_rest)} T ${a.ma_am ? `· bestätigt ${Z.datum(String(a.ma_am).slice(0, 10))}` : '· wartet auf «Stimmt so» (Handy)'}
         <button type="button" class="zk-ib" data-zka="blatt:${y}" title="Jahresblatt drucken / PDF" aria-label="Jahresblatt">${ic('drucken', 12)}</button> <button type="button" class="zk-ib danger" data-zka="jweg:${a.id}" title="Abschluss aufheben" aria-label="Abschluss aufheben">${ic('trash', 12)}</button>`
