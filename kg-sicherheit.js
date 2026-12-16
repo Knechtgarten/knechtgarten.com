@@ -26,7 +26,7 @@
 .asq-msg{color:#A63A52;font-size:13.5px;} .asq-msg:empty{display:none;}`;
   let cssDa = false; const css = () => { if(cssDa) return; cssDa = true; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); };
 
-  async function balken(el, sb){
+  async function balken(el, sb, nachher){
     if(!el) return; css();
     const { data: { session } } = await sb.auth.getSession(); if(!session) return;
     const heute = new Date(), hs = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2, '0')}-${String(heute.getDate()).padStart(2, '0')}`;
@@ -39,7 +39,7 @@
     if(!offen.length){ el.innerHTML = ''; return; }
     el.innerHTML = offen.map(t => { const k = K.get(t.kurs_id);
       return `<button type="button" class="asq-b" data-asq="${t.id}"><span class="asq-ic">${ic('check', 18)}</span><span><b>Kurs quittieren: ${esc(k.titel)}</b><small>${esc(zeit(k))} · bitte bestätigen</small></span><span class="asq-r">${ic('chev', 14)}</span></button>`; }).join('');
-    el.querySelectorAll('[data-asq]').forEach(b => b.onclick = () => { const t = offen.find(x => x.id === b.dataset.asq); quittieren(t, K.get(t.kurs_id), sb, () => balken(el, sb)); });
+    el.querySelectorAll('[data-asq]').forEach(b => b.onclick = () => { const t = offen.find(x => x.id === b.dataset.asq); quittieren(t, K.get(t.kurs_id), sb, () => { balken(el, sb, nachher); if(nachher) nachher(); }); });
   }
 
   function quittieren(t, k, sb, fertig){
