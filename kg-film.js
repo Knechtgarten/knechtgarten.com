@@ -70,6 +70,9 @@
       const merk = new Map(), lager = { getItem: k => merk.has(k) ? merk.get(k) : null, setItem: (k, v) => merk.set(k, String(v)), removeItem: k => merk.delete(k), clear: () => merk.clear() };
       ['localStorage', 'sessionStorage'].forEach(k => { try { Object.defineProperty(w, k, { value: lager, configurable: true }); } catch(e){} });
       w.fetch = () => Promise.reject(new Error('Film: kein Netz')); w.prompt = () => null; w.alert = () => {}; w.confirm = () => true; w.print = () => {};
+      Object.entries(film.lager || {}).forEach(([k, v]) => merk.set(k, v));
+      w.history.pushState = (...x) => w.history.replaceState(...x);   /* kein Film-Schritt im Verlauf der Anleitung */
+      w.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if(l) e.preventDefault(); });   /* nie wegnavigieren */
       w.supabase = schein(db, film.rpc, film.ich);
       w.history.replaceState(null, '', '/' + film.seite + (film.frage || ''));
       d.write(seite.replace(/<script[^>]*supabase-js[^>]*><\/script>/gi, '').replace('</head>', '<style>*{scrollbar-width:none}::-webkit-scrollbar{display:none}</style></head>'));
@@ -80,7 +83,7 @@
 
     const befehle = l => { const d = () => fr.contentDocument;
       const suche = async s => { for(let i = 0; i < 60; i++){ const e = [...d().querySelectorAll(s)].find(x => x.offsetParent !== null || x.getClientRects().length); if(e) return e; await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); } throw new Error('Nicht gefunden: ' + s); };
-      const sichtbar = async e => { const r = e.getBoundingClientRect(); if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); await warte(450, l); } };
+      const sichtbar = async e => { const r = e.getBoundingClientRect(); if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 1 && n === y) break; y = n; } } };
       const hin = async (x, y) => { finger.style.transition = schnell ? 'none' : ''; finger.style.opacity = 1; finger.style.transform = `translate(${x}px,${y}px)`; await warte(620, l); };
       const mitte = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
       const a = {
@@ -95,6 +98,7 @@
           if(schnell) e.scrollTop = ziel; else for(let i = 1; i <= n; i++){ e.scrollTop = start + (ziel - start) * i / n; finger.style.transform = `translate(${x}px,${y + 22 * ri - 44 * ri * i / n}px)`; await warte(28, l); }
           e.scrollTop = ziel; e.style.scrollSnapType = ''; finger.classList.remove('druck'); finger.style.transition = ''; await warte(schnell ? 0 : 400, l); await new Promise(r => setTimeout(r, 90)); },
         schreib: async (s, txt) => { const e = await suche(s); await sichtbar(e); await hin(...mitte(e)); e.value = ''; for(const c of txt){ e.value += c; await warte(60, l); } e.dispatchEvent(new fr.contentWindow.Event('input', { bubbles: true })); await warte(300, l); },
+        enter: async s => { const e = await suche(s); e.dispatchEvent(new fr.contentWindow.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await warte(600, l); },
         oben: async () => { fr.contentWindow.scrollTo({ top: 0, behavior: schnell ? 'auto' : 'smooth' }); await warte(400, l); } };
       return a; };
 
