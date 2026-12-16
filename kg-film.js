@@ -12,7 +12,7 @@
   const kopie = x => JSON.parse(JSON.stringify(x));
 
   // ---------- Schein-Datenbank: so viel von supabase-js, wie die Tools brauchen ----------
-  function schein(db, rpc, ich, bild){   // bild(pfad) = erfundenes Bild als Daten-URL
+  function schein(db, rpc, ich, bild, fn){   // bild(pfad) = erfundenes Bild als Daten-URL · fn = { 'edge-funktion': body => Antwort }
     let nr = 1;
     const von = tab => { const flt = [], ord = []; let werte = null, art = 'lesen', konf = null, eins = false, zurueck = false, grenze = null, ab = 0;
       const b = {
@@ -22,8 +22,9 @@
         in: (k, l) => (flt.push(r => l.includes(r[k])), b), is: (k, v) => (flt.push(r => (r[k] ?? null) === v), b),
         not: (k, o, v) => (flt.push(r => (r[k] ?? null) !== v), b),
         gt: (k, v) => (flt.push(r => r[k] > v), b), gte: (k, v) => (flt.push(r => r[k] >= v), b), lt: (k, v) => (flt.push(r => r[k] < v), b), lte: (k, v) => (flt.push(r => r[k] <= v), b),
-        // or: nur reine «k.ilike.%text%»-Listen (Kundensuche), sonst alles
-        or: s => { const l = String(s).split(',').map(x => x.match(/^(\w+)\.ilike\.%(.*)%$/)); if(l.every(Boolean)) flt.push(r => l.some(m => String(r[m[1]] || '').toLowerCase().includes(m[2].toLowerCase()))); return b; }, contains: () => b, ilike: () => b, like: () => b, filter: () => b, match: () => b,
+        // or: reine «k.ilike.%text%»-Listen (Kundensuche) und «k.eq.wert,k.cs.{wert}», sonst alles
+        or: s => { const g = String(s).split(',').map(x => x.match(/^(\w+)\.(eq|cs)\.\{?([^{}]*)\}?$/)); if(g.every(Boolean)){ flt.push(r => g.some(m => m[2] === 'eq' ? String(r[m[1]]) === m[3] : (r[m[1]] || []).includes(m[3]))); return b; }
+          const l = String(s).split(',').map(x => x.match(/^(\w+)\.ilike\.%(.*)%$/)); if(l.every(Boolean)) flt.push(r => l.some(m => String(r[m[1]] || '').toLowerCase().includes(m[2].toLowerCase()))); return b; }, contains: () => b, ilike: () => b, like: () => b, filter: () => b, match: () => b,
         order: (k, o) => (ord.push([k, !o || o.ascending !== false]), b), limit: n => (grenze = n, b), range: x => (ab = x, b), single: () => (eins = true, b), maybeSingle: () => (eins = true, b),
         then: (ok, no) => Promise.resolve().then(lauf).then(ok, no), catch: f => Promise.resolve().then(lauf).catch(f) };
       const aus = l => ({ data: zurueck ? kopie(eins ? l[0] || null : l) : null, error: null });
@@ -40,7 +41,7 @@
     const sitzung = { user: { id: ich, email: 'anna@muster.ch' } }, kanal = { on: () => kanal, subscribe: () => kanal, unsubscribe(){} };
     const c = { from: von, rpc: async (n, p) => ({ data: rpc && rpc[n] ? (await rpc[n](db, p || {})) ?? null : null, error: null }),
       auth: { getSession: async () => ({ data: { session: sitzung } }), getUser: async () => ({ data: { user: sitzung.user } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe(){} } } }), signOut: async () => ({ error: null }) },
-      channel: () => kanal, removeChannel(){}, realtime: { setAuth: async () => {} }, functions: { invoke: async () => ({ data: null, error: null }) },
+      channel: () => kanal, removeChannel(){}, realtime: { setAuth: async () => {} }, functions: { invoke: async (n, o) => { if(fn && fn[n]) await new Promise(r => setTimeout(r, 900)); return { data: fn && fn[n] ? fn[n](o && o.body) : null, error: null }; } },
       storage: { from: () => ({ createSignedUrl: async p => ({ data: bild ? { signedUrl: bild(p) } : null, error: null }), createSignedUrls: async l => ({ data: bild ? l.map(p => ({ path: p, signedUrl: bild(p) })) : [], error: null }), remove: async () => ({ error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }), upload: async () => ({ data: null, error: null }) }) } };
     return { createClient: () => c };
   }
@@ -88,8 +89,8 @@
       w.history.back = () => setTimeout(() => { if(vl.length > 1) vl.pop(); w.dispatchEvent(new w.PopStateEvent('popstate', { state: vl[vl.length - 1] })); }, 0);
       w.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if(l) e.preventDefault(); });   /* nie wegnavigieren */
       const kl = w.HTMLInputElement.prototype.click; w.HTMLInputElement.prototype.click = function(){ if(this.type !== 'file') kl.call(this); };   /* nie die echte Dateiauswahl öffnen */
-      w.supabase = schein(db, film.rpc, film.ich, film.bild);
-      w.history.replaceState(null, '', '/' + datei + (frage || ''));
+      w.supabase = schein(db, film.rpc, film.ich, film.bild, film.fn);
+      w.history.replaceState(null, '', '/' + (neu && neu.pfad || datei) + (frage || ''));
       d.write(html.replace(/<script[^>]*supabase-js[^>]*><\/script>/gi, '').replace('</head>', '<style>*{scrollbar-width:none}::-webkit-scrollbar{display:none}</style></head>'));
       d.close();
       for(let i = 0; i < 200 && !d.querySelector(bereit); i++){ await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); }
@@ -121,9 +122,10 @@
           await warte(300, l); finger.style.transition = ''; maus('pointerup', u, v); finger.classList.remove('druck'); await new Promise(r => setTimeout(r, 60)); await warte(600, l); },
         db, warte: ms => warte(ms, l),
         tipp: async s => { const e = await suche(s); await sichtbar(e); await auf(e); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
-        zeig: async (s, ms = 1800) => { const e = await suche(s); await sichtbar(e); const r = e.getBoundingClientRect(); finger.style.opacity = 0;
-          const B2 = quer ? 667 : W, li = Math.max(3, r.left - 5), ob = Math.max(3, r.top - 5), re = Math.min(B2 - 3, r.right + 5), un = Math.min(H - 3, r.bottom + 5);   // nie über den Rand
-          ring.style.cssText = `opacity:1;left:${li}px;top:${ob}px;width:${re - li}px;height:${un - ob}px`; await warte(ms, l); ring.style.opacity = 0; await warte(200, l); },
+        zeig: async (s, ms = 1800) => { const e = await suche(s); await sichtbar(e); finger.style.opacity = 0;
+          const setzen = () => { const r = e.getBoundingClientRect(), B2 = quer ? 667 : W, li = Math.max(3, r.left - 5), ob = Math.max(3, r.top - 5), re = Math.min(B2 - 3, r.right + 5), un = Math.min(H - 3, r.bottom + 5);   // nie über den Rand
+          ring.style.cssText = `opacity:1;left:${li}px;top:${ob}px;width:${re - li}px;height:${un - ob}px`; };
+          setzen(); for(let t = 0; t < ms; t += 100){ await warte(100, l); setzen(); if(schnell) break; } ring.style.opacity = 0;   /* Rahmen läuft mit, solange die Seite noch rollt */ await warte(200, l); },
         // Drehrad: Finger zieht, Rad läuft in Schritten bis zum Wert
         rad: async (s, txt) => { const e = await suche(s), z = [...e.querySelectorAll('[data-j]')].find(x => x.textContent.trim() === txt); if(!z) throw new Error('Rad: ' + txt);
           await sichtbar(e); const [x, y] = mitte(e), ziel = +z.dataset.j * 44, start = e.scrollTop, n = Math.max(1, Math.round(Math.abs(ziel - start) / 4)), ri = Math.sign(ziel - start); await hin(x, y + 22 * ri); finger.classList.add('druck');
@@ -144,8 +146,8 @@
         // «Aufgenommenes» Foto in ein Datei-Feld legen (Bild = film.bild(pfad))
         foto: async (s, pfad) => { const w = fr.contentWindow, i = new Image(); i.src = film.bild(pfad); await i.decode(); const c = document.createElement('canvas'); c.width = 480; c.height = 480; c.getContext('2d').drawImage(i, 0, 0, 480, 480);
           const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)), dt = new w.DataTransfer(), e = d().querySelector(s); dt.items.add(new w.File([b], 'foto.jpg', { type: 'image/jpeg', lastModified: w.Date.now() - 1000 })); e.files = dt.files; e.dispatchEvent(new w.Event('change', { bubbles: true })); await warte(400, l); },
-        // Link antippen und die Seite dahinter laden (Links selber sind im Film gesperrt)
-        seite: async (s, datei, frage, bereit) => { if(s) await a.tipp(s); await laden(l, { seite: datei, frage, bereit }); await warte(300, l); },
+        // Link antippen und die Seite dahinter laden (Links selber sind im Film gesperrt) · pfad = Adresse, wenn sie anders heisst als die Datei (Maschinen)
+        seite: async (s, datei, frage, bereit, pfad) => { if(s) await a.tipp(s); await laden(l, { seite: datei, frage, bereit, pfad }); await warte(300, l); },
         drehen: async q => { finger.style.opacity = 0; ring.style.opacity = 0; geraet.style.transition = innen.style.transition = 'none'; quer = q; passen(); await new Promise(r => setTimeout(r, 320)); await warte(500, l); },
         enter: async s => { const e = await suche(s); e.dispatchEvent(new fr.contentWindow.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await warte(600, l); },
         oben: async () => { fr.contentWindow.scrollTo({ top: 0, behavior: schnell ? 'auto' : 'smooth' }); await warte(400, l); } };
