@@ -323,6 +323,9 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     if(F.min === null) return toast('«Bis» muss nach «Von» plus Pausen sein.', true); if(F.art === 'bezahlt' && !F.notiz) return toast('Bitte einen Grund eingeben (Umzug, Hochzeit …).', true);
     const { data: { session } } = await sb().auth.getSession();
     const row = { benutzer_id: S.id, tag: s, beginn: F.zeit ? F.von : null, ende: F.zeit ? F.bis : null, znueni_min: F.zeit ? F.zn : 0, mittag_min: F.zeit ? F.mi : 0, notiz: F.notiz || null, abwesend: F.art === 'abw', fix: F.fix ? F.art : null, fix_anteil: F.anteil, erfasst_von: session ? session.user.id : null, geaendert_am: new Date().toISOString() };
+    // Nichts verändert = nicht speichern, sonst stünde zu Unrecht «geändert» da (2026-12-16)
+    const alt = S.md && S.md.D.tage.get(S.id)?.get(s), bild = r => JSON.stringify([tt(r.beginn), tt(r.ende), +r.znueni_min || 0, +r.mittag_min || 0, r.notiz || '', !!r.abwesend, r.fix || '', r.fix ? +r.fix_anteil || 0 : 0]);
+    if(alt && bild(alt) === bild(row)){ S.edit = null; return zeichnen(); }
     const { error } = await sb().from('zeit_tag').upsert(row, { onConflict: 'benutzer_id,tag' }); if(error) return fehler(error);
     S.edit = null; S.dirty = true; toast('Gespeichert.'); await neu(); }
 
