@@ -10,8 +10,7 @@
       - JS-Objekt mit Pfaden (z. B. ICONS im Wissens-Tool): direkt danach KG.uebernehmen(ICONS).
    3) Runder Icon-Knopf wie .icobtn im Offerten-Tool: Klasse .kg-ibtn (Löschen: .kg-ibtn.danger).
    Überschrift-Icons (z. B. bei aufklappbaren Abschnitten) dürfen eigene sein – hier geht es um Knöpfe. */
-// Testumgebung Zeiterfassung: nur in einem Tab, der im Testmodus ist (kg-test.js, 2026-12-16)
-try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=9"><\/script>'); } catch(e){}
+try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren Zeit-Testumgebung (entfernt 2026-12-16)
 (function(){
   const P = {
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -315,7 +314,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // QR-Bestellung: Artikel per Lager-Kleber bestellen, Büro legt es über die Erweiterung in den Shop-Warenkorb (nur angebundene Shops)
     { k: 'qrbest', n: 'QR-Bestellung', url: 'qr-bestellung-live-v1.html', farbe: PAL.petrol[2], akzent: PAL.petrol[4], seiten: ['qr-bestellung-live-v1'] },
     { k: 'verw', n: 'Einstellungen', url: 'einstellungen-uebersicht-live-v1.html', farbe: '#FFFFFF', akzent: PAL.grau[3], admin: true,
-      seiten: ['einstellungen-uebersicht-live-v1', 'handy-ansichten-live-v1', 'verwaltung-live-v1', 'tools-live-v1', 'mailassistent-verwaltung-live-v1', 'dokumentensuche-verwaltung-live-v1', 'zoll-live-v1', 'etiketten-live-v1', 'pflege-kategorien-live-v1', 'projekt-einstellungen-live-v1', 'zeit-einstellungen-live-v1', 'zeit-test-live-v1', 'versand-live-v1'] }
+      seiten: ['einstellungen-uebersicht-live-v1', 'handy-ansichten-live-v1', 'verwaltung-live-v1', 'tools-live-v1', 'mailassistent-verwaltung-live-v1', 'dokumentensuche-verwaltung-live-v1', 'zoll-live-v1', 'etiketten-live-v1', 'pflege-kategorien-live-v1', 'projekt-einstellungen-live-v1', 'zeit-einstellungen-live-v1', 'versand-live-v1'] }
   ];
   KG.tools = TOOLS;
   KG.toolIcons = TI;
@@ -1050,7 +1049,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     const { data } = await c.from('zeit_freigabe').select('*').eq('benutzer_id', uid).not('notiz', 'is', null).is('erledigt_am', null).gte('gueltig_bis', new Date().toISOString()).order('von'); if(!data || !data.length) return false;
     const { data: mz } = await c.from('zeit_monat').select('monat').eq('benutzer_id', uid).not('frei_am', 'is', null).is('einwand', null);   // schon zum Visieren gegeben → erledigt
     const f = data.find(x => !(mz || []).some(q => q.monat === String(x.von).slice(0, 7) + '-01') && !(+localStorage.getItem('kg-korr-' + x.id) > Date.now())); if(!f || document.getElementById('kgMonFen')) return false;
-    const handy = matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches || !!window.KGTest, mon = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][+f.von.slice(5, 7) - 1];
+    const handy = matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches, mon = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][+f.von.slice(5, 7) - 1];
     const d = document.createElement('div'); d.id = 'kgMonFen'; d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
     d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${mon} korrigieren" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
       <div style="font-size:18px;font-weight:600">${mon} ${f.von.slice(0, 4)} korrigieren</div><div data-n style="white-space:pre-line;line-height:1.45"></div>
