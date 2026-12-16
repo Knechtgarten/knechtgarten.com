@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   const KG = window.KG = window.KG || {};
-  const ZEIT_JS = '/kg-zeit.js?v=25';
+  const ZEIT_JS = '/kg-zeit.js?v=26';
   let S = null;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ic = (n, s) => (KG.icon ? KG.icon(n, s || 14) : '');
@@ -218,12 +218,12 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
   function statusTxt(st, m){ const Z = window.KGZeit, d = x => Z.datum(String(x).slice(0, 10)).replace(/\.\d{4}$/, '.'), h = Z.heute();
     if(!st) return '';
     if(st.s === 'best') return `<span class="chip ok" title="vom Mitarbeiter visiert">✓ abgeschlossen ${d(st.v.am)} ${new Date(st.v.am).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</span>`;
-    if(st.s === 'frei') return `<span class="chip blau">wartet auf Visum seit ${d(st.r.frei_am)}</span>`;
+    if(st.s === 'frei') return `<span class="chip blau">Mitarbeiter visiert, seit ${d(st.r.frei_am)}</span>`;
     if(st.s === 'einwand') return `<span class="chip rot" title="${esc(st.r.einwand)}">stimmt nicht: ${esc(st.r.einwand)}</span>`;
     if(st.k) return st.k.z === 'erledigt' ? `<span class="chip ok" title="${esc(st.k.notiz)}">korrigiert ${d(st.k.erledigt_am)}</span>` : st.k.z === 'offen' ? `<span class="chip blau" title="${esc(st.k.notiz)}">wird korrigiert</span>` : `<span class="chip rot" title="${esc(st.k.notiz)}">nicht korrigiert</span>`;
     if(st.s === 'auf') return `<span class="chip blau" title="${esc(st.wa.notiz)}">wieder geöffnet ${d(st.wa.am)}</span>`;
     if(st.s === 'geaendert') return '<span class="chip rot">nach Visum geändert</span>';
-    const tg = Math.floor((new Date(h) - new Date(monEnde(m))) / 864e5); return `<span class="chip ${tg >= 5 ? 'rot' : 'grau'}">offen${tg >= 5 ? ` · seit ${tg} T` : ''}</span>`; }
+    const tg = Math.floor((new Date(h) - new Date(monEnde(m))) / 864e5); return `<span class="chip ${tg >= 5 ? 'rot' : 'grau'}">Büro prüft${tg >= 5 ? ` · seit ${tg} T` : ''}</span>`; }
 
   // ---------- Kopf ----------
   function kopf(){ const Z = window.KGZeit, i = S.liste.indexOf(S.id), st = S.V ? Z.stand(S.V, Z.heute()) : null;

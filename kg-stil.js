@@ -11,7 +11,7 @@
    3) Runder Icon-Knopf wie .icobtn im Offerten-Tool: Klasse .kg-ibtn (Löschen: .kg-ibtn.danger).
    Überschrift-Icons (z. B. bei aufklappbaren Abschnitten) dürfen eigene sein – hier geht es um Knöpfe. */
 // Testumgebung Zeiterfassung: nur in einem Tab, der im Testmodus ist (kg-test.js, 2026-12-16)
-try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=7"><\/script>'); } catch(e){}
+try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=8"><\/script>'); } catch(e){}
 (function(){
   const P = {
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -289,8 +289,8 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // Kontakte = eigenes Haupttool: Kunden, Lieferanten und Pflegekunden (früher «Pflege & Service»)
     { k: 'kunden', n: 'Kontakte', url: 'tool-d-kunden-live-v1.html', farbe: PAL.gold[0], akzent: PAL.gold[3],
       seiten: ['tool-d-kunden-live-v1', 'pflege-kunden-live-v1', 'kontakte-handy-live-v1'] },
-    // Zeit: erfassen nur auf dem Handy (zeit-live); am PC für Administrator/HR Mitarbeitende | Kalender (Planer mit ?zeit=1) | Monatsabschluss (2026-12-16)
-    { k: 'zeit', n: 'Zeit', url: matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches ? 'zeit-live-v1.html' : 'zeit-personal-live-v1.html', farbe: PAL.erde[1], akzent: PAL.erde[3], seiten: ['zeit-live-v1', 'zeit-personal-live-v1', 'zeit-kalender'] },
+    // Zeit: erfassen nur auf dem Handy (zeit-live); am PC für Administrator/HR Übersicht (Planer mit ?zeit=1) | Monatsabschluss (2026-12-16)
+    { k: 'zeit', n: 'Zeit', url: matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches ? 'zeit-live-v1.html' : 'einsatzplaner-live-v1.html?zeit=1', farbe: PAL.erde[1], akzent: PAL.erde[3], seiten: ['zeit-live-v1', 'zeit-personal-live-v1', 'zeit-kalender'] },
     { k: 'pend', n: 'Pendenzen', url: 'pendenzen-live-v1.html', farbe: PAL.orange[1], akzent: PAL.orange[3], modul: 'pendenzen', seiten: ['pendenzen-live-v1'] },
     // Umfragen (2026-12-10): Kleiderbestellung, Firmenessen, Ausflug, eigene Fragen; Antworten über den Balken auf dem Handy
     { k: 'umfr', n: 'Umfragen', url: 'umfragen-live-v1.html', farbe: PAL.gold[1], akzent: PAL.gold[3], seiten: ['umfragen-live-v1'] },
@@ -1068,7 +1068,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       const jetzt = new Date(), kand = rows.filter(r => !r.spaeter_bis || new Date(r.spaeter_bis) < jetzt); if(!kand.length) return;
       const { data: vis } = await c.from('zeit_visum').select('monat,am').eq('benutzer_id', uid);
       const r = kand.find(x => !(vis || []).some(v => v.monat === x.monat && new Date(v.am) > new Date(x.frei_am))); if(!r) return;
-      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=25'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=26'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
       const Z = window.KGZeit, mo = String(r.monat).slice(0, 10), y = +mo.slice(0, 4), m = +mo.slice(5, 7) - 1, e = Z.ds(new Date(y, m + 1, 0));
       const D = await Z.lade(c, [uid], [mo, Z.VISUM_AB].sort()[0], e), V = Z.verlauf(D, uid, e), M = Z.monat(D, uid, V, y, m), wa = Z.wiederAuf(D, uid, mo);   // wa: abgeschlossen und vom Büro wieder geöffnet
       if(document.getElementById('kgMonFen')) return;

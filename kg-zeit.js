@@ -242,6 +242,16 @@
     const k = Z.korrAuftrag(D, id, m); if(r && r.einwand && !(k && new Date(k.erstellt_am) > new Date(r.einwand_am))) return { s: 'einwand', v, r };
     if(r && r.frei_am && (!v || new Date(r.frei_am) > new Date(v.am))) return { s: 'frei', v, r };
     return { s: wa ? 'auf' : v ? 'geaendert' : 'offen', v, r, k, wa }; };
+  // Wer ist dran? (2026-12-16) Monatsabschluss mit zwei Spalten: ma = Mitarbeiter, bu = Büro, je [Text, Farbe, Hinweis]. g grün erledigt · o orange dran · r rot Problem/zu lange · n grau. Beide grün = fertig
+  Z.monPaar = (D, id, V, m, fehlt) => { const st = Z.monStatus(D, id, V, m), k = st.k, d = x => Z.datum(Z.ds(new Date(x))).replace(/\.\d{4}$/, '.'), vis = st.v ? `visiert ${d(st.v.am)}` : '';
+    const p = (ma, bu) => ({ st, ma, bu, fertig: st.s === 'best' });
+    if(st.s === 'best') return p([vis, 'g'], ['geprüft', 'g']);
+    if(st.s === 'frei'){ const seit = Math.floor((new Date() - new Date(st.r.frei_am)) / 864e5); return p(seit >= 5 ? [`visieren, seit ${seit} T`, 'r'] : ['visieren', 'o', `zum Visieren gegeben am ${d(st.r.frei_am)}`], ['geprüft', 'g']); }
+    if(st.s === 'einwand') return p(['stimmt nicht', 'r', st.r.einwand], ['klären', 'o', st.r.einwand]);
+    if(k) return k.z === 'offen' ? p([`korrigieren bis ${d(k.gueltig_bis)}`, 'o', k.notiz], ['wartet', 'n']) : p(k.z === 'erledigt' ? ['korrigiert', 'g', k.notiz] : ['nicht korrigiert', 'r', k.notiz], ['prüfen', 'o']);
+    if(st.s === 'auf') return p([vis, 'n'], ['wieder geöffnet', 'o', st.wa.notiz]);
+    if(st.s === 'geaendert') return p([vis, 'n'], ['geändert, prüfen', 'r', 'Nach dem Visum geändert, nochmals zum Visieren geben']);
+    return p(fehlt ? [`${fehlt} ${fehlt > 1 ? 'Tage fehlen' : 'Tag fehlt'}`, 'r'] : ['erfasst', 'g'], ['prüfen', 'o']); };
   // Korrektur bestätigt? = Monat ihres Datums ist (danach) bestätigt
   Z.korrBest = (D, id, k) => { const v = Z.letztesVisum(D, id, String(k.datum).slice(0, 7) + '-01'); return v && new Date(v.am) >= new Date(k.erstellt_am) ? v : null; };
   Z.visumOffen = (D, id, V) => { if(!V.start) return null; const h = Z.heute(), b = D.benutzer.get(id);
