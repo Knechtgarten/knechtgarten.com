@@ -48,6 +48,10 @@
 #kgZk tr.ed td{background:#EEF5FB}
 #kgZk tr.sec td{background:#F5F7F9;font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em}
 #kgZk td input,#kgZk td select,#kgZk .zk-box input,#kgZk .zk-box select{font:inherit;font-size:12.5px;border:1px solid #C5CCD5;border-radius:5px;padding:2px 5px;box-sizing:border-box;color:#323E4E;background:#fff}
+#kgZk tr.tf td{overflow:visible;white-space:normal;padding:10px 8px;border-top:1px solid #C3D7E8;border-bottom:1px solid #C3D7E8}
+#kgZk .tfz{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap} #kgZk .tfz label,#kgZk .tfs{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#6B7280}
+#kgZk .tfz input,#kgZk .tfz select{height:30px;font-size:13px;padding:2px 7px} #kgZk .tft{font-size:13px;min-width:74px;align-self:center} #kgZk .tft small{display:block;font-weight:400;color:#6B7280;max-width:150px}
+#kgZk .tfn{flex:1 1 160px} #kgZk .tfn input{width:100%} #kgZk .tfs b{font-size:14px;color:#323E4E;height:30px;line-height:30px;min-width:96px;font-variant-numeric:tabular-nums} #kgZk .tfk{display:flex;gap:8px;align-items:center;height:30px}
 #kgZk .flag{font-size:11px;font-weight:600}
 #kgZk .zk-ib{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;border:1px solid #DDE2E8;display:inline-flex;align-items:center;justify-content:center;color:#8B9097;box-sizing:border-box;background:#fff}
 #kgZk .zk-ib:hover{color:#323E4E;border-color:#8B9097}
@@ -210,7 +214,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       <button type="button" class="zk-rund" data-zkzu aria-label="Schliessen" title="Schliessen (Esc)">${ic('x', 14)}</button></div>`; }
 
   // ---------- Formular Korrektur (Monat und Konto) ----------
-  function korrForm(datum, bezug){ return `<tr class="ed"><td colspan="3"><input type="date" name="k_datum" value="${datum}" ${PW} style="width:130px"${bezug ? ' disabled' : ''}> ${bezug ? `<span class="zk-muted">zu ${window.KGZeit.tagTxt(bezug)}</span>` : ''}</td>
+  function korrForm(datum, bezug){ return `<tr class="ed"><td colspan="4"><input type="date" name="k_datum" value="${datum}" ${PW} style="width:130px"${bezug ? ' disabled' : ''}> ${bezug ? `<span class="zk-muted">zu ${window.KGZeit.tagTxt(bezug)}</span>` : ''}</td>
       <td colspan="2"><input name="k_std" placeholder="± Zeit, z. B. +2 h 00" ${PW} style="width:150px"></td><td colspan="2"><input name="k_fer" placeholder="± Ferientage" ${PW} style="width:100px"></td>
       <td colspan="2"><input name="k_notiz" placeholder="Notiz (Pflicht)" ${PW} style="width:100%"></td>
       <td colspan="2" style="text-align:right">${bezug ? '' : `<label style="font-size:12px;margin-right:8px"><input type="checkbox" name="k_ausz" style="vertical-align:middle"> Auszahlung</label>`}<button type="button" class="zk-btn" data-zka="ksave${bezug ? ':' + bezug : ''}">Speichern</button> <button type="button" class="zk-btn gh" data-zka="abbr">Abbrechen</button></td></tr>`; }
@@ -233,7 +237,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       if(S.edit === s){ rows += fx ? korrForm(Z.heute(), s) : tagForm(t); return; }
       const absN = t.abs.map(x => x.name + (x.anteil < 1 ? ` ½` : '')), plan = absN.length ? absN.join(', ') : (S.plan.get(s) || []).join(' · ');
       const zeit = !r ? (t.abs.length && !we ? '–' : '') : r.abwesend ? 'Abwesend' : r.beginn ? `${tt(r.beginn)} – ${tt(r.ende)}` : '';
-      const fixT = r && r.fix ? (Z.FIX[r.fix] || r.fix) : '';
+      const fixT = r && r.fix ? (Z.FIX[r.fix] || r.fix) + (+r.fix_anteil < 1 ? ' halber Tag' : '') : '';
       const kz = zuTag.get(s) || [], kTxt = kz.map(k => hh(k.std_min, true) + (+k.ferien_tage ? ` ${+k.ferien_tage > 0 ? '+' : ''}${Z.tg(+k.ferien_tage)} T` : '')).join(', ');
       const kWo = kz.length && kz.some(k => String(k.datum).slice(0, 7) !== s.slice(0, 7)) ? ` <span class="zk-muted">(im ${Z.MON[+String(kz[0].datum).slice(5, 7) - 1]})</span>` : '';
       const flag = t.fehlt ? '<span class="flag" style="color:#B0452F">fehlt</span>' : t.konflikt || t.ohnePlan ? '<span class="flag" style="color:#9A6B00" title="Planer und Erfassung passen nicht zusammen">prüfen</span>'
@@ -241,41 +245,59 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       const notiz = [r && r.notiz, fixT, t.gut ? `angerechnet ${hh(t.gut)}` : '', ...kz.map(k => k.notiz)].filter(Boolean).join(' · ');
       const cls = t.fehlt ? 'fehlt' : t.konflikt || t.ohnePlan ? 'pruef' : we || t.fei ? 'we' : '';
       const kannStift = !t.aus && !t.vor && (!we || r || fx);
-      rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hh((r.znueni_min || 0) + (r.mittag_min || 0)) : ''}</td>
+      rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hh(r.znueni_min || 0) : ''}</td><td class="r">${r && r.beginn ? hh(r.mittag_min || 0) : ''}</td>
         <td class="r">${r ? hh(t.ist) : ''}</td><td class="r">${t.soll ? hh(t.soll) : ''}</td><td class="r">${t.diff ? hh(t.diff, true) : ''}</td><td class="r" style="font-weight:600">${kTxt}${kWo}</td>
         <td title="${esc(notiz)}" class="zk-muted">${esc(notiz)}</td><td>${flag}</td><td class="ak">${kannStift ? `<button type="button" class="zk-ib zk-hov" data-zka="tag:${s}" title="${fx ? 'Korrektur zu diesem Tag (Monat ist visiert)' : 'Zeiten ändern'}" aria-label="Tag bearbeiten">${ic('edit', 12)}</button>` : ''}</td></tr>`; });
     const kL = M.korrL.slice();
     const kZeile = k => { const bv = Z.korrBest(D, id, k), was = k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein';
-        rows += `<tr><td><b>${esc(was)}</b></td><td colspan="2" class="zk-muted">gebucht ${Z.datum(k.datum)}${k.erstellt_von && k.erstellt_von !== id ? ' · Büro' : ''}</td><td></td><td></td><td></td><td></td>
+        rows += `<tr><td><b>${esc(was)}</b></td><td colspan="2" class="zk-muted">gebucht ${Z.datum(k.datum)}${k.erstellt_von && k.erstellt_von !== id ? ' · Büro' : ''}</td><td></td><td></td><td></td><td></td><td></td>
           <td class="r" style="font-weight:600">${k.std_min ? hh(k.std_min, true) : ''}${+k.ferien_tage ? ` ${+k.ferien_tage > 0 ? '+' : ''}${Z.tg(+k.ferien_tage)} T` : ''}</td><td title="${esc(k.notiz)}">${k.auszahlung && k.bezug_datum ? '' : ''}${esc(k.notiz)}</td><td>${bv ? '<span class="flag" style="color:#2F6B3E">✓ visiert</span>' : ''}</td>
           <td class="ak">${bv || gesperrt(k.datum) ? '' : `<button type="button" class="zk-ib danger zk-hov" data-zka="kweg:${k.id}" title="Korrektur löschen" aria-label="Korrektur löschen">${ic('trash', 12)}</button>`}</td></tr>`; };
     const kAlt = kL.filter(k => k.bezug_datum), kAllg = kL.filter(k => !k.bezug_datum);
-    if(kAlt.length){ rows += `<tr class="sec"><td colspan="11">Korrekturen zu Tagen früherer Monate · zählen in diesem Monat</td></tr>`; kAlt.forEach(kZeile); }
-    if(kAllg.length || S.form === 'korr'){ rows += `<tr class="sec"><td colspan="11">Allgemeine Korrekturen · an keinen Tag gebunden</td></tr>`; kAllg.forEach(kZeile);
+    if(kAlt.length){ rows += `<tr class="sec"><td colspan="12">Korrekturen zu Tagen früherer Monate · zählen in diesem Monat</td></tr>`; kAlt.forEach(kZeile); }
+    if(kAllg.length || S.form === 'korr'){ rows += `<tr class="sec"><td colspan="12">Allgemeine Korrekturen · an keinen Tag gebunden</td></tr>`; kAllg.forEach(kZeile);
       if(S.form === 'korr') rows += korrForm(fx ? Z.heute() : (h >= a && h <= e ? h : e < h ? e : a), null); }
     const fuss = `<div class="zk-fuss"><span>Soll <b>${hh(M.soll) || '0 Std.'}</b></span><span>Gearbeitet <b>${hh(M.ist) || '0 Std.'}</b></span>${M.gut ? `<span>Ferien/Krank angerechnet <b>${hh(M.gut)}</b></span>` : ''}
       ${M.korr ? `<span>Korrekturen <b>${hh(M.korr, true)}</b></span>` : ''}<span>Monat <b>${hh(M.diff + M.korr, true) || '0 Std.'}</b></span><span>Saldo Ende <b>${hh(M.saldo1, true) || '0 Std.'}</b></span><span>Ferien-Rest <b>${Z.tg(M.ferien1)} T</b></span>
       <div style="flex:1"></div>${M.fehlt ? `<span style="color:#B0452F;font-weight:600">${M.fehlt} Tag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag</span>` : ''}
       ${!vorbei ? '<span class="chip grau">läuft noch</span>' : st ? statusTxt(st, a) : '<span class="zk-muted">vor dem Monatsabschluss</span>'}
       ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}</div>`;
-    return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:16%"><col style="width:112px"><col style="width:102px"><col style="width:108px"><col style="width:102px"><col style="width:108px"><col style="width:112px"><col><col style="width:96px"><col style="width:34px"></colgroup>
-      <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Pause</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag (über den Stift)">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:16%"><col style="width:112px"><col style="width:74px"><col style="width:106px"><col style="width:108px"><col style="width:102px"><col style="width:108px"><col style="width:112px"><col><col style="width:96px"><col style="width:34px"></colgroup>
+      <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Znüni</th><th class="r">Mittag</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag (über den Stift)">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       ${S.form === 'korr' ? '' : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Korrektur zu einem Tag: Stift in der Zeile</span>${!fx && a < Z.addS(h, -Z.SPERRE_TAGE) ? freiK(D, a, e) : ''}</div>`}${fuss}`; }
   // Monat fürs Handy freischalten (2026-12-16, vorher nur in zeit-live): Person kann 3 Tage lang nachtragen
   function freiK(D, a, e){ const f = (D.frei.get(S.id) || []).find(x => new Date(x.gueltig_bis) >= new Date() && x.von <= e && x.bis >= a);
     return f ? `<span class="zk-muted" style="font-size:12px;margin-left:14px">Auf dem Handy freigeschaltet bis ${window.KGZeit.tagTxt(window.KGZeit.ds(new Date(f.gueltig_bis)))}</span>`
       : ` <button type="button" class="zk-lk" style="margin-left:14px" data-zka="frei:${a}" title="${esc(vorname())} kann diesen Monat 3 Tage lang selber auf dem Handy nachtragen">Auf dem Handy freischalten</button>`; }
-  function tagForm(t){ const Z = window.KGZeit, r = t.r || {};
-    return `<tr class="ed"><td><b>${Z.tagTxt(t.d)}</b></td><td class="zk-muted">${esc(t.abs.map(x => x.name).join(', ') || (S.plan.get(t.d) || []).join(' · '))}</td>
-      <td colspan="2"><input type="time" name="t_von" value="${tt(r.beginn)}" ${PW} style="width:92px"> – <input type="time" name="t_bis" value="${tt(r.ende)}" ${PW} style="width:92px"></td>
-      <td colspan="2">Pause <input name="t_pause" value="${r.beginn ? hh((r.znueni_min || 0) + (r.mittag_min || 0)) : '1 h 00'}" ${PW} style="width:70px"></td><td colspan="2"></td>
-      <td><input name="t_notiz" value="${esc(r.notiz || '')}" placeholder="Notiz" ${PW} style="width:100%"></td>
-      <td colspan="2" style="text-align:right"><button type="button" class="zk-btn" data-zka="tsave:${t.d}">Speichern</button> ${t.r ? `<button type="button" class="zk-ib danger" data-zka="tweg:${t.d}" title="Eintrag löschen" aria-label="Eintrag löschen">${ic('trash', 12)}</button> ` : ''}<button type="button" class="zk-btn gh" data-zka="abbr">×</button></td></tr>`; }
-  async function tagSpeichern(w, s){ const Z = window.KGZeit, v = n => (w.querySelector(`[name="${n}"]`)?.value || '').trim(), alt = S.md.D.tage.get(S.id)?.get(s) || null;
-    const von = v('t_von'), bis = v('t_bis'), pause = pm(v('t_pause')); if(!von || !bis) return toast('Von und Bis eingeben (oder mit dem Abfalleimer löschen).', true);
-    if(pause === null || pause < 0) return toast('Pause als «1 h 00» oder «0:45» eingeben.', true); if(Z.tm(bis) <= Z.tm(von)) return toast('«Bis» muss nach «Von» sein.', true);
+  // Tag bearbeiten (2026-12-16): gleiche Möglichkeiten wie auf dem Handy – Arbeit mit Znüni und Mittag getrennt, Schule/Kurs/… ganzer oder halber Tag, Abwesend; Total rechnet mit
+  const ZN = [0, 15, 30, 45, 60], MT = [0, 15, 30, 45, 60, 75, 90, 105, 120];
+  function tagForm(t){ const Z = window.KGZeit, r = t.r, l = r && r.beginn ? r : [...(S.md.D.tage.get(S.id) || new Map()).values()].filter(x => x.beginn && !x.fix && x.tag < t.d).sort((a, b) => b.tag.localeCompare(a.tag))[0] || { beginn: '07:00', ende: '17:00', znueni_min: 15, mittag_min: 60 };
+    const pl = !r && t.abs.find(x => x.w === 'fix'), plK = pl && Object.keys(Z.FIX).find(k => String(pl.name).toLowerCase().startsWith(Z.FIX[k].toLowerCase()));   // im Planer geplant → vorwählen
+    const art = r && r.abwesend ? 'abw' : r && r.fix ? r.fix : plK || 'arbeit', ant = r && r.fix ? (+r.fix_anteil === 1 ? 'ganz' : r.beginn ? 'plus' : 'halb') : pl && pl.anteil < 1 ? 'halb' : 'ganz';
+    const op = (v, n, w) => `<option value="${v}"${v === w ? ' selected' : ''}>${n}</option>`, min = (L, w) => [...new Set([...L, w || 0])].sort((a, b) => a - b).map(m => op(m, m ? hh(m) : 'keine', w || 0)).join('');
+    const plan = t.abs.map(x => x.name + (x.anteil < 1 ? ' ½' : '')).join(', ') || (S.plan.get(t.d) || []).join(' · ');
+    return `<tr class="ed tf" data-basis="${t.basis || 0}"><td colspan="12"><div class="tfz"><b class="tft">${Z.tagTxt(t.d)}${plan ? `<small>${esc(plan)}</small>` : ''}</b>
+      <label>Art<select name="t_art">${op('arbeit', 'Arbeit', art)}${Object.entries(Z.FIX).map(([k, n]) => op(k, n, art)).join('')}${op('abw', 'Abwesend', art)}</select></label>
+      <label data-tf="fix">Dauer<select name="t_ant">${op('ganz', 'Ganzer Tag', ant)}${op('halb', 'Halber Tag', ant)}${op('plus', 'Halber Tag + Arbeit', ant)}</select></label>
+      <label data-tf="zeit">Von<input type="time" name="t_von" value="${tt(l.beginn)}" ${PW}></label><label data-tf="zeit">Bis<input type="time" name="t_bis" value="${tt(l.ende)}" ${PW}></label>
+      <label data-tf="zeit">Znüni<select name="t_zn">${min(ZN, l.znueni_min)}</select></label><label data-tf="zeit">Mittag<select name="t_mi">${min(MT, l.mittag_min)}</select></label>
+      <label class="tfn"><span data-tfl>Notiz</span><input name="t_notiz" value="${esc(r && r.notiz || '')}" maxlength="200" ${PW}></label>
+      <span class="tfs">Total<b data-tfs></b></span>
+      <span class="tfk"><button type="button" class="zk-btn" data-zka="tsave:${t.d}">Speichern</button><button type="button" class="zk-btn gh" data-zka="abbr">Abbrechen</button>${r ? `<button type="button" class="zk-ib danger" data-zka="tweg:${t.d}" title="Eintrag löschen" aria-label="Eintrag löschen">${ic('trash', 12)}</button>` : ''}</span></div></td></tr>`; }
+  // Werte aus der Zeile + Total; blendet Felder je nach Art ein. min = null: Zeiten stimmen nicht
+  function tagLesen(w){ const Z = window.KGZeit, v = n => (w.querySelector(`[name="${n}"]`)?.value || '').trim(), art = v('t_art'), fix = art !== 'arbeit' && art !== 'abw', ant = v('t_ant'), zeit = art === 'arbeit' || (fix && ant === 'plus');
+    const von = v('t_von'), bis = v('t_bis'), zn = +v('t_zn'), mi = +v('t_mi'), arb = !zeit ? 0 : von && bis ? Z.tm(bis) - Z.tm(von) - zn - mi : -1, anteil = fix ? (ant === 'ganz' ? 1 : .5) : 0;
+    w.querySelectorAll('[data-tf]').forEach(x => { x.style.display = (x.dataset.tf === 'fix' ? fix : zeit) ? '' : 'none'; });
+    w.querySelector('[data-tfl]').textContent = art === 'bezahlt' ? `Grund (${Z.FIX_GRUND.slice(0, 2).join(', ')} …)` : art === 'abw' ? 'Grund' : 'Notiz';
+    const min = zeit && arb <= 0 ? null : arb + Math.round(Z.fixTag(+w.dataset.basis) * anteil), s = w.querySelector('[data-tfs]'); s.textContent = min === null ? 'Zeiten prüfen' : hh(min) || '0 Std.'; s.style.color = min === null ? '#B0452F' : '';
+    return { art, fix, zeit, von, bis, zn, mi, anteil, min, notiz: v('t_notiz') }; }
+  function tagEingabe(e){ const w = e.target.closest && e.target.closest('#kgZk tr.tf'); if(!w) return;
+    if(e.type === 'change' && e.target.name === 't_ant' && e.target.value === 'plus') [['t_von', '13:00'], ['t_bis', '17:00'], ['t_zn', '0'], ['t_mi', '0']].forEach(([n, x]) => { w.querySelector(`[name="${n}"]`).value = x; });
+    tagLesen(w); }
+  async function tagSpeichern(w, s){ const F = tagLesen(w);
+    if(F.min === null) return toast('«Bis» muss nach «Von» plus Pausen sein.', true); if(F.art === 'bezahlt' && !F.notiz) return toast('Bitte einen Grund eingeben (Umzug, Hochzeit …).', true);
     const { data: { session } } = await sb().auth.getSession();
-    const row = { benutzer_id: S.id, tag: s, beginn: von, ende: bis, znueni_min: 0, mittag_min: pause, notiz: v('t_notiz') || null, abwesend: false, fix: alt ? alt.fix : null, fix_anteil: alt ? alt.fix_anteil || 0 : 0, erfasst_von: session ? session.user.id : null, geaendert_am: new Date().toISOString() };
+    const row = { benutzer_id: S.id, tag: s, beginn: F.zeit ? F.von : null, ende: F.zeit ? F.bis : null, znueni_min: F.zeit ? F.zn : 0, mittag_min: F.zeit ? F.mi : 0, notiz: F.notiz || null, abwesend: F.art === 'abw', fix: F.fix ? F.art : null, fix_anteil: F.anteil, erfasst_von: session ? session.user.id : null, geaendert_am: new Date().toISOString() };
     const { error } = await sb().from('zeit_tag').upsert(row, { onConflict: 'benutzer_id,tag' }); if(error) return fehler(error);
     S.edit = null; S.dirty = true; toast('Gespeichert.'); await neu(); }
 
@@ -370,6 +392,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
   // ---------- Zeichnen ----------
   function zeichnen(){ const d = document.getElementById('kgZk'); if(!d || !S) return; const w = d.querySelector('.zk-w'), y = d.scrollTop;
     w.innerHTML = kopf() + (S.fehler ? `<div class="zk-muted">Konnte nicht laden: ${esc(S.fehler)}</div>` : !S.D ? '<div class="zk-muted">Lädt …</div>' : S.tab === 'monat' ? monatHtml() : kontoHtml()); d.scrollTop = y;
+    const tf = w.querySelector('tr.tf'); if(tf) tagLesen(tf);
     const f = w.querySelector('tr.ed input:not([disabled])'); if(f && !S._fok){ S._fok = true; setTimeout(() => f.focus(), 0); } }
   async function neu(){ try { S.fehler = null; await laden(); await vorbereiten(); } catch(e){ S.fehler = e.message || String(e); } zeichnen(); }
   async function vorbereiten(){ const y = +S.monat.slice(0, 4); if(S.tab === 'monat'){ S.md = await jahrDaten(y); if(S.planM !== S.monat) await planLaden(); }
@@ -444,7 +467,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const cy = +new Date().getFullYear();
     S = { id, tab: opt.tab || 'monat', monat: opt.monat || null, liste: (opt.liste || [id]).filter(Boolean), namen: new Map(opt.namen || []), onZu: opt.onZu, auf: new Set([cy]), jahrHtml: {}, plan: new Map(), kj: cy, dirty: false };
     const d = document.createElement('div'); d.id = 'kgZk'; d.innerHTML = '<div class="zk-w" role="dialog" aria-modal="true" aria-label="Zeitkonto"></div>'; document.body.appendChild(d);
-    d.addEventListener('click', klick); d.addEventListener('change', aenderung); document.addEventListener('keydown', taste, true);
+    d.addEventListener('click', klick); d.addEventListener('change', aenderung); d.addEventListener('change', tagEingabe); d.addEventListener('input', tagEingabe); document.addEventListener('keydown', taste, true);
     if(!(history.state && history.state.kgzk)) history.pushState({ ...(history.state || {}), kgzk: 1 }, '');
     try { await ladeZeit(); if(!S) return; S.monat = S.monat || '2000-01-01'; zeichnen(); await laden(); if(!opt.monat) S.monat = dranMonat(); await vorbereiten(); }
     catch(e){ if(S) S.fehler = e.message || String(e); }
