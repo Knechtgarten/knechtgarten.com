@@ -5,6 +5,23 @@
   const werktage = (von, bis) => { const l = []; for(const d = new Date(von + 'T12:00'); d <= new Date(bis + 'T12:00'); d.setDate(d.getDate() + 1)){ const s = d.toISOString().slice(0, 10); if(d.getDay() % 6 && !FEIER.some(f => f.datum === s)) l.push(s); } return l; };
 
   const HEUTE = '2027-06-17';
+  // Gemeinsame Musterdaten für Planer und Kalender. 06:00–18:00 = ganzer Tag im Planer.
+  const ein = (id, p, k, von, bis, x = {}) => ({ id, person_id: p, art: 'baustelle', kunde_id: k, titel: null, beginn: von + 'T06:00:00', ende: bis + 'T18:00:00', abgemacht: true, notiz: null, wdh: null, planer_datei: [], ...x });
+  const team = (gruppe, recht) => { const T = KG.planerTeams, p = (id, name, g, farbe, i, x = {}) => ({ id, name, gruppe_id: g, farbe, sortierung: i, aktiv: true, ist_ablage: false, archiviert_am: null, zusatz: null, benutzer_id: null, ist_vorarbeiter: !!farbe, ...x });
+    return {
+      benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', recht_gruppe_id: 'g1', aktiv: true }],
+      recht_gruppe: [{ id: 'g1', schluessel: gruppe, ist_admin: false }],
+      recht_eintrag: [['_tool', 'sichtbar', 'J'], ['einsaetze', 'anzeigen', 'A'], ['einsaetze', 'bearbeiten', recht]].map(([b, a, w]) => ({ gruppe_id: 'g1', tool_key: 'plan', bereich_key: b, aktion: a, wert: w })),
+      planer_gruppe: [{ id: 'gb', name: 'Gartenbau', sortierung: 10 }, { id: 'gp', name: 'Gartenpflege', sortierung: 20 }],
+      planer_person: [p('p1', 'Anna Muster', 'gb', T.gartenbau[0], 1, { benutzer_id: ICH }), p('p2', 'Beat Beispiel', 'gb', null, 2), p('p3', 'Carla Keller', 'gb', T.gartenbau[1], 3), p('p4', 'David Meier', 'gb', null, 4), p('p5', 'Eva Frei', 'gp', T.gartenpflege[0], 1), p('p6', 'Fritz Huber', 'gp', T.gartenpflege[1], 2), p('p7', 'Gina Roth', 'gp', null, 3)],
+      planer_einsatz: [
+        ein('e1', 'p1', 'k1', '2027-06-14', '2027-06-17', { notiz: 'Natursteinmauer fertig setzen, Kies für den Sitzplatz einbauen.' }), ein('e2', 'p1', 'k2', '2027-06-18', '2027-06-22', { notiz: 'Stauden pflanzen.' }),
+        ein('h1', 'p2', null, '2027-06-14', '2027-06-18', { art: 'hilfe', mit_person_id: 'p1' }),
+        ein('e3', 'p3', 'k3', '2027-06-14', '2027-06-25', { notiz: 'Schwimmteich: Folie verlegen.' }), ein('h2', 'p4', null, '2027-06-14', '2027-06-25', { art: 'hilfe', mit_person_id: 'p3' }),
+        ein('e4', 'p5', 'k4', '2027-06-14', '2027-06-16'), ein('e5', 'p5', 'k5', '2027-06-17', '2027-06-18'), ein('e6', 'p6', 'k5', '2027-06-14', '2027-06-15'), ein('e7', 'p6', 'k4', '2027-06-16', '2027-06-18'),
+        ein('ab', 'p7', null, '2027-06-17', '2027-06-18', { art: 'absenz', titel: 'Schule' }), ein('h3', 'p7', null, '2027-06-14', '2027-06-16', { art: 'hilfe', mit_person_id: 'p5' })],
+      kunde: [['k1', 'Muster', 'Musterweg 1', '3600', 'Thun'], ['k2', 'Beispiel', 'Gartenstrasse 5', '3612', 'Steffisburg'], ['k3', 'Seerose', 'Seeweg 12', '3653', 'Oberhofen'], ['k4', 'Lindenhof', 'Lindenweg 3', '3627', 'Heimberg'], ['k5', 'Sonnmatt', 'Sonnmattweg 8', '3616', 'Schwarzenegg']]
+        .map(([id, n, s, plz, ort]) => ({ id, name: 'Familie ' + n, firma: null, vorname: null, nachname: 'Familie ' + n, strasse: s, plz, ort })) }; };
   KG.filme = {
     start: { titel: 'Überblick Startseite', tool: 'home', seite: 'heute-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#einsatz .ez', lager: { 'kg-so-gehts': '1' },
       daten: () => ({
@@ -30,6 +47,37 @@
         { t: 'Mit «Start» kommst du immer zurück. Die neue App ist jetzt im Schnellzugriff.', f: async a => { await a.tipp('[data-hl="start"]'); await a.zeig('#schnell a[href^="werkzeuge"]', 2200); } },
         { t: 'Der rote Helm: Notfallnummern, Unfall melden und alles zur Sicherheit.', f: async a => { await a.zeig('#nfKopf a', 2600); } },
         { t: 'Im Menü oben rechts findest du unter «So geht’s» alle Filme. Dort meldest du dich auch ab.', f: async a => { await a.tipp('#menuBtn'); await a.zeig('.mnu [data-so]', 2800); } }
+      ] },
+    plan: { titel: 'Einsatzplaner ansehen', tool: 'plan', seite: 'einsatzplaner-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '.mq-b',
+      daten: () => ({ ...team('va_bau', 'K'),
+        planer_magazin: [['kurz', 'Anhänger wischen'], ['kurz', 'Schläuche aufrollen'], ['mittel', 'Plattenlager aufräumen'], ['lang', 'Werkstatt putzen']].map(([dauer, titel], i) => ({ id: 'm' + i, titel, dauer, sort: i, erledigt_am: null, prio: 0, liste: [] })) }),
+      schritte: [
+        { t: 'Der Einsatzplaner zeigt, wer heute wo arbeitet. Du stehst immer zuoberst.', f: async a => { await a.zeig('.mq-z.ich', 2800); } },
+        { t: 'Darunter kommt das ganze Team, nach Gruppen geordnet.', f: async a => { await a.zeig('.mq-body', 2400); } },
+        { t: 'Balken antippen: Adresse, Notiz und wer dabei ist. Von dort startest du auch die Navigation.', f: async a => { await a.tipp('.mq-z.ich .mq-b'); await a.zeig('.m-det-in', 3000); await a.tipp('.m-det [data-zu]'); } },
+        { t: 'Nach links wischen: nächster Tag. Nach rechts: ein Tag zurück.', f: async a => { await a.wisch('#mqWisch', -190); await a.warte(1300); await a.wisch('#mqWisch', -190); await a.warte(900); } },
+        { t: '«Heute» bringt dich wieder zum heutigen Tag.', f: async a => { await a.tipp('#mqHeute'); await a.warte(700); } },
+        { t: 'Handy quer drehen: Jetzt siehst du die ganze Woche.', f: async a => { await a.drehen(true); await a.warte(2600); } },
+        { t: 'Oben wechselst du zwischen Tag, Woche und Monat.', f: async a => { await a.tipp('[data-mqz="monat"]'); await a.warte(1500); await a.tipp('[data-mqz="woche"]'); await a.warte(500); } },
+        { t: '«Mein Einsatz» zeigt nur deine eigene Tagesliste.', f: async a => { await a.drehen(false); await a.tipp('#mqEin'); await a.zeig('.m-liste', 2000); await a.tipp('#mZurPlan'); } },
+        { t: '«Magazin»: Arbeiten für zwischendurch. Wähle, wie viel Zeit du hast.', f: async a => { await a.tipp('#mqMag'); await a.tipp('[data-mk="mittel"]'); await a.warte(1000); await a.tipp('#magZur'); } },
+        { t: 'Das Haus oben links bringt dich zurück zur Startseite.', f: async a => { await a.zeig('.mq-home', 2400); } }
+      ] },
+    kal: { titel: 'Kalender: eigene Termine', fuer: 'Pflege und Poolservice', tool: 'plan', seite: 'kalender-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#grid .ev',
+      daten: () => { const d = team('va_pflege', 'E'); d.planer_einsatz = [
+        ein('a1', 'p1', 'k1', '2027-06-14', '2027-06-15', { notiz: 'Rasen mähen, Beete jäten.' }), { ...ein('a2', 'p1', 'k3', '2027-06-16', '2027-06-16'), ende: '2027-06-16T12:00:00' },
+        { ...ein('a3', 'p1', 'k2', HEUTE, HEUTE, { art: 'termin', notiz: 'Hecke schneiden. Schlüssel beim Nachbarn.' }), beginn: HEUTE + 'T13:00:00', ende: HEUTE + 'T16:00:00' },
+        { ...ein('a4', 'p1', 'k3', '2027-06-18', '2027-06-18', { art: 'termin', abgemacht: false, notiz: 'Rosen schneiden und düngen.' }), beginn: '2027-06-18T09:00:00', ende: '2027-06-18T11:00:00' }]; return d; },
+      schritte: [
+        { t: 'Der Kalender zeigt deine Woche. Hier trägst du deine Termine selber ein.', f: async a => { await a.zeig('#wrap', 2600); } },
+        { t: 'Termin antippen: Adresse, Navigation, Notiz und Fotos.', f: async a => { await a.zieh('.ev[data-id="a3"]'); await a.warte(2200); await a.tipp('#sh [data-a="zu"]'); } },
+        { t: 'Neuer Termin: Plus antippen und den Kunden suchen.', f: async a => { await a.tipp('#fab'); await a.schreib('#fT', 'Muster'); await a.warte(500); await a.tipp('.vorsch [data-k="k1"]'); } },
+        { t: '«Ganzer Tag» ausschalten und die Zeit wählen.', f: async a => { await a.tipp('#sh [data-a="ganz"]'); await a.waehl('[data-z="sh"]', '08'); await a.waehl('[data-z="eh"]', '10'); } },
+        { t: 'Mit «Notiz» schreibst du auf, was zu tun ist. Dann speichern.', f: async a => { await a.tipp('#sh [data-a="n"]'); await a.schreib('#fN', 'Bewässerung prüfen'); await a.tipp('#sh [data-a="ok"]'); await a.warte(1200); } },
+        { t: 'Verschieben: Termin lange drücken und an den neuen Ort ziehen.', f: async a => { await a.zieh('.col[data-d="2027-06-17"] .ev:not([data-id="a3"])', 65, 240); await a.warte(1200); } },
+        { t: 'Unter «Zu planen» liegen Arbeiten, die noch keinen festen Termin haben.', f: async a => { await a.tipp('#tP'); await a.zeig('.ev.plan', 2200); } },
+        { t: 'Antippen und «Einplanen»: Tag und Zeit wählen, fertig.', f: async a => { await a.zieh('.ev.plan'); await a.warte(900); await a.tipp('#sh [data-a="ein"]'); await a.warte(1200); await a.tipp('#sh [data-a="ok"]'); await a.warte(1200); } },
+        { t: 'Für eine andere Woche nach links oder rechts wischen. Mit der Lupe findest du jeden Termin.', f: async a => { await a.wisch('#wk', -190); await a.warte(700); await a.zeig('#lupe', 1800); } }
       ] },
     zeit: { titel: 'Zeit erfassen', tool: 'zeit', seite: 'zeit-live-v1.html', heute: '2027-06-17T16:50:00', ich: ICH, bereit: '.tag.heute',
       daten: () => ({
