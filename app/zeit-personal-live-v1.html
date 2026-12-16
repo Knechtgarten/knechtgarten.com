@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="UTF-8">
+<script src="/kg-pw-schutz.js?v=5"></script>
+<script src="/kg-stil.js?v=136"></script>
+<title>Zeit – Personal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#323E4E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/kg-doku.js?v=10"></script>
+<script src="/kg-zeit.js?v=20"></script>
+<script src="/kg-zeitkonto.js?v=13"></script>
+<style>
+/* Zeit im Browser (2026-12-16): nur Administrator und HR (Recht Zeit › verwalten). Reiter Mitarbeitende | Kalender (Planer mit ?zeit=1) | Monatsabschluss. Erfasst wird nur auf dem Handy (zeit-live-v1). */
+:root{--ink:#323E4E;--grau:#6B7079;--line:#E1E5E9;--rot:#B0452F}
+.zp{max-width:1280px;margin:20px auto 60px;padding:0 20px;color:var(--ink);font-size:13.5px}
+.zp .kasten{background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 16px 10px;overflow-x:auto}
+.zp .kopf{display:flex;align-items:center;gap:8px;padding:8px 0 10px;flex-wrap:wrap} .zp .kopf h2{margin:0;font-size:17px;flex:1}
+.zp table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.zp th{text-align:right;font-weight:600;font-size:11.5px;color:var(--grau);padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.zp td{text-align:right;padding:7px 8px;border-bottom:1px solid #EEF1F4;white-space:nowrap}
+.zp th.l,.zp td.l{text-align:left}
+.zp tr[data-p]{cursor:pointer} .zp tr[data-p]:hover td{background:#F5F7F9}
+.zp tr.g td{font-weight:600;color:var(--grau);font-size:11.5px;background:#F5F7F9;text-align:left}
+.zp tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0}
+.zp .n{font-weight:600} .zp .pkt{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:8px;border:1px solid rgba(50,62,78,.25)}
+.zp .rot{color:var(--rot);font-weight:600} .zp .neg{color:var(--rot)} .zp .ok{color:#2A7570} .zp .ok svg{vertical-align:-2px} .zp .grau{color:var(--grau)}
+.zp .kb{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #D5DBE1;border-radius:7px;padding:3px 10px;font-size:12.5px;background:#fff;color:var(--ink);margin-left:4px} .zp .kb:hover,.zp .kb:focus-visible{border-color:var(--ink)}
+.zp .hk{all:unset;box-sizing:border-box;cursor:pointer;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;background:var(--ink);color:#fff} .zp .hk[disabled]{opacity:.5}
+.zp .pf{all:unset;box-sizing:border-box;cursor:pointer;width:28px;height:28px;border-radius:50%;border:1px solid #D5DBE1;display:inline-flex;align-items:center;justify-content:center;background:#fff} .zp .pf:hover{border-color:var(--ink)}
+.zp .leer{padding:28px 8px;color:var(--grau);text-align:center}
+</style>
+</head>
+<body>
+<header class="app"><div class="wrap">
+  <a class="backlink" href="index.html">Startseite</a>
+  <div class="brand"><h1>Zeit</h1></div>
+  <span class="userbar hidden" id="userbar"><span id="userbarText"></span><button id="logoutBtn">Abmelden</button></span>
+</div></header>
+<nav class="subnav" id="subnav"><div class="wrap"><a href="#" data-r="liste">Mitarbeitende</a><a href="einsatzplaner-live-v1.html?zeit=1">Kalender</a><a href="#monat" data-r="monat">Monatsabschluss</a></div></nav>
+<main id="appMain"></main>
+<script>
+const Z = window.KGZeit, $ = id => document.getElementById(id);
+let PERS = [], GRP = [], YM = null, LAUF = 0;
+const esc = t => KGD.esc(t), hm = (v, vz) => Z.hm(v, vz) || '0 Std.', zahl = v => `<span class="${v < 0 ? 'neg' : ''}">${hm(v, true)}</span>`;
+const reiter = () => location.hash === '#monat' ? 'monat' : 'liste';
+const ids = () => [...new Set(PERS.map(p => p.benutzer_id))];
+// Reihenfolge und Gruppen wie im Einsatzplaner
+const gruppiert = (pers, zeile, sp) => GRP.concat([{ id: '_ohne', name: 'Ohne Gruppe' }]).map(g => { const ps = pers.filter(p => (p.gruppe_id || '_ohne') === g.id); return ps.length ? `<tr class="g"><td colspan="${sp}">${esc(g.name)}</td></tr>` + ps.map(zeile).join('') : ''; }).join('');
+function konto(id, opt){ const r = GRP.concat([{ id: '_ohne' }]).flatMap(g => PERS.filter(p => p.aktiv && (p.gruppe_id || '_ohne') === g.id));
+  KG.zeitkonto(id, { ...opt, liste: r.map(p => p.benutzer_id), namen: r.map(p => [p.benutzer_id, p.name]), onZu: d => { if(d) zeige(); } }); }
+
+// ---------- Mitarbeitende: Klick = Zeitkonto, Knopf = Stempelkarte ----------
+async function liste(main){
+  const lauf = ++LAUF, h = Z.heute(), hd = new Date(), vm = Z.ds(new Date(hd.getFullYear(), hd.getMonth() - 1, 1)), pers = PERS.filter(p => p.aktiv);
+  const D = await Z.lade(KGD.sb, ids(), `${vm.slice(0, 4)}-01-01`, h); if(lauf !== LAUF) return;
+  const abschl = vm >= Z.VISUM_AB, mn = Z.MON[+vm.slice(5, 7) - 1];
+  const status = (id, V) => { if(!abschl || !V.start || V.start > Z.ds(new Date(hd.getFullYear(), hd.getMonth(), 0))) return ''; const s = Z.monStatus(D, id, V, vm);
+    return s.s === 'best' ? `<span class="ok">${KG.icon('check', 14)} visiert</span>` : s.s === 'frei' ? '<span class="grau">wartet auf Visum</span>' : s.s === 'einwand' ? `<span class="rot" title="${esc(s.r.einwand)}">stimmt nicht</span>` : s.s === 'geaendert' ? '<span class="rot">geändert</span>' : '<span class="grau">offen</span>'; };
+  const zeile = p => { const id = p.benutzer_id, V = Z.verlauf(D, id, h), a = Z.anstAm(D, id, h), st = Z.stand(V, h), an = !!V.anker.datum, std = Z.stunde(a); let f = 0; V.tage.forEach((t, d) => { if(t.fehlt && d >= vm) f++; });
+    return `<tr data-p="${id}" tabindex="0"><td class="l n"><span class="pkt" style="background:${p.farbe || '#8B9097'}"></span>${esc(p.name)}</td><td>${a ? (std ? 'Stundenlohn' : +a.pensum + ' %') : ''}</td>
+      <td>${!an ? '<span class="grau">noch nicht gestartet</span>' : std ? '<span class="grau">–</span>' : zahl(st.saldo)}</td><td>${an && !std ? Z.tg(st.ferien) + ' T' : ''}</td><td class="rot">${f ? f + (f > 1 ? ' Tage' : ' Tag') : ''}</td>${abschl ? `<td>${status(id, V)}</td>` : ''}
+      <td><button type="button" class="kb" data-st="${id}">Stempelkarte</button></td></tr>`; };
+  main.innerHTML = `<div class="zp"><div class="kasten"><div class="kopf"><h2>Mitarbeitende</h2></div><table><thead><tr><th class="l">Name</th><th>Pensum</th><th>Saldo heute</th><th>Ferien-Rest</th><th title="Arbeitstage ohne Eintrag seit 1. ${mn}">Nicht erfasst</th>${abschl ? `<th>Abschluss ${mn}</th>` : ''}<th></th></tr></thead>
+    <tbody>${gruppiert(pers, zeile, abschl ? 7 : 6)}</tbody></table></div></div>`;
+  main.onclick = e => { const s = e.target.closest('[data-st]'), t = e.target.closest('tr[data-p]'); if(s) return konto(s.dataset.st, { tab: 'monat' }); if(t) konto(t.dataset.p, { tab: 'konto' }); };
+  main.onkeydown = e => { if(e.key === 'Enter' && e.target.matches('tr[data-p]')) konto(e.target.dataset.p, { tab: 'konto' }); };
+}
+
+// ---------- Monatsabschluss (bis 2026-12-16 «Monatsliste» im Planer) ----------
+async function monat(main){
+  const lauf = ++LAUF, h = new Date(); YM = YM || new Date(h.getFullYear(), h.getMonth() - 1, 1);
+  const y = YM.getFullYear(), m = YM.getMonth(), a = Z.ds(new Date(y, m, 1)), e = Z.ds(new Date(y, m + 1, 0));
+  const D = await Z.lade(KGD.sb, ids(), a < '2026-01-01' ? a : '2026-01-01', e); if(lauf !== LAUF) return;   // ab Anfang, damit der Start gefunden wird
+  const pers = PERS.filter(p => { const b = D.benutzer.get(p.benutzer_id); return p.aktiv ? !(b && b.austritt && b.austritt < a) : !!(b && b.austritt && b.austritt >= a); });   // im Monat Ausgetretene bleiben drin
+  const sum = { soll: 0, ist: 0, gut: 0, diff: 0, korr: 0, fehlt: 0 }, abschl = a >= Z.VISUM_AB && e < Z.heute(), alle = [], dt = x => Z.datum(String(x).slice(0, 10));
+  const zeile = p => { const id = p.benutzer_id, V = Z.verlauf(D, id, e);
+    if(!V.anker.datum || V.anker.datum > e) return `<tr data-p="${id}"><td class="l n">${esc(p.name)}</td><td colspan="10" class="grau">noch nicht gestartet</td></tr>`;
+    const M = Z.monat(D, id, V, y, m), st = abschl ? Z.monStatus(D, id, V, a) : null, seit = st && st.r && st.r.frei_am ? Math.floor((new Date() - new Date(st.r.frei_am)) / 864e5) : 0, kt = Z.krankTage(D, id, V, e);
+    sum.soll += M.soll; sum.ist += M.ist; sum.gut += M.gut; sum.diff += M.diff; sum.korr += M.korr; sum.fehlt += M.fehlt;
+    const kann = st && ['offen', 'geaendert', 'einwand'].includes(st.s); if(kann && st.s !== 'einwand' && !M.fehlt && !M.konflikt && !M.ohnePlan) alle.push(id);
+    const stT = !st ? '' : st.s === 'best' ? `<span class="ok" title="visiert am ${dt(st.v.am)}">${KG.icon('check', 14)} ${dt(st.v.am)}</span>` : st.s === 'frei' ? `<span class="${seit >= 5 ? 'rot' : 'grau'}" title="zum Visieren gegeben am ${dt(st.r.frei_am)}">${seit >= 5 ? `offen seit ${seit} T` : 'wartet'}</span>`
+      : st.s === 'einwand' ? `<span class="rot" title="${esc(st.r.einwand)}">stimmt nicht</span>` : st.s === 'geaendert' ? '<span class="rot" title="Nach dem Visum geändert – nochmals zum Visieren geben">geändert</span>' : '<span class="grau">offen</span>';
+    const kT = M.korrL.map(k => `${Z.datum(k.datum)}: ${k.std_min ? Z.hm(k.std_min, true) : ''}${+k.ferien_tage ? ' ' + (+k.ferien_tage > 0 ? '+' : '') + Z.tg(+k.ferien_tage) + ' T' : ''}${k.auszahlung ? ' (Auszahlung)' : ''} · ${k.notiz}`).join('\n');
+    return `<tr data-p="${id}"><td class="l n">${esc(p.name)}${kt >= 22 ? `<br><small class="rot" title="Krank/Unfall über einen Monat im ${y}: Ferienkürzung prüfen (OR 329b)">Krank/Unfall ${Z.tg(kt)} T – Ferien prüfen</small>` : ''}</td><td>${hm(M.soll)}</td><td>${hm(M.ist)}</td><td class="grau">${M.gut ? hm(M.gut) : ''}</td><td>${zahl(M.diff)}</td>
+      <td title="${esc(kT)}">${M.korr ? zahl(M.korr) : ''}${M.korrF ? ` <small>${M.korrF > 0 ? '+' : ''}${Z.tg(M.korrF)} T</small>` : ''}${M.korrL.some(k => k.auszahlung) ? ' <small class="grau">Ausz.</small>' : ''}</td><td>${zahl(M.saldo1)}</td><td>${Z.tg(Math.round(M.ferien1 * 10) / 10)} T</td>
+      <td class="rot">${[M.fehlt || '', M.konflikt ? `<span title="Im Planer abwesend, trotzdem Arbeit erfasst">${M.konflikt} prüfen</span>` : '', M.ohnePlan ? `<span title="Schule, Kurs, Ausflug oder Bezahlt frei erfasst, im Planer aber nicht geplant">${M.ohnePlan} Fixtag ohne Planer</span>` : ''].filter(Boolean).join(' · ')}</td>
+      <td>${stT}</td><td><button type="button" class="kb" data-ko="${id}" title="Stunden, Ferien oder Auszahlung">Korrektur</button>${kann ? `<button type="button" class="kb" data-fr="${id}">Zum Visieren</button>` : ''}</td></tr>`; };
+  const rows = gruppiert(pers, zeile, 11);
+  // Jahresabschluss für alle: im Dezember-Blatt ab 1.1. Folgejahr; nur wer alle Monate visiert hat
+  const jOk = [], jSkip = [], jHin = [];
+  if(m === 11 && Z.heute() > e && KG.zeitJahrPruef) pers.forEach(p => { const id = p.benutzer_id, b = D.benutzer.get(id); if((D.absch.get(id) || []).some(x => x.jahr === y) || (b && b.austritt && b.austritt <= e)) return; const P = KG.zeitJahrPruef(D, id, y); if(!P.gestartet) return;
+    if(P.offen.length) return jSkip.push(`${p.name} (${P.offen.map(q => Z.MON[+q.slice(5, 7) - 1].slice(0, 3)).join(', ')})`);
+    jOk.push({ id, P }); if(P.ueber) jHin.push(`${p.name}: ${Z.hm(P.ueber)} Überzeit über der Grenze`); if(P.ferienHoch) jHin.push(`${p.name}: Ferien-Rest ${Z.tg(P.ferien)} T`); });
+  main.innerHTML = `<div class="zp"><div class="kasten"><div class="kopf"><h2>Monatsabschluss</h2>
+      <button type="button" class="pf" data-mn="-1" aria-label="Monat zurück">‹</button><b style="min-width:130px;text-align:center;font-size:15px">${Z.MON[m]} ${y}</b><button type="button" class="pf" data-mn="1" aria-label="Monat vor">›</button>
+      ${alle.length ? `<button type="button" class="hk" id="alleB" title="Personen mit «fehlt», «prüfen» oder «stimmt nicht» werden übersprungen">Alle zum Visieren (${alle.length})</button>` : ''}${jOk.length ? `<button type="button" class="hk" id="jahrB">${y} abschliessen (${jOk.length})</button>` : ''}</div>
+    ${Z.feiertageFehlen(D, y) ? `<p class="rot">Für ${y} sind keine Feiertage eingetragen. Feiertage zählen sonst als Arbeitstage.</p>` : ''}
+    <table><thead><tr><th class="l">Name</th><th>Soll</th><th>Gearbeitet</th><th title="Ferien, Krank … (Gutschrift)">Abwesend</th><th>Monat ±</th><th>Korrektur</th><th>Saldo</th><th>Ferien-Rest</th><th title="Arbeitstage ohne Eintrag">Fehlt</th><th>Abschluss</th><th></th></tr></thead><tbody>${rows}</tbody>
+      <tfoot><tr><td class="l">Total</td><td>${hm(sum.soll)}</td><td>${hm(sum.ist)}</td><td class="grau">${hm(sum.gut)}</td><td>${zahl(sum.diff)}</td><td>${sum.korr ? zahl(sum.korr) : ''}</td><td></td><td></td><td class="rot">${sum.fehlt || ''}</td><td></td><td></td></tr></tfoot></table></div></div>`;
+  const frei = async (l, txt) => { const { error } = await KGD.sb.rpc('zeit_freigeben', { p_ids: l, p_monat: a }); if(error) return KGD.toast(error.message, true); KGD.toast(txt); monat(main); };
+  const liL = l => l.map(x => `<li>${esc(x)}</li>`).join('');
+  main.onkeydown = null;
+  main.onclick = async ev => { const q = s => ev.target.closest(s); let b;
+    if(b = q('[data-mn]')){ YM = new Date(y, m + +b.dataset.mn, 1); return monat(main); }
+    if(b = q('[data-fr]')) return frei([b.dataset.fr], `${PERS.find(p => p.benutzer_id === b.dataset.fr)?.name || ''} visiert beim nächsten Öffnen`);
+    if(b = q('[data-ko]')) return konto(b.dataset.ko, { tab: 'monat', monat: a, form: 'korr' });
+    if(q('#alleB')){ if(await KGD.dialog(`<h3>${Z.MON[m]} ${y} zum Visieren geben?</h3><p>${alle.length} Personen visieren beim nächsten Öffnen des Tools.</p>`, [['Abbrechen', 'ghost', null], ['Zum Visieren geben', 'prim', true]])) frei(alle, `${alle.length} zum Visieren gegeben`); return; }
+    if(b = q('#jahrB')){ if(!(await KGD.dialog(`<h3>${y} für ${jOk.length} Personen abschliessen?</h3><p>Saldo und Ferien gehen aufs ${y + 1}. ${y} ist danach fest.</p>${jSkip.length ? `<p><b>Übersprungen, nicht alle Monate visiert:</b></p><ul>${liL(jSkip)}</ul>` : ''}${jHin.length ? `<p><b>Auszahlung einzeln im Zeitkonto:</b></p><ul>${liL(jHin)}</ul>` : ''}`, [['Abbrechen', 'ghost', null], [`${y} abschliessen`, 'prim', true]]))) return;
+      b.disabled = true; const { error } = await KGD.sb.from('zeit_abschluss').insert(jOk.map(o => ({ benutzer_id: o.id, jahr: y, saldo_min: Math.round(o.P.saldo), ferien_rest: Math.round(o.P.ferien * 100) / 100 }))); b.disabled = false;
+      if(error) return KGD.toast(error.message, true); KGD.toast(`${y} für ${jOk.length} Personen abgeschlossen`); return monat(main); }
+    if(b = q('tr[data-p]')) konto(b.dataset.p, { tab: 'monat', monat: a }); };
+}
+
+async function zeige(){ const main = $('appMain'), r = reiter();
+  document.querySelectorAll('#subnav [data-r]').forEach(a => a.classList.toggle('on', a.dataset.r === r));
+  if(!main.querySelector('.zp')) main.innerHTML = '<div class="zp"><div class="kasten"><div class="leer">Wird geladen …</div></div></div>';
+  try { await (r === 'monat' ? monat(main) : liste(main)); } catch(e){ console.error(e); main.innerHTML = `<div class="zp"><div class="kasten"><div class="leer">Laden fehlgeschlagen: ${esc(e.message || String(e))}</div></div></div>`; } }
+document.querySelector('#subnav [data-r="liste"]').addEventListener('click', e => { e.preventDefault(); if(location.hash){ history.pushState({}, '', location.pathname + location.search); zeige(); } });
+window.addEventListener('hashchange', zeige);
+let letzteAnsicht = null; window.addEventListener('popstate', () => { const r = reiter(); if(r !== letzteAnsicht && !document.getElementById('kgZk')) { letzteAnsicht = r; zeige(); } });
+KGD.start(async main => {
+  const { data: ich } = await KGD.sb.from('benutzer').select('rolle').eq('id', KGD.ich).maybeSingle();
+  if(!(ich?.rolle === 'admin' || (KG.darf && KG.darf('zeit', 'verwalten', 'an') === 'J'))){ location.replace('zeit-live-v1.html'); return; }
+  const [g, p] = await Promise.all([KGD.sb.from('planer_gruppe').select('id,name,sortierung').order('sortierung'), KGD.sb.from('planer_person').select('id,name,benutzer_id,aktiv,gruppe_id,sortierung,farbe').not('benutzer_id', 'is', null)]);
+  if(g.error || p.error) return KGD.toast((g.error || p.error).message, true);
+  GRP = g.data || []; const da = new Set();
+  PERS = (p.data || []).sort((a, b) => b.aktiv - a.aktiv || a.sortierung - b.sortierung || a.name.localeCompare(b.name, 'de')).filter(x => !da.has(x.benutzer_id) && da.add(x.benutzer_id));
+  letzteAnsicht = reiter(); await zeige();
+  const b = new URLSearchParams(location.search).get('b'), d = new URLSearchParams(location.search).get('d');   // direkt eine Person öffnen: ?b=<id>&d=<Tag>
+  if(b && PERS.some(x => x.benutzer_id === b)) konto(b, d ? { tab: 'monat', monat: d.slice(0, 7) + '-01' } : { tab: 'konto' });
+});
+</script>
+</body>
+</html>
