@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=149"></script>
+<script src="/kg-nachfassen.js?v=1"></script>
 <title>Versand – Mailvorlagen</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#323E4E">
@@ -36,6 +37,7 @@
 <script>
 // Einstellungen › Versand › Mailvorlagen (2026-12-15): alle Mailvorlagen an einem Ort. Gespeichert wird weiterhin dort, wo die Tools sie lesen:
 //   Pflegeplan          → app_einstellung «pflegeplan_mail» (Pflegekarte › Senden)
+//   Offerte nachfassen  → app_einstellung «nachfass_mail» (Pendenzen › Offerten › Nachfassen), Standard in kg-nachfassen.js
 //   Google-Bewertung    → projekt_einstellung.bewertung_mail (Pendenzen › Projekt › Nachbetreuung)
 //   Konto freigeschaltet → app_einstellung «mail_konto_frei» (Kontakte › Mitarbeitende › Freischalten)
 const $ = id => document.getElementById(id);
@@ -50,11 +52,13 @@ const ta = (id, l, v, rows = 3) => `<div class="kgd-feld"><label for="${id}">${l
 async function aufbau(main){
   const sb = KGD.sb;
   $('zurueck').innerHTML = KG.icon('chev', 14) + 'Einstellungen';
-  const [{ data: ich }, { data: pp }, { data: kf }, { data: pe }] = await Promise.all([
+  const [{ data: ich }, { data: pp }, { data: kf }, { data: pe }, { data: nf }] = await Promise.all([
     sb.from('benutzer').select('rolle').eq('id', KGD.ich).maybeSingle(),
     sb.from('app_einstellung').select('wert').eq('schluessel', 'pflegeplan_mail').maybeSingle(),
     sb.from('app_einstellung').select('wert').eq('schluessel', 'mail_konto_frei').maybeSingle(),
-    sb.from('projekt_einstellung').select('bewertung_mail').eq('id', 1).maybeSingle()]);
+    sb.from('projekt_einstellung').select('bewertung_mail').eq('id', 1).maybeSingle(),
+    sb.from('app_einstellung').select('wert').eq('schluessel', 'nachfass_mail').maybeSingle()]);
+  const N = KGNachfassen.lies(nf?.wert);
   const buero = ['admin', 'buero_team'].includes(ich?.rolle);
   const P = json(pp, PP_STD), K = json(kf, KF_STD), B = pe?.bewertung_mail || {};
   const knopf = id => buero ? `<button type="button" class="kgd-btn prim" data-save="${id}">Speichern</button>` : '';
@@ -64,6 +68,9 @@ async function aufbau(main){
       <span class="kgd-hinweis">Davor stehen Anrede und «Im Anhang finden Sie den aktuellen Pflegeplan …», danach «Freundliche Grüsse». Bei «Eigener Text» steht nur das.</span>
       ${inp('ppB', 'Betreff', P.betreff)}
       <div class="evar">${ta('ppI', 'Informativ', P.info)}${ta('ppG', 'Grob geplant', P.grob)}${ta('ppF', 'Fix geplant', P.fix)}</div></div>
+    <div class="ekarte"><h2>Offerte nachfassen <small>Pendenzen › Offerten › Nachfassen</small>${knopf('nf')}</h2>
+      <span class="kgd-hinweis">Das Fenster setzt ein: {wann} = «Vor drei Wochen», {offerte} = «die Offerte …», {kontakt} = letzter Kontakt, {angebot} = gewählte Sätze unten, {satz} = eigener Satz. Die Anrede kommt davor.</span>
+      <div class="evar">${[['sie', 'Sie'], ['du', 'Du']].map(([k, t]) => `<div><b>${t}</b>${inp('nf_' + k + '_betreff', 'Betreff', N[k].betreff)}${ta('nf_' + k + '_text', 'Text', N[k].text, 11)}${ta('nf_' + k + '_variante', 'Angebot: Variante / Budget', N[k].variante)}${ta('nf_' + k + '_telefon', 'Angebot: Telefonieren', N[k].telefon, 2)}${ta('nf_' + k + '_ort', 'Angebot: Vor Ort besprechen', N[k].ort, 2)}</div>`).join('')}</div></div>
     <div class="ekarte"><h2>Google-Bewertung <small>Pendenzen › Projekt › Nachbetreuung</small>${knopf('bm')}</h2>
       <span class="kgd-hinweis">Die Anrede (z. B. «Guten Tag, Frau Muster») setzt das Fenster davor.</span>
       <div class="evar">${[['sie', 'Sie'], ['du', 'Du']].map(([k, t]) => `<div><b>${t}</b>${inp('bm_' + k + '_b', 'Betreff', B[k]?.betreff || '')}${ta('bm_' + k + '_t', 'Text', B[k]?.text || '', 9)}</div>`).join('')}</div></div>
@@ -77,6 +84,7 @@ async function aufbau(main){
   const v = id => $(id).value.trim();
   main.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => { let r;
     if(b.dataset.save === 'pp') r = await sb.from('app_einstellung').upsert({ schluessel: 'pflegeplan_mail', wert: JSON.stringify({ betreff: v('ppB'), info: v('ppI'), grob: v('ppG'), fix: v('ppF') }), aktualisiert_am: new Date().toISOString() });
+    else if(b.dataset.save === 'nf') r = await sb.from('app_einstellung').upsert({ schluessel: 'nachfass_mail', wert: JSON.stringify(Object.fromEntries(['sie', 'du'].map(k => [k, Object.fromEntries(['betreff', 'text', 'variante', 'telefon', 'ort'].map(f => [f, v('nf_' + k + '_' + f)]))]))), aktualisiert_am: new Date().toISOString() });
     else if(b.dataset.save === 'kf') r = await sb.from('app_einstellung').upsert({ schluessel: 'mail_konto_frei', wert: JSON.stringify({ betreff: v('kfB'), text: $('kfT').value.replace(/\s+$/, '') }), aktualisiert_am: new Date().toISOString() });
     else r = await sb.from('projekt_einstellung').update({ bewertung_mail: { sie: { betreff: v('bm_sie_b'), text: $('bm_sie_t').value.trim() }, du: { betreff: v('bm_du_b'), text: $('bm_du_t').value.trim() } } }).eq('id', 1);
     KGD.toast(r.error ? 'Speichern fehlgeschlagen: ' + r.error.message : 'Gespeichert', !!r.error); });
