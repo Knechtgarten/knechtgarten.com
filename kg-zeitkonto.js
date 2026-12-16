@@ -59,6 +59,7 @@
 #kgZk .zk-ib{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;border:1px solid #DDE2E8;display:inline-flex;align-items:center;justify-content:center;color:#8B9097;box-sizing:border-box;background:#fff}
 #kgZk .zk-ib:hover{color:#323E4E;border-color:#8B9097}
 #kgZk .zk-ib.danger:hover{color:#C0392B;border-color:#C0392B}
+#kgZk .zk-ib.hell{color:#C3CAD1;border-color:#E8EBEF} #kgZk tr:hover .zk-ib.hell{color:#8B9097;border-color:#DDE2E8} #kgZk .zk-ib.hell:hover{color:#323E4E;border-color:#8B9097} #kgZk .zk-ib.voll{color:#323E4E;border-color:#8B9097}
 #kgZk tr .zk-hov{visibility:hidden}
 #kgZk tr:hover .zk-hov,#kgZk tr.ed .zk-hov{visibility:visible}
 @media (hover:none){#kgZk tr .zk-hov{visibility:visible}}
@@ -258,14 +259,15 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       const fixT = r && r.fix ? (Z.FIX[r.fix] || r.fix) + (+r.fix_anteil < 1 ? ' halber Tag' : '') : '';
       const kz = zuTag.get(s) || [], kTxt = kz.map(k => hh(k.std_min, true) + (+k.ferien_tage ? ` ${+k.ferien_tage > 0 ? '+' : ''}${Z.tg(+k.ferien_tage)} T` : '')).join(', ');
       const kWo = kz.length && kz.some(k => String(k.datum).slice(0, 7) !== s.slice(0, 7)) ? ` <span class="zk-muted">(im ${Z.MON[+String(kz[0].datum).slice(5, 7) - 1]})</span>` : '';
+      const buero = !!(r && r.erfasst_von && r.erfasst_von !== id);   // vom Büro geändert = Stift kräftig, sonst hell
       const flag = t.fehlt ? '<span class="flag" style="color:#B0452F">fehlt</span>' : t.konflikt || t.ohnePlan ? '<span class="flag" style="color:#9A6B00" title="Planer und Erfassung passen nicht zusammen">prüfen</span>'
-        : r && r.erfasst_von && r.erfasst_von !== id ? '<span class="flag" style="color:#5B8DB8" title="Vom Büro eingetragen oder geändert">geändert</span>' : t.fei ? `<span class="flag zk-muted">${esc(t.fei)}</span>` : '';
+        : buero ? '<span class="flag" style="color:#5B8DB8" title="Vom Büro eingetragen oder geändert">geändert</span>' : t.fei ? `<span class="flag zk-muted">${esc(t.fei)}</span>` : '';
       const notiz = [r && r.notiz, fixT, t.gut ? `angerechnet ${hh(t.gut)}` : '', ...kz.map(k => k.notiz)].filter(Boolean).join(' · ');
       const cls = t.fehlt ? 'fehlt' : t.konflikt || t.ohnePlan ? 'pruef' : we || t.fei ? 'we' : '';
       const kannStift = !fx && !t.aus && !t.vor && (!we || r);
       rows += `<tr class="${cls}"><td><b>${Z.tagTxt(s)}</b></td><td title="${esc(plan)}">${esc(plan)}</td><td>${esc(zeit)}</td><td class="r">${r && r.beginn ? hs(r.znueni_min || 0) : ''}</td><td class="r">${r && r.beginn ? hs(r.mittag_min || 0) : ''}</td>
         <td class="r">${r ? hs(t.ist) : ''}</td><td class="r">${t.soll ? hs(t.soll) : ''}</td><td class="r">${t.diff ? hs(t.diff, true) : ''}</td><td class="r" style="font-weight:600">${kTxt}${kWo}</td>
-        <td title="${esc(notiz)}" class="zk-muted">${esc(notiz)}</td><td>${flag}</td><td class="ak">${kannStift ? `<button type="button" class="zk-ib zk-hov" data-zka="tag:${s}" title="Zeiten ändern" aria-label="Tag bearbeiten">${ic('edit', 12)}</button>` : ''}</td></tr>`; });
+        <td title="${esc(notiz)}" class="zk-muted">${esc(notiz)}</td><td>${flag}</td><td class="ak">${kannStift ? `<button type="button" class="zk-ib ${buero ? 'voll' : 'hell'}" data-zka="tag:${s}" title="Zeiten ändern" aria-label="Tag bearbeiten">${ic('edit', 12)}</button>` : ''}</td></tr>`; });
     const kL = M.korrL.slice();
     const kZeile = k => { const bv = Z.korrBest(D, id, k), was = k.bezug_datum ? 'zu ' + Z.tagTxt(String(k.bezug_datum).slice(0, 10)) : k.auszahlung ? 'Auszahlung' : 'Allgemein';
         rows += `<tr><td><b>${esc(was)}</b></td><td colspan="2" class="zk-muted">gebucht ${Z.datum(k.datum)}${k.erstellt_von && k.erstellt_von !== id ? ' · Büro' : ''}</td><td></td><td></td><td></td><td></td><td></td>
@@ -288,7 +290,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const aufT = !auf ? '' : `<div class="zk-auf"><div><b>${auf.z === 'erledigt' ? `${esc(vorname())} hat am ${Z.datum(Z.ds(new Date(auf.erledigt_am)))} korrigiert` : auf.z === 'offen' ? `${esc(vorname())} korrigiert, offen bis ${bisTxt(auf.gueltig_bis)}` : `${esc(vorname())} hat nicht korrigiert`}</b><div style="white-space:pre-line">${esc(auf.notiz)}</div></div>${auf.z === 'offen' ? `<button type="button" class="zk-btn gh" data-zka="freiweg:${auf.id}">Zurückziehen</button>` : ''}</div>`;
     return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:16%"><col style="width:112px"><col style="width:74px"><col style="width:106px"><col style="width:108px"><col style="width:102px"><col style="width:108px"><col style="width:112px"><col><col style="width:96px"><col style="width:34px"></colgroup>
       <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Znüni</th><th class="r">Mittag</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      ${aufT}${S.form === 'korr' ? '' : fx ? `<div class="zk-akt"><button type="button" class="zk-btn add" data-zka="kjetzt">+ Korrektur im ${Z.MON[+h.slice(5, 7) - 1]}</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">${Z.MON[mo]} ist fest. Korrekturen zählen im laufenden Monat.</span><div style="flex:1"></div>${knoepfe}</div>` : `<div class="zk-akt"><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Tag ändern: Stift in der Zeile</span><div style="flex:1"></div>${knoepfe}</div>`}${fuss}`; }
+      ${aufT}${S.form === 'korr' ? '' : fx ? `<div class="zk-akt"><button type="button" class="zk-btn add" data-zka="kjetzt">+ Korrektur im ${Z.MON[+h.slice(5, 7) - 1]}</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">${Z.MON[mo]} ist fest. Korrekturen zählen im laufenden Monat.</span><div style="flex:1"></div>${knoepfe}</div>` : `<div class="zk-akt"><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button><div style="flex:1"></div>${knoepfe}</div>`}${fuss}`; }
   // Gesperrte Tage (älter als 7 Tage) für 24 Std. aufheben: Person kann diesen Monat selber auf dem Handy nachtragen (2026-12-16)
   const bisTxt = x => { const d = new Date(x); return `${window.KGZeit.tagTxt(window.KGZeit.ds(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr`; };
   function freiK(D, a, e){ const f = (D.frei.get(S.id) || []).find(x => !x.notiz && new Date(x.gueltig_bis) >= new Date() && x.von <= e && x.bis >= a);
