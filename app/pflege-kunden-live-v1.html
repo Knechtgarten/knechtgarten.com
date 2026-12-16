@@ -632,7 +632,7 @@ ${SYM}
 <div class="ovl" id="confirmOvl">
   <div class="ovlbox" style="max-width:420px;">
     <h3 id="confirmOvlTitel">Wirklich löschen?</h3>
-    <p id="confirmOvlText" style="font-size:13px;color:var(--ink);"></p>
+    <p id="confirmOvlText" style="white-space:pre-line;font-size:13px;color:var(--ink);"></p>
     <div class="ovlbtns">
       <button class="btn btn-ghost" id="confirmOvlAbbrechenBtn">Abbrechen</button>
       <button class="btn btn-ghost" id="confirmOvlMitteBtn" style="display:none"></button>
@@ -665,7 +665,7 @@ function kgBestaetigen(text, titel, okText, mitteText){ // mitteText: zweite Mö
   $('confirmOvlMitteBtn').textContent = mitteText || ''; $('confirmOvlMitteBtn').style.display = mitteText ? '' : 'none';
   $('confirmOvlTitel').textContent = titel || 'Wirklich löschen?';
   $('confirmOvlText').textContent = text;
-  $('confirmOvlOkBtn').textContent = okText || 'Löschen';
+  $('confirmOvlOkBtn').textContent = okText || 'Löschen'; $('confirmOvlOkBtn').style.background = okText === 'Zurückholen' ? '' : 'var(--danger)'; // rot nur beim Entfernen
   $('confirmOvl').classList.add('show');
   return new Promise(resolve => { kgBestaetigenAufloeser = resolve; });
 }
@@ -814,6 +814,30 @@ function verlaufStartenP(){
   KG.verlauf.start({ sb, bereich: 'pflege', bezug: () => aktKundeId(), bezugName: 'diese Pflegekarte', beschreibe: verlaufTextP,
     ganz: 'Pflegekarte', ganzNurAdmin: false, neuLaden: async () => { await ladeAlles(); render(); } });
 }
+// Im Planer gelöschte Pflege-Termine (gelten nur für ihr Jahr) ab der aktuellen Woche zurückholen (2026-12-16)
+const GEL_FELDER = 'id,kunde_kategorie_id,jahr,kw,buendel';
+function gelVon(kks){
+  const d = new Date(); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const ab = d.getFullYear() * 100 + KW_NOW, m = new Map(kks.map(k => [k.id, k]));
+  return (S.gel || []).filter(g => m.has(g.kunde_kategorie_id) && g.jahr * 100 + g.kw >= ab).map(g => {
+    const kk = m.get(g.kunde_kategorie_id), l = jahrZeilen(S.ka.filter(ka => ka.kunde_kategorie_id === kk.id && (ka.zustaendig_id || '-') === (g.buendel || '-') && jahrAktiv(ka, g.jahr)).map(ka => ({ ka, kk })));
+    return { ...g, arb: [...new Set(l.filter(z => z.occ.kw === g.kw).map(z => arbName(z.ka)))] }; // Arbeit nicht mehr in der Pflegekarte = nichts zurückzuholen
+  }).filter(g => g.arb.length).sort((a, b) => a.jahr - b.jahr || a.kw - b.kw);
+}
+function gelKnopf(kks){ const l = gelVon(kks); if(!l.length) return '';
+  return `<button type="button" class="btn btn-ghost addk-btn" data-act="gel-zurueck" title="${esc('Im Planer gelöscht: ' + l.map(g => `KW ${g.kw} / ${g.jahr}`).join(', '))}" style="margin-right:8px">${KG.icon('undo', 14)}${l.length === 1 ? '1 Termin' : l.length + ' Termine'} zurückholen</button>`; }
+async function gelZurueck(){
+  const l = gelVon(S.gelKks || []); if(!l.length) return;
+  if(!await kgBestaetigen(l.map(g => `KW ${g.kw} · ${g.arb.join(', ')} · ${g.jahr}`).join('\n'), 'Wieder in den Planer nehmen?', 'Zurückholen')) return;
+  const { data, error } = await sb.from('pflege_einsatz_status').delete().in('id', l.map(g => g.id)).eq('geloescht', true).select('id');
+  if(error){ showToast(friendlyError(error), true); return; }
+  const weg = new Set((data || []).map(x => x.id)); if(!weg.size){ await gelFrisch(); showToast('Nichts zurückgeholt – Berechtigung fehlt oder schon erledigt', true); return; }
+  S.gel = S.gel.filter(g => !weg.has(g.id)); gelZeigen(); showToast(weg.size === 1 ? 'Termin ist wieder im Planer' : `${weg.size} Termine sind wieder im Planer`);
+}
+const gelZeigen = () => { const el = $('pfGel'); if(el) el.innerHTML = gelKnopf(S.gelKks || []); };
+// Planer und Pflegekarte nebeneinander offen: beim Zurückkommen frisch holen
+async function gelFrisch(){ if(!S.gel) return; const { data, error } = await sb.from('pflege_einsatz_status').select(GEL_FELDER).eq('geloescht', true); if(!error){ S.gel = data || []; gelZeigen(); } }
+addEventListener('focus', gelFrisch);
+
 async function ladeAlles(){
   const r = await Promise.all([
     sb.from('pflege_kategorie').select('*').order('reihenfolge'),
@@ -837,12 +861,14 @@ async function ladeAlles(){
     sb.from('pflege_kunde_arbeit_alt').select('*').eq('erledigt', false),
     sb.from('kunde_beziehung').select('kunde_von,kunde_zu,art'),
     sb.from('anlage_typ').select('*').eq('aktiv', true).order('sortierung'),
-    sb.from('kunde_anlage').select('*')
+    sb.from('kunde_anlage').select('*'),
+    sb.from('pflege_einsatz_status').select(GEL_FELDER).eq('geloescht', true)
   ]);
   const fehler = r.find(x => x.error);
   if(fehler){ showToast(friendlyError(fehler.error), true); return; }
   [S.kat, S.felder, S.arbeiten, S.tabellen, S.spalten, S.zust, S.kunden, S.obj, S.kk, S.kz, S.ka, S.fotos, S.fk, S.dok, S.dk, S.tags, S.reg] = r.map(x => x.data || []);
   S.regPlz = Object.fromEntries((r[17].data || []).map(x => [x.plz, x.region_id]));
+  S.gel = r[22].data || [];
   S.bez = r[19].data || [];
   S.at = r[20].data || []; S.anl = r[21].data || []; // «Im Garten»: Anlagen-Knöpfe + Einträge (2026-12-05) // Verbindungen aus Kontakte (Stammkontakt / angehängt)
   S.alt = Object.fromEntries((r[18].data || []).map(x => [x.kunde_arbeit_id, x])); // bisherige eigene Wochen (bis 27.11.2026), noch nicht umgewandelt
@@ -1598,9 +1624,10 @@ function pflegeHtml(kks, orteM){
   const wegKw = ka => stdWochenAlle(ka).filter(k => stdMinus(ka).includes(k));
   const wochenZurueck = a => alle.filter(z => z.ka.arbeit_id === a.id && wegKw(z.ka).length).map(z => `<div class="sp-kw" data-id="${z.ka.id}"><span>${esc(a.name)}${orteM ? ' · ' + esc(ortLabel(orteM[ortI(z.kk)] || {})) : ''}</span>${wegKw(z.ka).map(k => `<button type="button" data-act="zp-woche-an" data-kw="${k}" title="KW ${k} wieder einplanen">+ KW ${k}</button>`).join('')}</div>`).join('');
   const gruppen = S.kat.map(c => ({ c, l: [...arbeitenVon(c.id)].sort((x, y) => x.name.localeCompare(y.name, 'de')) })).filter(g => g.l.length); // alle Standardarbeiten, vorhandene ausgegraut
+  S.gelKks = kks;
   return `<section class="card panel">
     <div class="panel-h"><div class="pf-hl"><h3>Pflege</h3></div>
-      <div class="pf-add"><button type="button" class="kg-ibtn" data-act="pp-druck" title="Pflegeplan als PDF" aria-label="Pflegeplan als PDF">${KG.icon('drucken', 14)}</button>
+      <div class="pf-add"><span id="pfGel">${gelKnopf(kks)}</span><button type="button" class="kg-ibtn" data-act="pp-druck" title="Pflegeplan als PDF" aria-label="Pflegeplan als PDF">${KG.icon('drucken', 14)}</button>
       <button type="button" class="kg-ibtn" data-act="pp-senden" title="Pflegeplan per Mail (Gmail-Entwurf mit PDF)" aria-label="Pflegeplan per Mail" style="margin-right:6px">${KG.icon('senden', 14)}</button>
       <button type="button" class="btn btn-ghost addk-btn" data-act="zus-add" title="Arbeit nur für diesen Kunden">${I('plus')}Einzelarbeit</button>
       <details class="ms spick addk" id="spick">
@@ -2937,6 +2964,7 @@ appUndLeiste('click', async e => {
     S.ka.push(data); render();
   }
   else if(act === 'zus-add'){ b.closest('details')?.removeAttribute('open'); oeffneZusatz(null); }
+  else if(act === 'gel-zurueck'){ await gelZurueck(); }
   else if(act === 'pp-druck'){ ppDruckMenue(b, kundeId); }
   else if(act === 'pp-senden'){ ppSenden(kundeId); }
   else if(act === 'zp-modus'){ // Zeitpunkt umschalten: Standardwochen <-> Fixer Tag (2026-11-28)
