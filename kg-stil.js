@@ -11,7 +11,7 @@
    3) Runder Icon-Knopf wie .icobtn im Offerten-Tool: Klasse .kg-ibtn (Löschen: .kg-ibtn.danger).
    Überschrift-Icons (z. B. bei aufklappbaren Abschnitten) dürfen eigene sein – hier geht es um Knöpfe. */
 // Testumgebung Zeiterfassung: nur in einem Tab, der im Testmodus ist (kg-test.js, 2026-12-16)
-try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=2"><\/script>'); } catch(e){}
+try { if(sessionStorage.getItem("kg-test") && !window.KGTest) document.write('<script src="/kg-test.js?v=3"><\/script>'); } catch(e){}
 (function(){
   const P = {
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -289,8 +289,8 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // Kontakte = eigenes Haupttool: Kunden, Lieferanten und Pflegekunden (früher «Pflege & Service»)
     { k: 'kunden', n: 'Kontakte', url: 'tool-d-kunden-live-v1.html', farbe: PAL.gold[0], akzent: PAL.gold[3],
       seiten: ['tool-d-kunden-live-v1', 'pflege-kunden-live-v1', 'kontakte-handy-live-v1'] },
-    // Zeit: Arbeitszeit erfassen (Handy), Saldo/Ferien; Büro: Planer › Personal, Kontakte › Anstellung & Zeit (2026-12-07, ersetzt TimeRocket)
-    { k: 'zeit', n: 'Zeit', url: 'zeit-live-v1.html', farbe: PAL.erde[1], akzent: PAL.erde[3], seiten: ['zeit-live-v1'] },
+    // Zeit: erfassen nur auf dem Handy (zeit-live); am PC für Administrator/HR Mitarbeitende | Kalender (Planer mit ?zeit=1) | Monatsabschluss (2026-12-16)
+    { k: 'zeit', n: 'Zeit', url: matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches ? 'zeit-live-v1.html' : 'zeit-personal-live-v1.html', farbe: PAL.erde[1], akzent: PAL.erde[3], seiten: ['zeit-live-v1', 'zeit-personal-live-v1', 'zeit-kalender'] },
     { k: 'pend', n: 'Pendenzen', url: 'pendenzen-live-v1.html', farbe: PAL.orange[1], akzent: PAL.orange[3], modul: 'pendenzen', seiten: ['pendenzen-live-v1'] },
     // Umfragen (2026-12-10): Kleiderbestellung, Firmenessen, Ausflug, eigene Fragen; Antworten über den Balken auf dem Handy
     { k: 'umfr', n: 'Umfragen', url: 'umfragen-live-v1.html', farbe: PAL.gold[1], akzent: PAL.gold[3], seiten: ['umfragen-live-v1'] },
@@ -332,9 +332,10 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
      Rechte Seite (Reiter, Benutzer, Abmelden) bleibt wie im jeweiligen Tool.
      Seiten ohne Eintrag in KG.tools (z. B. Datenschutz) bleiben unverändert.
      --------------------------------------------------------------------------- */
-  const seite = (location.pathname.split('/').pop() || 'index.html').replace(/\.html?$/, '') || 'index';
+  let seite = (location.pathname.split('/').pop() || 'index.html').replace(/\.html?$/, '') || 'index';
+  if(seite === 'einsatzplaner-live-v1' && /[?&]zeit=1/.test(location.search)) seite = 'zeit-kalender';   // Zeit › Kalender: gleiche Datei, gehört aber zum Tool «Zeit»
   // Diese Seiten brauchen die ganze Bildschirmbreite (sonst gilt die gemeinsame Breite, siehe --kg-breite)
-  if(['einsatzplaner-live-v1', 'bauprogramm-live-v1', 'pendenzen-live-v1', 'tool-c-live-v1', 'pflege-kunden-live-v1'].includes(seite)) document.documentElement.classList.add('kg-voll');
+  if(['einsatzplaner-live-v1', 'zeit-kalender', 'bauprogramm-live-v1', 'pendenzen-live-v1', 'tool-c-live-v1', 'pflege-kunden-live-v1'].includes(seite)) document.documentElement.classList.add('kg-voll');
   const aktuell = TOOLS.find(t => t.seiten.includes(seite));
   // Browser-Tab: Knecht-Tool-Blatt als Icon (wenn die Seite kein eigenes hat, z. B. Pendenzen-App) und Name «Knecht-Tool · Tool»
   const tabKnecht = () => {
@@ -570,7 +571,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     'tool-b-live-v1': ['offerten', 'vorlagen'], 'einstellungen-live-v1': ['offerten', 'vorlagen|einstellungen'],
     'tool-c-live-v1': ['offerten', 'artikel'],
     'tool-d-kunden-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'kontakte-handy-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], // Adressen oder Pflege genügt
-    'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', '_tool'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
+    'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'zeit-personal-live-v1': ['zeit', '_tool'], 'zeit-kalender': ['zeit', 'verwalten'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', '_tool'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
     'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'kunden'],
     'pflege-handy-live-v1': ['pflege', 'jahresplan'], 'wissen-live-v1': ['wissen', '_tool'], 'maschinen-live-v1': ['wissen', '_tool'],
     'mailassistent-verwaltung-live-v1': ['mail', '_tool'],

@@ -1,5 +1,5 @@
 /* Knechtgarten · Zeitkonto-Fenster (2026-12-10) – gemeinsam für Kontakte › Mitarbeitende und Planer › Personal.
-   KG.zeitkonto(benutzerId, { tab: 'monat'|'konto', monat: 'YYYY-MM-01', liste: [ids], namen: Map(id → Name), onZu: dirty => … })
+   KG.zeitkonto(benutzerId, { tab: 'monat' (Stempelkarte)|'konto' (Zeitkonto), monat: 'YYYY-MM-01', form: 'korr', tag: 'YYYY-MM-DD', liste: [ids], namen: Map(id → Name), onZu: dirty => … })
    Reiter «Monat»: alle Tage des Monats, Stift pro Tag (offener Monat: Zeiten ändern; visierter Monat: Korrektur, verbucht im laufenden Monat),
    unten Summen und «… zum Visieren geben». Reiter «Konto»: Start, Pensum & Ferien, Korrekturen, Abschlüsse nach Jahr.
    Rechnung: kg-zeit.js (KGZeit). Nur fürs Büro (RLS zeit_buero). Zeiten überall als «8 h 24». */
@@ -202,10 +202,10 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
 
   // ---------- Kopf ----------
   function kopf(){ const Z = window.KGZeit, i = S.liste.indexOf(S.id), st = S.V ? Z.stand(S.V, Z.heute()) : null;
-    const mon = !S.V ? '' : S.tab === 'monat' ? `<div style="display:flex;align-items:center;gap:6px"><button type="button" class="zk-rund" data-zkm="-1" aria-label="Vormonat">‹</button><b style="font-size:15px;min-width:130px;text-align:center">${Z.MON[+S.monat.slice(5, 7) - 1]} ${S.monat.slice(0, 4)}</b><button type="button" class="zk-rund" data-zkm="1" aria-label="Nächster Monat">›</button></div>`
+    const mon = !S.V ? '' : S.tab === 'monat' ? `<div style="display:flex;align-items:center;gap:6px"><button type="button" class="zk-rund" data-zkm="-1" aria-label="Vormonat">‹</button><b style="font-size:15px;min-width:130px;text-align:center">${Z.MON[+S.monat.slice(5, 7) - 1]} ${S.monat.slice(0, 4)}</b><button type="button" class="zk-rund" data-zkm="1" aria-label="Nächster Monat">›</button><button type="button" class="zk-rund" data-zka="druck" title="Stempelkarte drucken / PDF" aria-label="Stempelkarte drucken" style="margin-left:6px">${ic('drucken', 14)}</button></div>`
       : `<span style="font-size:13px" class="zk-muted">Saldo heute <b style="color:#323E4E">${S.V.anker.datum ? hh(st.saldo, true) || '0 Std.' : '–'}</b> · Ferien <b style="color:#323E4E">${Z.tg(st.ferien)} T</b></span>`;
-    return `<div class="zk-k"><h2>Zeitkonto · ${esc(S.namen.get(S.id) || '')}</h2>
-      <div class="zk-tabs"><button type="button" data-zkt="monat" class="${S.tab === 'monat' ? 'on' : ''}">Monat</button><button type="button" data-zkt="konto" class="${S.tab === 'konto' ? 'on' : ''}">Konto</button></div>${mon}
+    return `<div class="zk-k"><h2>${esc(S.namen.get(S.id) || '')}</h2>
+      <div class="zk-tabs"><button type="button" data-zkt="monat" class="${S.tab === 'monat' ? 'on' : ''}">Stempelkarte</button><button type="button" data-zkt="konto" class="${S.tab === 'konto' ? 'on' : ''}">Zeitkonto</button></div>${mon}
       <div style="flex:1"></div>${S.liste.length > 1 ? `<button type="button" class="zk-lk" data-zkp="-1" ${i <= 0 ? 'disabled' : ''}>‹ Vorherige Person</button><button type="button" class="zk-lk" data-zkp="1" ${i < 0 || i >= S.liste.length - 1 ? 'disabled' : ''}>Nächste Person ›</button>` : ''}
       <button type="button" class="zk-rund" data-zkzu aria-label="Schliessen" title="Schliessen (Esc)">${ic('x', 14)}</button></div>`; }
 
@@ -260,7 +260,11 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       ${st && ['offen', 'geaendert', 'einwand'].includes(st.s) ? `<button type="button" class="zk-btn" data-zka="visum:${a}">${esc(vorname())} zum Visieren geben ›</button>` : ''}</div>`;
     return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:16%"><col style="width:112px"><col style="width:102px"><col style="width:108px"><col style="width:102px"><col style="width:108px"><col style="width:112px"><col><col style="width:96px"><col style="width:34px"></colgroup>
       <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Pause</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag (über den Stift)">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      ${S.form === 'korr' ? '' : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Korrektur zu einem Tag: Stift in der Zeile</span></div>`}${fuss}`; }
+      ${S.form === 'korr' ? '' : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Korrektur zu einem Tag: Stift in der Zeile</span>${!fx && a < Z.addS(h, -Z.SPERRE_TAGE) ? freiK(D, a, e) : ''}</div>`}${fuss}`; }
+  // Monat fürs Handy freischalten (2026-12-16, vorher nur in zeit-live): Person kann 3 Tage lang nachtragen
+  function freiK(D, a, e){ const f = (D.frei.get(S.id) || []).find(x => new Date(x.gueltig_bis) >= new Date() && x.von <= e && x.bis >= a);
+    return f ? `<span class="zk-muted" style="font-size:12px;margin-left:14px">Auf dem Handy freigeschaltet bis ${window.KGZeit.tagTxt(window.KGZeit.ds(new Date(f.gueltig_bis)))}</span>`
+      : ` <button type="button" class="zk-lk" style="margin-left:14px" data-zka="frei:${a}" title="${esc(vorname())} kann diesen Monat 3 Tage lang selber auf dem Handy nachtragen">Auf dem Handy freischalten</button>`; }
   function tagForm(t){ const Z = window.KGZeit, r = t.r || {};
     return `<tr class="ed"><td><b>${Z.tagTxt(t.d)}</b></td><td class="zk-muted">${esc(t.abs.map(x => x.name).join(', ') || (S.plan.get(t.d) || []).join(' · '))}</td>
       <td colspan="2"><input type="time" name="t_von" value="${tt(r.beginn)}" ${PW} style="width:92px"> – <input type="time" name="t_bis" value="${tt(r.ende)}" ${PW} style="width:92px"></td>
@@ -390,6 +394,9 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     const [a, x] = String(t.dataset.zka).split(/:(.*)/s);
     if(a === 'abbr'){ S.edit = null; S.form = null; S.neuAnst = null; return zeichnen(); }
     if(a === 'tag'){ S.edit = x; S.form = null; S._fok = false; return zeichnen(); }
+    if(a === 'druck'){ if(!S.md) return; return Z.drucken(Z.stempelkarte(S.md.D, S.id, S.md.V, +S.monat.slice(0, 4), +S.monat.slice(5, 7) - 1)); }
+    if(a === 'frei'){ t.disabled = true; const { error } = await sb().from('zeit_freigabe').insert({ benutzer_id: S.id, von: x, bis: monEnde(x) }); t.disabled = false; if(error) return fehler(error);
+      toast(`${vorname()} kann ${Z.MON[+x.slice(5, 7) - 1]} 3 Tage lang auf dem Handy nachtragen.`); return neu(); }
     if(a === 'knew'){ S.form = 'korr'; S.edit = null; S._fok = false; return zeichnen(); }
     if(a === 'ksave'){ t.disabled = true; await korrSpeichern(t.closest('tr'), x || null); t.disabled = false; return; }
     if(a === 'tsave'){ t.disabled = true; await tagSpeichern(t.closest('tr'), x); t.disabled = false; return; }
@@ -441,5 +448,6 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     if(!(history.state && history.state.kgzk)) history.pushState({ ...(history.state || {}), kgzk: 1 }, '');
     try { await ladeZeit(); if(!S) return; S.monat = S.monat || '2000-01-01'; zeichnen(); await laden(); if(!opt.monat) S.monat = dranMonat(); await vorbereiten(); }
     catch(e){ if(S) S.fehler = e.message || String(e); }
+    if(S && opt.form){ S.form = opt.form; S._fok = false; } if(S && opt.tag){ S.edit = opt.tag; S._fok = false; }   // direkt Korrektur bzw. Tag öffnen (2026-12-16)
     zeichnen(); };
 })();

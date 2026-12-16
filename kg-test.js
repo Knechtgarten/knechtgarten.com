@@ -8,7 +8,7 @@
   const TAB = new Set(['benutzer','planer_absenz_typ','planer_feiertag','app_einstellung','planer_einsatz','planer_datei','planer_sperre','zeit_anstellung','zeit_tag','zeit_korrektur','zeit_abschluss','zeit_monat','zeit_visum','zeit_freigabe','zeit_austritt']);
   const RPC = new Set(['zeit_visieren','zeit_freigeben','zeit_spaeter','zeit_einwand','zeit_bestaetigen','zeit_austritt_bestaetigen','planer_ein_austritt','meine_gruppen_mitglieder']);
   const RPC_LESEN = new Set(['pflege_zustaendige','qr_bestellung_punkt']), STILL = new Set(['tool_aufruf']);   // STILL: ohne Meldung weglassen
-  const SEITEN = /\/(zeit-live-v1|zeit-test-live-v1|zeit-einstellungen-live-v1|einsatzplaner-live-v1|tool-d-kunden-live-v1)\.html/;
+  const SEITEN = /\/(zeit-live-v1|zeit-personal-live-v1|zeit-test-live-v1|zeit-einstellungen-live-v1|einsatzplaner-live-v1|tool-d-kunden-live-v1)\.html/;
 
   // ---- Datum ----
   const ED = window.Date, j = new ED(), [jy, jm, jd] = ST.heute.split('-').map(Number), off = +new ED(jy, jm - 1, jd, j.getHours(), j.getMinutes(), j.getSeconds(), j.getMilliseconds()) - +j;

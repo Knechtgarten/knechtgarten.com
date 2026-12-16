@@ -30,7 +30,7 @@
       S('reservieren', 'Anhänger selber reservieren', 'Anhänger mit Haken «selber reservierbar»: Handy › Reservieren und im Planer, nur eigene ändern'),
       S('einstellungen', 'Planer-Einstellungen', 'Personen, Fahrzeuge, Feiertage') ] },
     { k: 'zeit', n: 'Zeit', icon: 'zeit', bereiche: [
-      S('verwalten', 'Zeiten aller Mitarbeitenden', 'Planer › Personal, Kontakte › Anstellung & Zeit: Zeiten für andere erfassen, Anstellung, Startsaldo, Korrekturen, Jahresabschluss. Ohne diesen Schalter: nur die eigene Zeit (Handy)') ] },
+      S('verwalten', 'Zeiten aller Mitarbeitenden', 'Tool Zeit am Computer, Kontakte › Anstellung & Zeit: Zeiten für andere erfassen, Anstellung, Startsaldo, Korrekturen, Jahresabschluss. Ohne diesen Schalter: nur die eigene Zeit (Handy)') ] },
     { k: 'pflege', n: 'Pflege & Service', icon: 'pflege', bereiche: [
       J('kunden', 'Pflegekunden bearbeiten', '', ['erstellen', 'bearbeiten', 'loeschen']),
       J('jahresplan', 'Einsätze abhaken (Handy)', 'Pflege-Handy: Status, Fotos, Dokumente', ['erstellen', 'bearbeiten', 'loeschen']),
