@@ -277,6 +277,26 @@ async function fahrzeuge(main){
     ${Z.map(r => `<tr>${r.z.map((v, i) => `<td${i === 0 ? ' style="font-weight:600"' : ''}>${esc(v) || (i === 3 || i === 4 || i === 5 ? '<span class="li-leer">–</span>' : '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="kgd-hinweis">Kommt automatisch aus <a href="maschinen-live-v1.html">Maschinen › Fahrzeuge</a>. Ändern dort beim Fahrzeug.</p>`;
   exportKnoepfe(() => nm('Fahrzeugliste'), KOPF, () => Z.map(r => r.z));
+  // Anhänger stehen nicht in der Liste, brauchen aber evtl. auch eine Vignette
+  const { data: an } = await sb.from('wissen_eintrag').select('titel,wissen_exemplar(nummer,archiviert_am)').eq('geraeteart', 'Anhänger').is('archiviert_am', null);
+  const A = (an || []).flatMap(e => (e.wissen_exemplar || []).filter(x => !x.archiviert_am && x.nummer).map(x => ({ nr: x.nummer, name: e.titel.replace(x.nummer, '').trim(), art: 'TRAILER' }))).sort((a, b) => a.nr.localeCompare(b.nr, 'de', { numeric: true }));
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'kg-neben'; b.innerHTML = KGD.ic('herunterladen', 14) + 'E-Vignette (CSV)';
+  b.title = 'Datei für via.admin.ch › Fahrzeuglisten Konfigurator'; $('btnCsv').before(b);
+  b.onclick = () => vignette(Z.filter(r => r.nr).map(r => ({ nr: r.nr, name: r.z[1], art: /motorrad|roller/i.test(r.z[2]) ? 'MOTORCYCLE' : 'CAR' })), A);
+}
+// E-Vignette (2026-12-16): CSV für den Import auf via.admin.ch/shop/config/fleet. Das Portal prüft: Kopf vehicletype,country,plate(,platecolor),
+// Art CAR | MOTORCYCLE | TRAILER, Schild ohne Leerzeichen, höchstens 500 Zeilen. Ohne platecolor = normales weisses Schild. Auswahl wird gemerkt.
+async function vignette(F, A){
+  const key = 'kgd-vignette', gem = KGD.lsGet(key, null) || {}, alle = [...F, ...A], an = new Set(alle.filter(f => gem[f.nr] ?? f.art !== 'TRAILER').map(f => f.nr));
+  const kn = l => `<div class="li-spw">${l.map(f => `<button type="button" data-nr="${KGD.esc(f.nr)}" aria-pressed="${an.has(f.nr)}">${KGD.esc(f.nr + ' ' + f.name)}</button>`).join('')}</div>`;
+  const ok = await KGD.dialog(`<h3>E-Vignette</h3><p>Welche Fahrzeuge brauchen eine Vignette?</p>${kn(F)}${A.length ? `<p>Anhänger</p>${kn(A)}` : ''}`,
+    [['Abbrechen', 'ghost', null], ['Herunterladen', 'prim', true]],
+    dlg => dlg.addEventListener('click', e => { const b = e.target.closest('[data-nr]'); if(!b) return; const n = b.dataset.nr; an.has(n) ? an.delete(n) : an.add(n); b.setAttribute('aria-pressed', an.has(n)); }));
+  if(!ok || !an.size) return;
+  KGD.lsSet(key, Object.fromEntries(alle.map(f => [f.nr, an.has(f.nr)])));
+  const text = ['vehicletype,country,plate', ...alle.filter(f => an.has(f.nr)).map(f => `${f.art},CH,${f.nr.toUpperCase().replace(/[^A-Z0-9]/g, '')}`)].join('\r\n') + '\r\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); a.download = 'E-Vignette Fahrzeuge.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 
 KGD.start(aufbau);
