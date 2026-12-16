@@ -335,7 +335,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
   let seite = (location.pathname.split('/').pop() || 'index.html').replace(/\.html?$/, '') || 'index';
   if(seite === 'einsatzplaner-live-v1' && /[?&]zeit=1/.test(location.search)) seite = 'zeit-kalender';   // Zeit › Kalender: gleiche Datei, gehört aber zum Tool «Zeit»
   // Diese Seiten brauchen die ganze Bildschirmbreite (sonst gilt die gemeinsame Breite, siehe --kg-breite)
-  if(['einsatzplaner-live-v1', 'zeit-kalender', 'bauprogramm-live-v1', 'pendenzen-live-v1', 'tool-c-live-v1', 'pflege-kunden-live-v1'].includes(seite)) document.documentElement.classList.add('kg-voll');
+  if(['einsatzplaner-live-v1', 'zeit-kalender', 'zeit-personal-live-v1', 'bauprogramm-live-v1', 'pendenzen-live-v1', 'tool-c-live-v1', 'pflege-kunden-live-v1'].includes(seite)) document.documentElement.classList.add('kg-voll');
   const aktuell = TOOLS.find(t => t.seiten.includes(seite));
   // Browser-Tab: Knecht-Tool-Blatt als Icon (wenn die Seite kein eigenes hat, z. B. Pendenzen-App) und Name «Knecht-Tool · Tool»
   const tabKnecht = () => {
