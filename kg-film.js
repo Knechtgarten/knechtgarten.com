@@ -4,7 +4,7 @@
    - «Heute» ist fest (film.heute), damit der Film immer gleich aussieht.
    - Ein Finger tippt wirklich auf die Knöpfe. Ändert sich das Tool, ändert sich der Film mit; nur die Schritte müssen stimmen.
    Filme stehen in kg-filme.js: KG.filme = { zeit: { titel, seite, heute, daten(), rpc, schritte: [{ t: Text, f: async a => {} }] } }
-   Schritt-Befehle: a.tipp(sel) · a.zeig(sel, ms) · a.rad(sel, text) · a.schreib(sel, text) · a.warte(ms) · a.oben() · a.db (Tabellen) */
+   Schritt-Befehle: a.zieh(sel, dx, dy) (dx = dy = 0: antippen bei Seiten mit Zieh-Logik) · a.wisch(sel, dx) · a.waehl(sel, wert) · a.drehen(quer) · a.tipp(sel) · a.zeig(sel, ms) · a.rad(sel, text) · a.schreib(sel, text) · a.warte(ms) · a.oben() · a.db (Tabellen) */
 (function(){
   const KG = window.KG = window.KG || {}, B = 375;
   const kopie = x => JSON.parse(JSON.stringify(x));
@@ -12,22 +12,24 @@
   // ---------- Schein-Datenbank: so viel von supabase-js, wie die Tools brauchen ----------
   function schein(db, rpc, ich){
     let nr = 1;
-    const von = tab => { const flt = [], ord = []; let werte = null, art = 'lesen', konf = null, eins = false, grenze = null, ab = 0;
+    const von = tab => { const flt = [], ord = []; let werte = null, art = 'lesen', konf = null, eins = false, zurueck = false, grenze = null, ab = 0;
       const b = {
-        select: () => b, insert: w => (art = 'neu', werte = w, b), update: w => (art = 'aendern', werte = w, b), delete: () => (art = 'weg', b),
+        select: () => (zurueck = true, b), insert: w => (art = 'neu', werte = w, b), update: w => (art = 'aendern', werte = w, b), delete: () => (art = 'weg', b),
         upsert: (w, o) => (art = 'upsert', werte = w, konf = (o && o.onConflict || 'id').split(','), b),
         eq: (k, v) => (flt.push(r => r[k] === v), b), neq: (k, v) => (flt.push(r => r[k] !== v), b),
         in: (k, l) => (flt.push(r => l.includes(r[k])), b), is: (k, v) => (flt.push(r => (r[k] ?? null) === v), b),
         not: (k, o, v) => (flt.push(r => (r[k] ?? null) !== v), b),
         gt: (k, v) => (flt.push(r => r[k] > v), b), gte: (k, v) => (flt.push(r => r[k] >= v), b), lt: (k, v) => (flt.push(r => r[k] < v), b), lte: (k, v) => (flt.push(r => r[k] <= v), b),
-        or: () => b, contains: () => b, ilike: () => b, like: () => b, filter: () => b, match: () => b,
+        // or: nur reine «k.ilike.%text%»-Listen (Kundensuche), sonst alles
+        or: s => { const l = String(s).split(',').map(x => x.match(/^(\w+)\.ilike\.%(.*)%$/)); if(l.every(Boolean)) flt.push(r => l.some(m => String(r[m[1]] || '').toLowerCase().includes(m[2].toLowerCase()))); return b; }, contains: () => b, ilike: () => b, like: () => b, filter: () => b, match: () => b,
         order: (k, o) => (ord.push([k, !o || o.ascending !== false]), b), limit: n => (grenze = n, b), range: x => (ab = x, b), single: () => (eins = true, b), maybeSingle: () => (eins = true, b),
         then: (ok, no) => Promise.resolve().then(lauf).then(ok, no), catch: f => Promise.resolve().then(lauf).catch(f) };
+      const aus = l => ({ data: zurueck ? kopie(eins ? l[0] || null : l) : null, error: null });
       const lauf = () => { const T = db[tab] = db[tab] || [];
         const passt = r => flt.every(f => f(r)), jetzt = new Date().toISOString();
-        if(art === 'neu' || art === 'upsert'){ [].concat(werte).forEach(w => { const alt = art === 'upsert' && T.find(r => konf.every(k => r[k] === w[k]));
-          if(alt) Object.assign(alt, kopie(w)); else T.push({ id: 'neu' + nr++, erstellt_am: jetzt, ...kopie(w) }); }); return { data: null, error: null }; }
-        if(art === 'aendern'){ T.filter(passt).forEach(r => Object.assign(r, kopie(werte))); return { data: null, error: null }; }
+        if(art === 'neu' || art === 'upsert'){ return aus([].concat(werte).map(w => { const alt = art === 'upsert' && T.find(r => konf.every(k => r[k] === w[k]));
+          if(alt) return Object.assign(alt, kopie(w)); const r = { id: 'neu' + nr++, erstellt_am: jetzt, ...kopie(w) }; T.push(r); return r; })); }
+        if(art === 'aendern'){ const l = T.filter(passt); l.forEach(r => Object.assign(r, kopie(werte))); return aus(l); }
         if(art === 'weg'){ db[tab] = T.filter(r => !passt(r)); return { data: null, error: null }; }
         let l = T.filter(passt); ord.slice().reverse().forEach(([k, auf]) => l.sort((x, y) => (x[k] < y[k] ? -1 : x[k] > y[k] ? 1 : 0) * (auf ? 1 : -1)));
         l = l.slice(ab); if(grenze != null) l = l.slice(0, grenze); l = kopie(l);
@@ -36,7 +38,7 @@
     const sitzung = { user: { id: ich, email: 'anna@muster.ch' } }, kanal = { on: () => kanal, subscribe: () => kanal, unsubscribe(){} };
     const c = { from: von, rpc: async (n, p) => ({ data: rpc && rpc[n] ? (await rpc[n](db, p || {})) ?? null : null, error: null }),
       auth: { getSession: async () => ({ data: { session: sitzung } }), getUser: async () => ({ data: { user: sitzung.user } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe(){} } } }), signOut: async () => ({ error: null }) },
-      channel: () => kanal, removeChannel(){}, functions: { invoke: async () => ({ data: null, error: null }) },
+      channel: () => kanal, removeChannel(){}, realtime: { setAuth: async () => {} }, functions: { invoke: async () => ({ data: null, error: null }) },
       storage: { from: () => ({ createSignedUrl: async () => ({ data: null, error: null }), createSignedUrls: async () => ({ data: [], error: null }), getPublicUrl: () => ({ data: { publicUrl: '' } }), upload: async () => ({ data: null, error: null }) }) } };
     return { createClient: () => c };
   }
@@ -47,9 +49,11 @@
     let lauf = 0, amEnde = false, spielt = false, schnell = false, schritt = 0, seite = null;
     box.innerHTML = '<div class="kf-geraet"><div class="kf-innen"><div class="kf-finger"></div><div class="kf-ring"></div></div></div>';
     const geraet = box.firstElementChild, innen = geraet.firstElementChild, finger = innen.children[0], ring = innen.children[1];
-    let H = 700, fr = null, db = null;
+    let H = 700, fr = null, db = null, quer = false;
     // Höhe folgt dem Platz (Handy: schmaler Rahmen), Breite der Seite bleibt immer 375
-    const passen = () => { const p = box.getBoundingClientRect(), s = Math.min(1.35, (p.height - 4) / 640, (p.width - 4) / B); H = Math.min(720, Math.max(560, (p.height - 4) / s));
+    const passen = () => { const p = box.getBoundingClientRect();
+      if(quer){ const s = Math.min(1.35, (p.width - 4) / 667, (p.height - 4) / B); H = B; innen.style.cssText = `width:667px;height:${B}px;transform:scale(${s})`; geraet.style.width = 667 * s + 'px'; geraet.style.height = B * s + 'px'; return; }
+      const s = Math.min(1.35, (p.height - 4) / 640, (p.width - 4) / B); H = Math.min(720, Math.max(560, (p.height - 4) / s));
       innen.style.cssText = `width:${B}px;height:${H}px;transform:scale(${s})`; geraet.style.width = B * s + 'px'; geraet.style.height = H * s + 'px'; };
     passen(); addEventListener('resize', passen);
 
@@ -59,7 +63,7 @@
       const tick = () => { if(l !== lauf) return no(new Stopp()); const n = performance.now(); if(spielt) rest -= Math.min(100, n - t); t = n; rest <= 0 ? ok() : setTimeout(tick, 25); }; tick(); });
 
     async function laden(l){
-      if(fr) fr.remove(); finger.style.opacity = 0; ring.style.opacity = 0;
+      if(fr) fr.remove(); quer = false; passen(); finger.style.opacity = 0; ring.style.opacity = 0;
       seite = seite || await fetch('/' + film.seite, { cache: 'no-store' }).then(r => { if(!r.ok) throw new Error('Seite ' + r.status); return r.text(); });
       if(l !== lauf) throw new Stopp();
       fr = document.createElement('iframe'); fr.title = film.titel; fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); innen.prepend(fr);
@@ -86,11 +90,14 @@
       const sichtbar = async e => { const r = e.getBoundingClientRect(); if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 1 && n === y) break; y = n; } } };
       const hin = async (x, y) => { finger.style.transition = schnell ? 'none' : ''; finger.style.opacity = 1; finger.style.transform = `translate(${x}px,${y}px)`; await warte(620, l); };
       const mitte = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      // zum Element; rutscht es unterwegs noch (sanftes Scrollen), nochmals nachfahren
+      const auf = async e => { for(let i = 0; i < 4; i++){ const [x, y] = mitte(e); await hin(x, y); const [u, v] = mitte(e); if(Math.hypot(u - x, v - y) < 3) break; } return mitte(e); };
       const a = {
         db, warte: ms => warte(ms, l),
-        tipp: async s => { const e = await suche(s); await sichtbar(e); await hin(...mitte(e)); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
+        tipp: async s => { const e = await suche(s); await sichtbar(e); await auf(e); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
         zeig: async (s, ms = 1800) => { const e = await suche(s); await sichtbar(e); const r = e.getBoundingClientRect(); finger.style.opacity = 0;
-          ring.style.cssText = `opacity:1;left:${r.left - 5}px;top:${r.top - 5}px;width:${r.width + 10}px;height:${r.height + 10}px`; await warte(ms, l); ring.style.opacity = 0; await warte(200, l); },
+          const B2 = quer ? 667 : B, li = Math.max(3, r.left - 5), ob = Math.max(3, r.top - 5), re = Math.min(B2 - 3, r.right + 5), un = Math.min(H - 3, r.bottom + 5);   // nie über den Rand
+          ring.style.cssText = `opacity:1;left:${li}px;top:${ob}px;width:${re - li}px;height:${un - ob}px`; await warte(ms, l); ring.style.opacity = 0; await warte(200, l); },
         // Drehrad: Finger zieht, Rad läuft in Schritten bis zum Wert
         rad: async (s, txt) => { const e = await suche(s), z = [...e.querySelectorAll('[data-j]')].find(x => x.textContent.trim() === txt); if(!z) throw new Error('Rad: ' + txt);
           await sichtbar(e); const [x, y] = mitte(e), ziel = +z.dataset.j * 44, start = e.scrollTop, n = Math.max(1, Math.round(Math.abs(ziel - start) / 4)), ri = Math.sign(ziel - start); await hin(x, y + 22 * ri); finger.classList.add('druck');
@@ -98,6 +105,17 @@
           if(schnell) e.scrollTop = ziel; else for(let i = 1; i <= n; i++){ e.scrollTop = start + (ziel - start) * i / n; finger.style.transform = `translate(${x}px,${y + 22 * ri - 44 * ri * i / n}px)`; await warte(28, l); }
           e.scrollTop = ziel; e.style.scrollSnapType = ''; finger.classList.remove('druck'); finger.style.transition = ''; await warte(schnell ? 0 : 400, l); await new Promise(r => setTimeout(r, 90)); },
         schreib: async (s, txt) => { const e = await suche(s); await sichtbar(e); await hin(...mitte(e)); e.value = ''; for(const c of txt){ e.value += c; await warte(60, l); } e.dispatchEvent(new fr.contentWindow.Event('input', { bubbles: true })); await warte(300, l); },
+        // Ziehen mit gedrücktem Finger (Maus-Ereignisse, weil die Seiten Touch und Maus getrennt behandeln)
+        zieh: async (s, dx = 0, dy = 0) => { const e = await suche(s); if(dx || dy || !schnell) await sichtbar(e); const w = fr.contentWindow, [x, y] = await auf(e), pe = (t, px, py, z) => z.dispatchEvent(new w.PointerEvent(t, { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: px, clientY: py }));
+          finger.classList.add('druck'); pe('pointerdown', x, y, e);
+          if(dx || dy){ await warte(500, l); finger.style.transition = 'none'; const n = schnell ? 4 : 34;
+            for(let i = 1; i <= n; i++){ const q = i / n, f = q * q * (3 - 2 * q); finger.style.transform = `translate(${x + dx * f}px,${y + dy * f}px)`; pe('pointermove', x + dx * f, y + dy * f, d().body); await warte(28, l); }
+            await warte(350, l); finger.style.transition = ''; } else await warte(120, l);
+          pe('pointerup', x + dx, y + dy, d().body); finger.classList.remove('druck'); await warte(500, l); },
+        wisch: async (s, dx) => { const e = await suche(s), [x, y0] = mitte(e), y = Math.min(y0, H * .6), w = fr.contentWindow, te = (t, px) => { const v = new w.Event(t, { bubbles: true, cancelable: true }), p = [{ clientX: px, clientY: y }]; Object.defineProperty(v, 'touches', { value: t === 'touchend' ? [] : p }); Object.defineProperty(v, 'changedTouches', { value: p }); e.dispatchEvent(v); };
+          await hin(x - dx / 2, y); finger.classList.add('druck'); te('touchstart', x - dx / 2); await warte(170, l); finger.style.transform = `translate(${x + dx / 2}px,${y}px)`; await warte(480, l); te('touchmove', x + dx / 2); te('touchend', x + dx / 2); finger.classList.remove('druck'); await warte(500, l); },
+        waehl: async (s, wert) => { const e = await suche(s); await sichtbar(e); await hin(...mitte(e)); finger.classList.add('druck'); await warte(170, l); e.value = wert; e.dispatchEvent(new fr.contentWindow.Event('change', { bubbles: true })); finger.classList.remove('druck'); await warte(500, l); },
+        drehen: async q => { finger.style.opacity = 0; ring.style.opacity = 0; geraet.style.transition = innen.style.transition = 'none'; quer = q; passen(); await new Promise(r => setTimeout(r, 320)); await warte(500, l); },
         enter: async s => { const e = await suche(s); e.dispatchEvent(new fr.contentWindow.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await warte(600, l); },
         oben: async () => { fr.contentWindow.scrollTo({ top: 0, behavior: schnell ? 'auto' : 'smooth' }); await warte(400, l); } };
       return a; };
