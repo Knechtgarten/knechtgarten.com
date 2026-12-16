@@ -43,6 +43,8 @@
   // Minuten → «8:45», mit vz «+1:15» / «−0:30»
   // Stunden und Minuten immer ausgeschrieben (2026-12-15): «8 Std. 45 Min.», «8 Std.», «45 Min.»; Uhrzeiten bleiben «07:15» (Z.tt)
   Z.std = a => { const h = Math.floor(a / 60), mi = a % 60; return h && mi ? `${h} Std. ${mi} Min.` : mi ? `${mi} Min.` : `${h} Std.`; };
+  // Für Spalten (2026-12-16): Minuten immer zweistellig, damit Std. und Min. gerade untereinander stehen
+  Z.hs = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const a = Math.abs(m), h = Math.floor(a / 60), mi = String(a % 60).padStart(2, '0'); return (m < 0 ? '−' : vz && a ? '+' : '') + (h || !a ? `${h} Std. ` : '') + `${mi} Min.`; };
   Z.hm = (m, vz) => { if(m == null || isNaN(m)) return ''; m = Math.round(m); const neg = m < 0, a = Math.abs(m), s = Z.std(a); return neg ? '−' + s : vz && a ? '+' + s : s; };
   Z.tm = t => t ? +String(t).slice(0, 2) * 60 + +String(t).slice(3, 5) : null;   // '07:15:00' → 435
   Z.tt = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
