@@ -48,7 +48,7 @@
 #kgZk tr.ed td{background:#EEF5FB}
 #kgZk tr.sec td{background:#F5F7F9;font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em}
 #kgZk td input,#kgZk td select,#kgZk .zk-box input,#kgZk .zk-box select{font:inherit;font-size:12.5px;border:1px solid #C5CCD5;border-radius:5px;padding:2px 5px;box-sizing:border-box;color:#323E4E;background:#fff}
-#kgZk tr.tf td{overflow:visible;white-space:normal;padding:10px 8px;border-top:1px solid #C3D7E8;border-bottom:1px solid #C3D7E8}
+#kgZk tr.tf td,#kgZk tr.kf td{overflow:visible;white-space:normal;padding:10px 8px;border-top:1px solid #C3D7E8;border-bottom:1px solid #C3D7E8}
 #kgZk .tfz{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap} #kgZk .tfz label,#kgZk .tfs{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#6B7280}
 #kgZk .tfz input,#kgZk .tfz select{height:30px;font-size:13px;padding:2px 7px} #kgZk .tft{font-size:13px;min-width:74px;align-self:center} #kgZk .tft small{display:block;font-weight:400;color:#6B7280;max-width:150px}
 #kgZk .tfn{flex:1 1 160px} #kgZk .tfn input{width:100%} #kgZk .tfs b{font-size:14px;color:#323E4E;height:30px;line-height:30px;min-width:96px;font-variant-numeric:tabular-nums} #kgZk .tfk{display:flex;gap:8px;align-items:center;height:30px}
@@ -214,10 +214,10 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
       <button type="button" class="zk-rund" data-zkzu aria-label="Schliessen" title="Schliessen (Esc)">${ic('x', 14)}</button></div>`; }
 
   // ---------- Formular Korrektur (Monat und Konto) ----------
-  function korrForm(datum, bezug){ return `<tr class="ed"><td colspan="4"><input type="date" name="k_datum" value="${datum}" ${PW} style="width:130px"${bezug ? ' disabled' : ''}> ${bezug ? `<span class="zk-muted">zu ${window.KGZeit.tagTxt(bezug)}</span>` : ''}</td>
-      <td colspan="2"><input name="k_std" placeholder="± Zeit, z. B. +2 h 00" ${PW} style="width:150px"></td><td colspan="2"><input name="k_fer" placeholder="± Ferientage" ${PW} style="width:100px"></td>
-      <td colspan="2"><input name="k_notiz" placeholder="Notiz (Pflicht)" ${PW} style="width:100%"></td>
-      <td colspan="2" style="text-align:right">${bezug ? '' : `<label style="font-size:12px;margin-right:8px"><input type="checkbox" name="k_ausz" style="vertical-align:middle"> Auszahlung</label>`}<button type="button" class="zk-btn" data-zka="ksave${bezug ? ':' + bezug : ''}">Speichern</button> <button type="button" class="zk-btn gh" data-zka="abbr">Abbrechen</button></td></tr>`; }
+  function korrForm(datum, bezug){ return `<tr class="ed kf"><td colspan="12"><div class="tfz">${bezug ? `<b class="tft">Korrektur<small>zu ${window.KGZeit.tagTxt(bezug)}</small></b>` : ''}
+      <label>Datum<input type="date" name="k_datum" value="${datum}" ${PW}${bezug ? ' disabled' : ''}></label><label>± Zeit<input name="k_std" placeholder="+2:00" ${PW} style="width:110px"></label><label>± Ferientage<input name="k_fer" placeholder="−1" ${PW} style="width:90px"></label>
+      <label class="tfn">Notiz (Pflicht)<input name="k_notiz" ${PW}></label>${bezug ? '' : '<span class="tfk"><label style="flex-direction:row;align-items:center;gap:6px;font-size:13px;color:#323E4E"><input type="checkbox" name="k_ausz" style="height:auto"> Auszahlung</label></span>'}
+      <span class="tfk"><button type="button" class="zk-btn" data-zka="ksave${bezug ? ':' + bezug : ''}">Speichern</button><button type="button" class="zk-btn gh" data-zka="abbr">Abbrechen</button></span></div></td></tr>`; }
   async function korrSpeichern(w, bezug){ const Z = window.KGZeit, v = n => (w.querySelector(`[name="${n}"]`)?.value || '').trim();
     const std = pm(v('k_std')), fer = v('k_fer') ? zahl(v('k_fer')) : 0, notiz = v('k_notiz'), datum = bezug ? Z.heute() : v('k_datum');
     if(std === null) return toast('Zeit als «+2 h 00», «−1:30» oder «1,5» eingeben.', true); if(fer === null) return toast('Ferientage als Zahl, z. B. −1.', true);
@@ -265,10 +265,11 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     return `<div style="overflow-x:auto"><table style="min-width:1100px"><colgroup><col style="width:82px"><col style="width:16%"><col style="width:112px"><col style="width:74px"><col style="width:106px"><col style="width:108px"><col style="width:102px"><col style="width:108px"><col style="width:112px"><col><col style="width:96px"><col style="width:34px"></colgroup>
       <thead><tr><th>Tag</th><th>Laut Planer</th><th>Von – Bis</th><th class="r">Znüni</th><th class="r">Mittag</th><th class="r">Gearbeitet</th><th class="r">Soll</th><th class="r">±</th><th class="r" title="Korrektur zu diesem Tag (über den Stift)">Korr. Tag</th><th>Notiz</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       ${S.form === 'korr' ? '' : `<div><button type="button" class="zk-btn add" data-zka="knew">+ Allgemeine Korrektur</button> <span class="zk-muted" style="font-size:12px;margin-left:8px">Korrektur zu einem Tag: Stift in der Zeile</span>${!fx && a < Z.addS(h, -Z.SPERRE_TAGE) ? freiK(D, a, e) : ''}</div>`}${fuss}`; }
-  // Monat fürs Handy freischalten (2026-12-16, vorher nur in zeit-live): Person kann 3 Tage lang nachtragen
+  // Gesperrte Tage (älter als 7 Tage) für 24 Std. aufheben: Person kann diesen Monat selber auf dem Handy nachtragen (2026-12-16)
+  const bisTxt = x => { const d = new Date(x); return `${window.KGZeit.tagTxt(window.KGZeit.ds(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr`; };
   function freiK(D, a, e){ const f = (D.frei.get(S.id) || []).find(x => new Date(x.gueltig_bis) >= new Date() && x.von <= e && x.bis >= a);
-    return f ? `<span class="zk-muted" style="font-size:12px;margin-left:14px">Auf dem Handy freigeschaltet bis ${window.KGZeit.tagTxt(window.KGZeit.ds(new Date(f.gueltig_bis)))}</span>`
-      : ` <button type="button" class="zk-lk" style="margin-left:14px" data-zka="frei:${a}" title="${esc(vorname())} kann diesen Monat 3 Tage lang selber auf dem Handy nachtragen">Auf dem Handy freischalten</button>`; }
+    return f ? `<span class="zk-muted" style="font-size:12px;margin-left:14px">Sperrung aufgehoben bis ${bisTxt(f.gueltig_bis)}</span> <button type="button" class="zk-lk" style="margin-left:8px" data-zka="freiweg:${f.id}">Wieder sperren</button>`
+      : ` <button type="button" class="zk-lk" style="margin-left:14px;vertical-align:middle" data-zka="frei:${a}" title="${esc(vorname())} kann gesperrte Tage in diesem Monat 24 Stunden lang selber nachtragen">Sperrung 24 Stunden aufheben</button>`; }
   // Tag bearbeiten (2026-12-16): gleiche Möglichkeiten wie auf dem Handy – Arbeit mit Znüni und Mittag getrennt, Schule/Kurs/… ganzer oder halber Tag, Abwesend; Total rechnet mit
   const ZN = [0, 15, 30, 45, 60], MT = [0, 15, 30, 45, 60, 75, 90, 105, 120];
   function tagForm(t){ const Z = window.KGZeit, r = t.r, l = r && r.beginn ? r : [...(S.md.D.tage.get(S.id) || new Map()).values()].filter(x => x.beginn && !x.fix && x.tag < t.d).sort((a, b) => b.tag.localeCompare(a.tag))[0] || { beginn: '07:00', ende: '17:00', znueni_min: 15, mittag_min: 60 };
@@ -419,7 +420,8 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     if(a === 'tag'){ S.edit = x; S.form = null; S._fok = false; return zeichnen(); }
     if(a === 'druck'){ if(!S.md) return; return Z.drucken(Z.stempelkarte(S.md.D, S.id, S.md.V, +S.monat.slice(0, 4), +S.monat.slice(5, 7) - 1)); }
     if(a === 'frei'){ t.disabled = true; const { error } = await sb().from('zeit_freigabe').insert({ benutzer_id: S.id, von: x, bis: monEnde(x) }); t.disabled = false; if(error) return fehler(error);
-      toast(`${vorname()} kann ${Z.MON[+x.slice(5, 7) - 1]} 3 Tage lang auf dem Handy nachtragen.`); return neu(); }
+      toast(`Sperrung aufgehoben: ${vorname()} kann ${Z.MON[+x.slice(5, 7) - 1]} 24 Stunden lang nachtragen.`); return neu(); }
+    if(a === 'freiweg'){ t.disabled = true; const { error } = await sb().from('zeit_freigabe').delete().eq('id', x); t.disabled = false; if(error) return fehler(error); toast('Wieder gesperrt.'); return neu(); }
     if(a === 'knew'){ S.form = 'korr'; S.edit = null; S._fok = false; return zeichnen(); }
     if(a === 'ksave'){ t.disabled = true; await korrSpeichern(t.closest('tr'), x || null); t.disabled = false; return; }
     if(a === 'tsave'){ t.disabled = true; await tagSpeichern(t.closest('tr'), x); t.disabled = false; return; }
