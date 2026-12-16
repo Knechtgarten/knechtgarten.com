@@ -48,9 +48,10 @@
 
   // ---------- Abspieler ----------
   class Stopp extends Error {}
+  KG.filmSatz = t => t.replace(/[«»]/g, '').trim();   // so wird ein Satz gesprochen
   KG.film = (box, film, meldung) => {
     let lauf = 0, amEnde = false, spielt = false, schnell = false, schritt = 0; const seiten = {};
-    box.innerHTML = '<div class="kf-geraet"><div class="kf-innen"><div class="kf-finger"></div><div class="kf-ring"></div></div></div>';
+    box.innerHTML = '<div class="kf-geraet"><div class="kf-innen"><div class="kf-finger"></div><div class="kf-ring"></div><div class="kf-blase" aria-hidden="true"><i></i><span></span></div></div></div>';
     const geraet = box.firstElementChild, innen = geraet.firstElementChild, finger = innen.children[0], ring = innen.children[1];
     let H = 700, fr = null, db = null, quer = false; const W = film.breit ? 1200 : B; if(film.breit) finger.classList.add('maus');
     // Höhe folgt dem Platz (Handy: schmaler Rahmen), Breite der Seite bleibt immer 375
@@ -60,6 +61,34 @@
       const s = Math.min(1.35, (p.height - 4) / 640, (p.width - 4) / B); H = Math.min(720, Math.max(560, (p.height - 4) / s));
       innen.style.cssText = `width:${B}px;height:${H}px;transform:scale(${s})`; geraet.style.width = B * s + 'px'; geraet.style.height = H * s + 'px'; };
     passen(); addEventListener('resize', passen);
+
+    // ---------- Sprechblase beim Punkt (film.blase, 2026-12-17) ----------
+    // Pro Schritt: Blase erscheint bei der ersten Stelle, um die es geht, man liest (oder hört), erst dann bewegt sich der Punkt.
+    // Sie steht still und springt nur, wenn sie die nächste Stelle verdeckt oder zu weit weg ist. Schritt-Optionen: weit = Abstand in px, wo = 'oben' | 'unten'
+    const blase = innen.querySelector('.kf-blase'), bt = blase.querySelector('span'), bp = blase.querySelector('i');
+    let bDa = false, bEl = null, bBox = null, bFrei = false;
+    const bZeig = an => blase.classList.toggle('da', !!an && !!film.blase && !schnell);
+    const bWeg = () => { bDa = false; bEl = null; bBox = null; bFrei = false; bZeig(false); };
+    const bSetzen = e => { const S = film.schritte[schritt], s = geraet.getBoundingClientRect().width / (quer ? 667 : W) || 1, BW = quer ? 667 : W, gr = Math.min(BW - 20, 310 / s);
+      bt.textContent = S.t; blase.style.fontSize = 17 / s + 'px'; blase.style.maxWidth = gr + 'px';
+      const w = blase.offsetWidth, h = blase.offsetHeight, pf = 9 / s; let x = (BW - w) / 2, y = H - h - 14 / s, px = null, unter = false;
+      if(e){ const r = e.getBoundingClientRect(), m = r.left + r.width / 2, my = r.top + r.height / 2, gross = r.height > H * .5;
+        const ob = gross ? r.top : Math.min(r.top, my - 25), un = gross ? r.bottom : Math.max(r.bottom, my + 25), ab = pf + 8 + (S.weit || 0);
+        const gO = ob - ab - h > 8, gU = un + ab + h < H - 8, oben = S.wo === 'oben' ? gO : S.wo === 'unten' ? !gU && gO : gO;
+        if(oben) y = ob - ab - h; else if(gU){ y = un + ab; unter = true; }
+        if(oben || gU){ px = m; x = Math.max(10, Math.min(BW - w - 10, m - w / 2)); } }
+      blase.style.left = x + 'px'; blase.style.top = y + 'px'; bBox = { x, y, w, h };
+      bp.style.display = px == null ? 'none' : ''; if(px != null){ const l = Math.max(16 / s, Math.min(w - 16 / s, px - x)); bp.style.cssText = `width:${pf * 2}px;height:${pf}px;left:${l - pf}px;${unter ? 'top' : 'bottom'}:${-pf}px;clip-path:polygon(${unter ? '50% 0,100% 100%,0 100%' : '0 0,100% 0,50% 100%'})`; } };
+    const lesezeit = t => 700 + t.length * 36;
+
+    // ---------- Stimme (film.stimme): gesprochene Sätze aus dem Bucket «film-ton», Dateiname = Prüfsumme aus Stimme + Satz (siehe Funktion film-stimme) ----------
+    const TON = 'https://oalapdxinqlnzwxhyuzy.supabase.co/storage/v1/object/public/film-ton/', ton = new Audio(), tonUrl = new Map(); let tonAn = false, tonNr = 0, tonLaeuft = false;
+    ton.preload = 'auto'; ton.onended = ton.onerror = () => { tonLaeuft = false; };
+    const tonDatei = async t => { const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(film.stimme + '|' + KG.filmSatz(t)))); return TON + [...b].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 20) + '.mp3'; };
+    const tonHolen = t => { if(!tonUrl.has(t)) tonUrl.set(t, tonDatei(t).then(u => fetch(u)).then(r => r.ok ? r.blob() : null).then(b => b && URL.createObjectURL(b)).catch(() => null)); return tonUrl.get(t); };
+    const tonStopp = () => { tonNr++; tonLaeuft = false; ton.pause(); };
+    const sprich = async t => { tonStopp(); if(!tonAn || !film.stimme || schnell) return; const n = tonNr, u = await tonHolen(t); if(!u || n !== tonNr) return;
+      ton.src = u; tonLaeuft = true; if(spielt) try { await ton.play(); } catch(e){ if(n === tonNr) tonLaeuft = false; } };
 
     const melde = fertig => meldung({ schritt, spielt, text: film.schritte[schritt].t, anzahl: film.schritte.length, fertig: !!fertig });
     // Warten, das bei «Pause» stehen bleibt; im Schnelldurchlauf (Zurück/Springen) fast ohne Zeit
@@ -104,9 +133,20 @@
       if(film.bereitKlick && !neu){ await new Promise(r => setTimeout(r, 150)); d.querySelector(film.bereitKlick).click(); }
     }
 
+    // Blase zur Stelle e (null = unten in der Mitte); beim ersten Mal im Schritt lesen/zuhören lassen
+    const bei = async (e, l) => { if(!film.blase || schnell) return; const S = film.schritte[schritt];
+      if(!bDa){ bDa = true; bEl = e; if(!e) finger.style.opacity = 0; bSetzen(e); bZeig(true); await sprich(S.t); bFrei = true;
+        if(tonLaeuft){ await new Promise(r => setTimeout(r, 150)); const ziel = Math.min(6000, (isFinite(ton.duration) ? ton.duration * 1000 : lesezeit(S.t)) * .7); await warte(ziel, l); } else await warte(lesezeit(S.t), l); return; }
+      if(!e || e === bEl) return; const r = e.getBoundingClientRect(), b = bBox, my = r.top + r.height / 2, deckt = b.x < r.right + 6 && b.x + b.w > r.left - 6 && b.y < Math.max(r.bottom, my + 25) && b.y + b.h > Math.min(r.top, my - 25);
+      const weg = Math.max(0, b.y - r.bottom, r.top - b.y - b.h); bEl = e; if(deckt || weg > H * .35 || !blase.classList.contains('da')){ bZeig(false); await warte(180, l); bSetzen(e); bZeig(true); await warte(250, l); } };
+    // Stelle ist weg (neue Ansicht offen): Blase ausblenden, damit man die neue Ansicht sieht
+    const bPruefen = () => { if(!film.blase || !bFrei || !spielt || !bEl) return; const r = bEl.getBoundingClientRect(), o = fr.contentDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if(!bEl.isConnected || !r.width || bEl.ownerDocument !== fr.contentDocument || (o && !bEl.contains(o) && !o.contains(bEl))) bZeig(false); };
+
     const befehle = l => { const d = () => fr.contentDocument;
       const suche = async s => { for(let i = 0; i < 60; i++){ const e = [...d().querySelectorAll(s)].find(x => x.offsetParent !== null || x.getClientRects().length); if(e) return e; await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); } throw new Error('Nicht gefunden: ' + s); };
-      const sichtbar = async e => { const r = e.getBoundingClientRect(); if(film.breit){ if(r.top < 0 || r.bottom > H){ e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await warte(200, l); } return; } if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 1 && n === y) break; y = n; } } };
+      const sichtbar = async e => { await rollen(e); await bei(e, l); };
+      const rollen = async e => { const r = e.getBoundingClientRect(); if(film.breit){ if(r.top < 0 || r.bottom > H){ e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await warte(200, l); } return; } if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 1 && n === y) break; y = n; } } };
       const hin = async (x, y) => { finger.style.transition = schnell ? 'none' : ''; finger.style.opacity = 1; finger.style.transform = `translate(${x}px,${y}px)`; await warte(620, l); };
       const mitte = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
       // zum Element; rutscht es unterwegs noch (sanftes Scrollen), nochmals nachfahren
@@ -125,8 +165,10 @@
         zug: async (von, nach) => { const [x, y] = await punkt(von), [u, v] = Array.isArray(nach) ? [x + nach[0], y + nach[1]] : await punkt(nach); await hin(x, y); finger.classList.add('druck'); maus('pointerdown', x, y); await warte(300, l); finger.style.transition = 'none'; const n = schnell ? 5 : 36;
           for(let i = 1; i <= n; i++){ const q = i / n, f = q * q * (3 - 2 * q), px = x + (u - x) * f, py = y + (v - y) * f; finger.style.transform = `translate(${px}px,${py}px)`; maus('pointermove', px, py); await warte(28, l); }
           await warte(300, l); finger.style.transition = ''; maus('pointerup', u, v); finger.classList.remove('druck'); await new Promise(r => setTimeout(r, 60)); await warte(600, l); },
-        db, warte: ms => warte(ms, l),
+        db, warte: async ms => { if(!bDa) await bei(null, l); bPruefen(); await warte(ms, l); },
         tipp: async s => { const e = await suche(s); await sichtbar(e); await auf(e); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
+        // Nebenbei antippen, ohne dass die Blase mitgeht (z. B. zurück am Ende eines Schritts)
+        still: async s => { bZeig(false); const e = await suche(s); await rollen(e); await auf(e); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
         zeig: async (s, ms = 1800) => { const e = await suche(s); await sichtbar(e); finger.style.opacity = 0;
           const setzen = () => { const r = e.getBoundingClientRect(), B2 = quer ? 667 : W, li = Math.max(3, r.left - 5), ob = Math.max(3, r.top - 5), re = Math.min(B2 - 3, r.right + 5), un = Math.min(H - 3, r.bottom + 5);   // nie über den Rand
           ring.style.cssText = `opacity:1;left:${li}px;top:${ob}px;width:${re - li}px;height:${un - ob}px`; };
@@ -160,16 +202,20 @@
 
     // Ab Schritt n spielen: gleich weiter, sonst neu laden und die Schritte davor im Schnelldurchlauf
     async function ab(n){
-      const l = ++lauf; n = Math.max(0, Math.min(film.schritte.length - 1, n)); geraet.classList.add('laedt');
+      const l = ++lauf; tonStopp(); bWeg(); n = Math.max(0, Math.min(film.schritte.length - 1, n)); geraet.classList.add('laedt');
       try { schnell = true; schritt = n; melde(); await laden(l); const a = befehle(l);
         for(let i = 0; i < n; i++) await film.schritte[i].f(a);
         schnell = false; geraet.classList.remove('laedt'); ring.style.opacity = 0;
-        for(let i = n; i < film.schritte.length; i++){ schritt = i; melde(); const s = film.schritte[i], los = performance.now(); await warte(900, l); await s.f(a);
+        for(let i = n; i < film.schritte.length; i++){ schritt = i; melde(); const s = film.schritte[i], los = performance.now();
+          if(film.blase){ bWeg(); await warte(250, l); if(tonAn && film.schritte[i + 1]) tonHolen(film.schritte[i + 1].t); await s.f(a); if(!bDa) await bei(null, l); bPruefen(); for(let k = 0; k < 120 && tonLaeuft; k++) await warte(100, l); await warte(700, l); continue; }
+          await warte(900, l); await s.f(a);
           await warte(Math.max(900, 1200 + s.t.length * 42 - (performance.now() - los)), l); }
         spielt = false; finger.style.opacity = 0; lauf++; amEnde = true; melde(true);
       } catch(e){ if(e instanceof Stopp) return; console.error('Film', e); spielt = false; geraet.classList.remove('laedt'); meldung({ fehler: e, schritt, spielt, anzahl: film.schritte.length, text: 'Der Film konnte nicht geladen werden.' }); lauf++; }
     }
-    return { spiel: () => { spielt = true; if(amEnde || lauf === 0){ amEnde = false; ab(0); } else melde(); }, pause: () => { spielt = false; melde(); },
+    return { spiel: () => { spielt = true; if(amEnde || lauf === 0){ amEnde = false; ab(0); } else { if(tonLaeuft) ton.play().catch(() => { tonLaeuft = false; }); melde(); } }, pause: () => { spielt = false; ton.pause(); if(bDa) bZeig(true); melde(); },
+      // Muss aus einem Klick kommen (Handys erlauben Ton nur so)
+      ton: an => { tonAn = an; if(!an) return tonStopp(); const S = film.schritte[schritt]; tonHolen(S.t); if(!amEnde && lauf) sprich(S.t); },
       springe: n => { amEnde = false; spielt = true; ab(n); }, schritt: () => schritt, spielt: () => spielt };
   };
 })();
