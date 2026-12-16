@@ -96,18 +96,18 @@
       <button type="button" class="zk-btn gh" data-f="0">Abbrechen</button><button type="button" class="zk-btn" data-f="1"${gefahr ? ' style="background:#B0452F"' : ''}>${esc(ok || 'OK')}</button></div></div>`;
     const zu = v => { m.remove(); res(v); }; m.addEventListener('click', ev => { ev.stopPropagation(); const b = ev.target.closest('[data-f]'); if(ev.target === m) zu(false); else if(b) zu(b.dataset.f === '1'); });
     m.addEventListener('keydown', ev => { if(ev.key === 'Escape'){ ev.stopPropagation(); zu(false); } }); d.appendChild(m); setTimeout(() => m.querySelector('[data-f="1"]').focus(), 0); }); }
-  // «Korrigieren lassen» (2026-12-16): Notiz aufs Handy, fehlende und unstimmige Tage stehen als Vorschlag drin. Monat ist 7 Tage offen oder bis die Person «Erledigt» tippt.
+  // «Korrigieren lassen» (2026-12-16): Notiz aufs Handy, fehlende und unstimmige Tage stehen als Vorschlag drin. Monat ist 48 Stunden offen oder bis die Person «Erledigt» tippt.
   function korrLassen(a){ const Z = window.KGZeit, { D, V } = S.md, M = Z.monat(D, S.id, V, +a.slice(0, 4), +a.slice(5, 7) - 1), tg = k => M.tage.filter(t => t[k]).map(t => Z.tagTxt(t.d)).join(', '), f = tg('fehlt'), k = tg('konflikt'), o = tg('ohnePlan');
     const vor = [f && `Es fehlen: ${f}`, k && `Im Planer abwesend, aber Arbeit eingetragen: ${k}`, o && `Schule, Kurs oder frei eingetragen, aber nicht geplant: ${o}`].filter(Boolean).join('\n');
     const d = document.getElementById('kgZk'), m = document.createElement('div'); m.className = 'zk-mod';
     m.innerHTML = `<div class="zk-modin"><div style="font-size:16px;font-weight:700;margin-bottom:10px">${esc(vorname())} soll den ${Z.MON[+a.slice(5, 7) - 1]} korrigieren</div>
       <textarea rows="6" maxlength="1000" placeholder="Was fehlt oder ist falsch?" ${PW} style="width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid #C5CCD5;border-radius:7px;padding:8px 10px;color:#323E4E;resize:vertical">${esc(vor)}</textarea>
-      <div class="zk-muted" style="font-size:12px;margin:6px 0 14px">Der Monat ist dafür 7 Tage auf dem Handy offen.</div>
+      <div class="zk-muted" style="font-size:12px;margin:6px 0 14px">Der Monat ist dafür 48 Stunden auf dem Handy offen.</div>
       <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="zk-btn gh" data-f="0">Abbrechen</button><button type="button" class="zk-btn" data-f="1">Senden</button></div></div>`;
     m.addEventListener('keydown', ev => { ev.stopPropagation(); if(ev.key === 'Escape') m.remove(); });
     m.addEventListener('click', async ev => { ev.stopPropagation(); const b = ev.target.closest('[data-f]'); if(!b) return; if(b.dataset.f === '0') return m.remove();
       const notiz = m.querySelector('textarea').value.trim(); if(!notiz) return toast('Bitte kurz schreiben, was fehlt oder falsch ist.', true); b.disabled = true;
-      const { error } = await sb().from('zeit_freigabe').insert({ benutzer_id: S.id, von: a, bis: monEnde(a), notiz, gueltig_bis: new Date(+new Date() + 7 * 864e5).toISOString() }); b.disabled = false; if(error) return fehler(error);
+      const { error } = await sb().from('zeit_freigabe').insert({ benutzer_id: S.id, von: a, bis: monEnde(a), notiz, gueltig_bis: new Date(+new Date() + 2 * 864e5).toISOString() }); b.disabled = false; if(error) return fehler(error);
       m.remove(); S.dirty = true; S.offen?.delete(S.id); toast(`${vorname()} sieht die Notiz beim nächsten Öffnen des Tools.`); await neu(); });
     d.appendChild(m); const ta = m.querySelector('textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   const fehler = e => toast((e && (e.message || e.details)) || String(e), true);
