@@ -174,6 +174,28 @@
         { t: 'Maschine antippen: Nummer, Service und technische Daten.', f: async a => { await a.tipp('[data-act="open"][data-id="m1"]'); await a.warte(1200); await a.zeig('.stueckkarte', 2600); } },
         { t: 'Unten bei «Mehr» findest du Arbeitssicherheit und Anwendung.', f: async a => { await a.tipp('.mehr [data-k="sicher"]'); await a.warte(2000); } }
       ] },
+    pend: { titel: 'Pendenzen', tool: 'pend', seite: 'pendenzen-app.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '#meine .pz', bild: gartenbild, sprich: 'Kies für den Sitzplatz bestellen',
+      daten: () => ({ _std: { pendenz: { erledigt: false } },
+        benutzer: [{ id: ICH, rolle: 'mitarbeitende', aktiv: true, email: 'anna@muster.ch', anzeigename: 'Anna Muster', recht_gruppe_id: 'g1' }],
+        recht_gruppe: [{ id: 'g1', schluessel: 'va_bau', pendenzen_ansicht: 'mitarbeiter' }],
+        pendenz_board: [{ id: 'b1', typ: 'person', besitzer_id: ICH }],
+        pendenz_liste: [{ id: 'l1', board_id: 'b1', art_id: 'team', titel: 'Team-box' }, { id: 'l2', board_id: 'b1', art_id: 'notizen', titel: 'Notizen' }, { id: 'l3', board_id: 'b1', art_id: 'sammel', titel: 'App-Box' }],
+        kunde: [{ id: 'k1', name: 'Familie Muster' }], pendenz_datei: [],
+        pendenz: [
+          { id: 'q1', liste_id: 'l1', titel: 'Bewässerung bei Familie Muster prüfen', notiz: 'Ein Regner hinten links läuft nicht.', kunde_id: 'k1', zeit: 1, zeit_sortierung: 1, sortierung: 1, erledigt: false, erstellt_am: '2027-06-16T15:00:00' },
+          { id: 'q2', liste_id: 'l1', titel: 'Motorsäge in den Service bringen', notiz: null, zeit: 1, zeit_sortierung: 2, sortierung: 2, erledigt: false, erstellt_am: '2027-06-16T16:00:00' },
+          { id: 'q3', liste_id: 'l2', titel: 'Grösse Arbeitshosen: 40', notiz: null, zeit: null, zeit_sortierung: null, sortierung: 1, erledigt: false, erstellt_am: '2027-05-03T08:00:00' }] }),
+      schritte: [
+        { t: 'Hier siehst du, was du heute noch erledigen musst.', f: async a => { await a.zeig('#meine', 2600); } },
+        { t: 'Neue Pendenz: Text schreiben und rechts auf den dunklen Knopf tippen.', f: async a => { await a.schreib('#text', 'Schnur für die Absteckung kaufen'); await a.tipp('#speichern'); await a.warte(1500); } },
+        { t: 'Oder sprechen: Mikrofon antippen, reden und nochmals antippen. Dann speichern.', f: async a => { await a.tipp('#mic'); await a.warte(2100); await a.tipp('#mic'); await a.warte(500); await a.tipp('#speichern'); await a.warte(1300); } },
+        { t: 'Mit der Kamera nimmst du ein Foto dazu auf.', f: async a => { await a.schreib('#text', 'Platte ist gebrochen'); await a.zeig('#kam', 1000); await a.foto('#datei', 'bau-2'); await a.warte(900); await a.tipp('#speichern'); await a.warte(1500); } },
+        { t: 'Pendenz antippen: Du siehst die Notiz und den Kunden.', f: async a => { await a.tipp('[data-det="q1"]'); await a.warte(2600); await a.tipp('.blatt [data-zu]'); } },
+        { t: 'Erledigt? Links auf das Kreuz tippen, dann verschwindet sie.', f: async a => { await a.tipp('[data-erl="q1"]'); await a.warte(1500); } },
+        { t: 'Muss es nicht heute sein? Antippen und «Zu Notizen verschieben».', f: async a => { await a.tipp('[data-det="q2"]'); await a.warte(1000); await a.tipp('.blatt [data-zu-ebene]'); await a.warte(1400); } },
+        { t: 'Unter «Notizen» liegt alles, was du dir merken willst.', f: async a => { await a.tipp('[data-r="notiz"]'); await a.zeig('#meine', 2200); } },
+        { t: 'Kein Netz auf der Baustelle? Trotzdem erfassen. Es wird später von selbst gesendet.', f: async a => { await a.oben(); await a.zeig('#netz', 2800); } }
+      ] },
     werk: { titel: 'Werkzeuge', tool: 'werkzeuge', seite: 'werkzeuge-live-v1.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '.kg-kachel',
       daten: () => ({ benutzer: [{ id: ICH, rolle: 'mitarbeitende', aktiv: true, email: 'anna@muster.ch', anzeigename: 'Anna Muster' }], werkzeug_favorit: [] }),
       schritte: [

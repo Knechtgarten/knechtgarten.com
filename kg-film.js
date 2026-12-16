@@ -31,7 +31,7 @@
       const lauf = () => { const T = db[tab] = db[tab] || [];
         const passt = r => flt.every(f => f(r)), jetzt = new Date().toISOString();
         if(art === 'neu' || art === 'upsert'){ return aus([].concat(werte).map(w => { const alt = art === 'upsert' && T.find(r => konf.every(k => r[k] === w[k]));
-          if(alt) return Object.assign(alt, kopie(w)); const r = { id: 'neu' + nr++, erstellt_am: jetzt, ...kopie(w) }; T.push(r); return r; })); }
+          if(alt) return Object.assign(alt, kopie(w)); const r = { id: 'neu' + nr++, erstellt_am: jetzt, ...(db._std && db._std[tab]), ...kopie(w) }; T.push(r); return r; })); }
         if(art === 'aendern'){ const l = T.filter(passt); l.forEach(r => Object.assign(r, kopie(werte))); return aus(l); }
         if(art === 'weg'){ db[tab] = T.filter(r => !passt(r)); return { data: null, error: null }; }
         let l = T.filter(passt); ord.slice().reverse().forEach(([k, auf]) => l.sort((x, y) => (x[k] < y[k] ? -1 : x[k] > y[k] ? 1 : 0) * (auf ? 1 : -1)));
@@ -82,6 +82,9 @@
       w.fetch = () => Promise.reject(new Error('Film: kein Netz')); w.prompt = () => null; w.alert = () => {}; w.confirm = () => true; w.print = () => {}; w.open = () => null;
       /* Standort: immer erfunden (Thun), nie der echte des Handys und keine Frage nach Freigabe */
       try { Object.defineProperty(w.navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude: 46.758, longitude: 7.628, accuracy: 8 } }), 700), watchPosition: () => 0, clearWatch(){} } }); } catch(e){}
+      /* Nie das echte Mikrofon, kein Service Worker: film.sprich = Text, den die Spracheingabe «hört» */
+      try { Object.defineProperty(w.navigator, 'serviceWorker', { configurable: true, value: { register: async () => ({}), addEventListener(){}, ready: new Promise(() => {}) } }); } catch(e){}
+      if(film.sprich) w.SpeechRecognition = w.webkitSpeechRecognition = class { start(){ const t = film.sprich.split(' '); let i = 0; this.uhr = setInterval(() => { if(++i > t.length) return clearInterval(this.uhr); this.onresult && this.onresult({ results: [[{ transcript: t.slice(0, i).join(' ') }]] }); }, 260); } stop(){ clearInterval(this.uhr); this.onend && this.onend(); } };
       if(film.breit){ const mm = w.matchMedia.bind(w); w.matchMedia = q => /pointer: ?coarse|hover: ?none/.test(q) ? { matches: false, addEventListener(){}, addListener(){}, removeEventListener(){} } : mm(q); }
       Object.entries(film.lager || {}).forEach(([k, v]) => merk.set(k, v));
       // Eigener kleiner Verlauf: kein Film-Schritt im Verlauf der Anleitung, «Zurück» in der Seite geht trotzdem
