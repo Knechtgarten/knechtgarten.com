@@ -63,6 +63,25 @@
         { t: '«Magazin»: Arbeiten für zwischendurch. Wähle, wie viel Zeit du hast.', f: async a => { await a.tipp('#mqMag'); await a.tipp('[data-mk="mittel"]'); await a.warte(1000); await a.tipp('#magZur'); } },
         { t: 'Das Haus oben links bringt dich zurück zur Startseite.', f: async a => { await a.zeig('.mq-home', 2400); } }
       ] },
+    planpc: { titel: 'Einsatzplaner am PC', fuer: 'Pflege und Poolservice: eigene Termine planen', breit: true, tool: 'plan', seite: 'einsatzplaner-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#tl .bar', bereitKlick: '#todayB', d0: '2027-04-19',
+      daten: () => { const d = team('va_pflege', 'E'); Object.assign(d.planer_person[0], { gruppe_id: 'gp', sortierung: 0, farbe: KG.planerTeams.gartenpflege[2] || KG.planerTeams.gartenpflege[0] }); Object.assign(d.planer_person[1], { farbe: KG.planerTeams.gartenbau[0] }); d.planer_person.forEach(p => { p.ist_vorarbeiter = false; });   /* ohne die roten «Personal fehlt»-Punkte, lenkt nur ab */
+        d.planer_einsatz = d.planer_einsatz.filter(e => !['e1', 'e2', 'h1'].includes(e.id)).concat(
+          ein('e1', 'p1', 'k1', '2027-06-14', '2027-06-16', { notiz: 'Rasen mähen, Beete jäten.' }), ein('e2', 'p1', 'k2', '2027-06-17', '2027-06-17', { notiz: 'Hecke schneiden. Schlüssel beim Nachbarn.' }),
+          ein('e8', 'p2', 'k2', '2027-06-14', '2027-06-24'), ein('o1', 'p1', 'k3', '2027-06-25', '2027-06-25', { art: 'termin', abgemacht: false, notiz: 'Rosen schneiden und düngen.' })); return d; },
+      schritte: [
+        { t: 'Links steht das Team, oben die Tage. Ändern kannst du nur deine eigene Zeile.', f: async a => { await a.zeig('.row[data-mid="p1"]', 3000); } },
+        { t: 'Oben links wechselst du zwischen Woche, Monat und weiteren Ansichten.', f: async a => { await a.klick('[data-z="quartal"]'); await a.warte(1200); await a.klick('[data-z="woche"]'); await a.warte(900); } },
+        { t: 'Mit den Pfeilen blätterst du. «Heute» bringt dich zurück.', f: async a => { await a.klick('#nextB'); await a.warte(1200); await a.klick('#todayB'); await a.warte(700); } },
+        { t: 'Balken anklicken: Rechts gehen die Details auf.', f: async a => { await a.klick('.bar[data-id="e2"]'); await a.zeig('.sidepanel', 2400); await a.klick('#pX'); } },
+        { t: 'Neuer Termin: In deiner Zeile auf den freien Tag klicken und «Auftrag» wählen.', f: async a => { await a.klick('#nextB'); await a.warte(700); await a.klick({ p: 'p1', tag: '2027-06-21' }); await a.warte(900); await a.klick('.leiste [data-art="termin"]'); } },
+        { t: 'Kunde suchen und anklicken. Fertig, der Termin ist gespeichert.', f: async a => { await a.schreib('#pKunde', 'Linden'); await a.warte(500); await a.klick('.kwahl .kw'); await a.warte(1000); } },
+        { t: 'Nochmals anklicken: Hier änderst du die Zeit und schreibst die Notiz. Gespeichert wird von selbst.', f: async a => { await a.klick({ p: 'p1', tag: '2027-06-21' }); await a.schreib('#pNotiz', 'Bewässerung prüfen'); await a.warte(1400); await a.zeig('.pzeit', 1800); await a.klick('#pX'); } },
+        { t: 'Verschieben: Balken mit der Maus auf den neuen Tag ziehen.', f: async a => { await a.zug({ p: 'p1', tag: '2027-06-21' }, { p: 'p1', tag: '2027-06-23' }); await a.warte(900); } },
+        { t: 'Länger oder kürzer: Den Balken am Rand packen und ziehen.', f: async a => { await a.zug({ p: 'p1', tag: '2027-06-23', h: .975 }, { p: 'p1', tag: '2027-06-24', h: .975 }); await a.warte(900); } },
+        { t: 'Gestreift heisst: noch zu planen. Rechtsklick, Tag wählen und «Terminieren».', f: async a => { await a.klick('.bar[data-id="o1"]', { rechts: true }); await a.warte(1500); await a.klick('#abOk'); await a.warte(900); } },
+        { t: 'Löschen: Rechtsklick auf den Balken und auf den Abfalleimer.', f: async a => { await a.klick({ p: 'p1', tag: '2027-06-23' }, { rechts: true }); await a.warte(900); await a.klick('.cmpop [data-cm="del"]'); await a.warte(1200); } },
+        { t: 'Mit der Suche findest du jeden Kunden. «Legende» erklärt Farben und Zeichen.', f: async a => { await a.schreib('#qIn', 'Seerose'); await a.warte(1200); await a.zeig('#legB', 1600); } }
+      ] },
     kal: { titel: 'Kalender: eigene Termine', fuer: 'Pflege und Poolservice', tool: 'plan', seite: 'kalender-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#grid .ev',
       daten: () => { const d = team('va_pflege', 'E'); d.planer_einsatz = [
         ein('a1', 'p1', 'k1', '2027-06-14', '2027-06-15', { notiz: 'Rasen mähen, Beete jäten.' }), { ...ein('a2', 'p1', 'k3', '2027-06-16', '2027-06-16'), ende: '2027-06-16T12:00:00' },

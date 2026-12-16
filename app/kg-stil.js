@@ -926,6 +926,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
         return `<div class="kg-pkopf"><b>${esc(name)}</b>${rolle ? `<span>${esc(rolle)}</span>` : ''}</div>`
           + (eigene ? `<button type="button" data-k="eigene">${SVG(P.gear)}Meine Einstellungen · ${esc(aktuell.n)}</button>` : '')
           + (verw && !/^einstellungen/.test(verw) ? `<a href="${verw}">${SVG(P.gear)}Tools & Kacheln</a>` : '')   // Büro/Admin: Zahnrad in der Leiste
+          + `<a href="anleitung-live-v1.html">${SVG(P.play)}So geht’s</a>`
           + `<div class="kg-sep"></div><button type="button" data-k="aus">${SVG(I_AUS)}Abmelden</button>`;
       };
       const binden = () => {

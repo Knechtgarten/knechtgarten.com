@@ -7,7 +7,7 @@ Jedes neue Tool übernimmt diesen Stil – nichts neu erfinden.
 ## Pflicht in jeder Seite (`<head>`, direkt nach `<meta charset>`)
 ```html
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=148"></script>
+<script src="/kg-stil.js?v=149"></script>
 ```
 - `kg-pw-schutz.js`: hält Passwort-Manager (Dashlane …) von allen Feldern ausser dem Login fern.
 - `kg-stil.js`: gemeinsame Icons und Knopfstil (siehe unten).
@@ -40,7 +40,7 @@ Jedes neue Tool übernimmt diesen Stil – nichts neu erfinden.
 
 ## Erklärfilme
 - `anleitung-live-v1.html?f=zeit` spielt die echte Seite mit erfundenen Daten ab (`kg-film.js`), Drehbücher in `kg-filme.js`. Ohne Anmeldung, darum nie echte Namen.
-- Ändern sich Knöpfe, Klassen oder Abläufe einer Seite mit Film: Drehbuch anpassen und den Film einmal ganz durchlaufen lassen. Alle Filme stehen unter Startseite (Handy) › Menü › «So geht's»; keine eigenen Hilfe-Knöpfe in den Tools.
+- Ändern sich Knöpfe, Klassen oder Abläufe einer Seite mit Film: Drehbuch anpassen und den Film einmal ganz durchlaufen lassen. Alle Filme stehen unter «So geht's»: Handy Startseite › Menü, PC im Personen-Menü oben rechts; PC-Filme: `breit: true`; keine eigenen Hilfe-Knöpfe in den Tools.
 
 ## Farben
 Knechtgarten-Farbkonzept (Skill «knechtgarten-farbkonzept»): `#323E4E` Hauptfarbe, `#F5F7F9` Hintergrund,
