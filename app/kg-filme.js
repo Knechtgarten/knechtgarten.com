@@ -142,6 +142,38 @@
         { t: 'Zurück zu den Dokumenten geht es oben links.', f: async a => { await a.seite('#ordnerLink', 'doku-live-v1.html', '', '.kg-kzeile'); await a.warte(900); } },
         { t: 'Der Gesamtarbeitsvertrag (GAV) ist ein PDF. Auf «Öffnen» tippen und lesen.', f: async a => { await a.seite('.kg-kzeile[href*="v=v1"]', 'doku-datei-live-v1.html', '?v=v1', '#oeffnenBtn'); await a.zeig('#oeffnenBtn', 2200); } }
       ] },
+    wissen: { titel: 'Nachschlagewerk und Maschinen', tool: 'wissen', seite: 'wissen-live-v1.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '.nwstart .kg-kachel',
+      fn: { 'wissen-ki-antwort': () => ({ gefunden: true, antwort: 'Gespritzt wird **am Abend**, wenn es trocken und windstill ist.', quellen: ['e1'] }) },
+      daten: () => { const e = (id, kat, typ, titel, untertitel, x = {}) => ({ id, qr_nr: null, typ, titel, untertitel, kategorie_id: kat, auch_kategorie_ids: [], tags: [], steckbrief: [], anwendung_html: null, sicherheit_html: null, psa: [], links: [], ausgeblendet: null, wert: null, kuerzel: null, titelfoto_pfad: null, gehoert_zu_id: null, archiviert_am: null, sortierung: 0, ufi: null, ...x });
+        const kat = (id, name, art, thema_id, x = {}) => ({ id, name, art, thema_id, sortierung: 1, felder: [], bausteine: null, einzeln: false, infos_titel: null, ...x });
+        const mB = [['sicher', 'zu'], ['notizen', 'offen'], ['mehrfachS', 'offen'], ['steck', 'offen'], ['anw', 'zu'], ['docs', 'zu']].map(([k, m]) => ({ k, m }));
+        return { benutzer: [{ id: ICH, rolle: 'mitarbeitende', aktiv: true, email: 'anna@muster.ch', anzeigename: 'Anna Muster' }],
+          wissen_thema: ['Pool & Wasser', 'Garten & Pflanzen', 'Bau & Material', 'Firma'].map((name, i) => ({ id: 't' + (i + 1), name, sortierung: i })),
+          wissen_kategorie: [kat('k1', 'Spritzmittel', 'produkt', 't2'), kat('k2', 'Dünger & Substrate', 'produkt', 't2'), kat('z1', 'Kurzinfos Pool', 'kurz', 't1'), kat('z2', 'Kurzinfos Garten', 'kurz', 't2'), kat('z3', 'Kurzinfos Bau', 'kurz', 't3'), kat('z4', 'Kurzinfos Firma', 'kurz', 't4'),
+            kat('g1', 'Maschinen', 'geraet', null, { bausteine: mB }), kat('g2', 'Kleingeräte & Werkzeug', 'geraet', null, { bausteine: mB })],
+          wissen_eintrag: [
+            e('e1', 'k1', 'produkt', 'Musterol Garten', 'Muster AG · Insektizid', { anwendung_html: '<p>Am Abend spritzen, trocken und windstill.</p><ul><li>Gut schütteln</li><li>Blätter auch von unten benetzen</li><li>Geräte danach spülen</li></ul>', psa: ['brille', 'handschuhe', 'kleidung'], sicherheit_html: '<p>Nicht in Gewässer gelangen lassen.</p>', steckbrief: [{ label: 'Gebinde', wert: '5 Liter' }], ufi: 'MUST-ER00-MUST-ER00' }),
+            e('e2', 'k1', 'produkt', 'Beispiel Protect', 'Muster AG · Fungizid'), e('e3', 'k1', 'produkt', 'Mustersan', 'Beispiel AG · Fungizid'), e('e4', 'k2', 'produkt', 'Rasendünger Muster', 'Beispiel AG · Langzeitdünger'), e('e5', 'k2', 'produkt', 'Pflanzerde Muster', 'Muster Erden'),
+            e('s1', 'z1', 'kurz', 'pH-Wert Pool', null, { wert: '7,0 bis 7,4' }), e('s2', 'z2', 'kurz', 'Rasen säen', null, { wert: 'April bis September' }), e('s3', 'z3', 'kurz', 'Gefälle Platten', null, { wert: '2 %' }), e('s4', 'z4', 'kurz', 'Büro', null, { wert: '033 000 00 00' }),
+            e('m1', 'g1', 'geraet', 'Raupenbagger Muster 25', '2,5 Tonnen', { psa: ['helm', 'schuhe', 'gehoer'], sicherheit_html: '<p>Niemand im Schwenkbereich.</p>', steckbrief: [{ label: 'Gewicht', wert: '2500 kg' }, { label: 'Breite', wert: '1,50 m' }, { label: 'Treibstoff', wert: 'Diesel' }], anwendung_html: '<p>Vor dem Start Öl und Kühlwasser prüfen.</p>' }),
+            e('m2', 'g1', 'geraet', 'Dumper Muster', '1 Tonne'), e('m3', 'g1', 'geraet', 'Vibroplatte Muster', '160 kg'), e('m4', 'g2', 'geraet', 'Motorsäge Muster', 'Schwert 40 cm'), e('m5', 'g2', 'geraet', 'Heckenschere Muster', 'Akku')],
+          wissen_exemplar: ['m1', 'm2', 'm3', 'm4', 'm5'].map((id, i) => ({ id: 'x' + i, eintrag_id: id, qr_nr: 90 + i, nummer: ['MB-01', 'MD-01', 'VP-01', 'MS-01', 'HS-01'][i], zustaendig: null, steckbrief: i ? [] : [{ label: 'Marke / Modell', wert: 'Muster 25' }, { label: 'Anschaffungsjahr', wert: '2024' }], sortierung: i, archiviert_am: null })),
+          wissen_service: [{ id: 'w1', eintrag_id: 'm1', arbeit: 'Jährlicher Service', kws: [30], wer: 'Werkstatt', zeit: null, art: 'Service', wichtig: false, aus_jahre: [], im_planer: true, sortierung: 1, anleitung_html: null }],
+          wissen_service_erledigt: [{ id: 'r1', eintrag_id: 'm1', exemplar_id: 'x0', service_id: 'w1', arbeit: 'Jährlicher Service', jahr: 2026, kw: 30, erledigt: true, datum: '2026-07-22', stand: '820 h', bemerkung: null, art: 'Service' }],
+          wissen_datei: [{ id: 'f1', eintrag_id: 'e1', exemplar_id: null, notiz_id: null, bereich: 'sdb', art: 'pdf', name: 'Sicherheitsdatenblatt.pdf', beschreibung: null, storage_pfad: 'sdb.pdf', vorschau_pfad: null, auch_bei: [], erstellt_am: '2027-01-10T08:00:00' }],
+          wissen_kapitel: [['Spritzen richtig vorbereiten', 1, '<p>Wetter prüfen: trocken, windstill und nicht zu heiss.</p><p>Schutzausrüstung bereitlegen.</p>'], ['Buchsbaumzünsler', 2, '<p>Ab April die Büsche innen kontrollieren.</p>'], ['Düngen', 1, '<p>Im Frühling und im Frühsommer.</p>']].map(([titel, ebene, html], i) => ({ id: 'c' + i, thema_id: 't2', titel, ebene, html, sortierung: i })) }; },
+      schritte: [
+        { t: 'Im Nachschlagewerk findest du unser Wissen, geordnet nach Themen. Kurze Infos stehen gleich da.', f: async a => { await a.zeig('.kg-kachel:has([data-v="t1"])', 2600); } },
+        { t: 'Auf ein Thema tippen, zum Beispiel «Garten & Pflanzen».', f: async a => { await a.tipp('[data-act="rub"][data-v="t2"]'); await a.warte(1400); } },
+        { t: 'Eintrag antippen: Bei «Arbeitssicherheit» stehen Schutzausrüstung und Datenblatt.', f: async a => { await a.tipp('[data-act="open"][data-id="e1"]'); await a.warte(900); await a.zeig('[data-sec="sicher"] .meta', 2000); await a.zeig('[data-sec="sicher"] .doc', 1800); } },
+        { t: 'Weiter unten steht, wie du das Produkt anwendest.', f: async a => { await a.zeig('[data-sec="anw"]', 2600); } },
+        { t: 'Brauchst du etwas oft? Auf den Stern tippen. Dann steht es zuoberst bei deinen Favoriten.', f: async a => { await a.oben(); await a.warte(700); await a.tipp('[data-act="fav"]'); await a.warte(1100); } },
+        { t: 'Du kannst auch suchen oder eine Frage stellen.', f: async a => { await a.tipp('[data-act="zurueck"]'); await a.schreib('#q', 'Wann darf ich spritzen?'); await a.warte(700); } },
+        { t: '«KI-Antwort» antippen: Die Antwort kommt nur aus unseren Einträgen.', f: async a => { await a.tipp('[data-act="kiFragen"]'); await a.warte(3200); } },
+        { t: 'Die Maschinen haben ein eigenes Tool. Es ist gleich aufgebaut.', f: async a => { await a.seite(null, 'wissen-live-v1.html', '', '.kg-kachel', 'maschinen-live-v1.html'); await a.warte(2200); } },
+        { t: 'Maschine antippen: Nummer, Service und technische Daten.', f: async a => { await a.tipp('[data-act="open"][data-id="m1"]'); await a.warte(1200); await a.zeig('.stueckkarte', 2600); } },
+        { t: 'Unten bei «Mehr» findest du Arbeitssicherheit und Anwendung.', f: async a => { await a.tipp('.mehr [data-k="sicher"]'); await a.warte(2000); } }
+      ] },
     zeit: { titel: 'Zeit erfassen', tool: 'zeit', seite: 'zeit-live-v1.html', heute: '2027-06-17T16:50:00', ich: ICH, bereit: '.tag.heute',
       daten: () => ({
         benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', recht_gruppe_id: null, aktiv: true, eintritt: '2020-03-01', austritt: null, geburtsdatum: '1990-04-12', pensum: 100 }],
