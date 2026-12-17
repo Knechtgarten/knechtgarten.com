@@ -629,7 +629,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     const [{ data: ein }, { data: gr }] = await Promise.all([KG._sb.from('recht_eintrag').select('tool_key,bereich_key,aktion,wert').eq('gruppe_id', gruppeId),
       KG._sb.from('recht_gruppe').select('schluessel,ist_admin').eq('id', gruppeId).maybeSingle()]);
     sicht.vorBuero = !!gr && (gr.ist_admin || /^buero/.test(gr.schluessel || ''));
-    sicht.rechte = { admin: false, werte: new Map((ein || []).map(e => [e.tool_key + '|' + e.bereich_key + '|' + e.aktion, e.wert])) };
+    sicht.rechte = { admin: !!(gr && gr.ist_admin), werte: new Map((ein || []).map(e => [e.tool_key + '|' + e.bereich_key + '|' + e.aktion, e.wert])) };
     vorschau = true; await rechteAnwenden();
   };
   let vorschau = false;
