@@ -48,6 +48,7 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     plus: '<path d="M12 5v14M5 12h14"/>',
     teilen: '<path d="M12 15V3M8.5 6.5L12 3l3.5 3.5"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2"/>',
     punkte: '<path d="M12 5.5v.01M12 12v.01M12 18.5v.01"/>',
+    punkteq: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/>',
     minus: '<path d="M5 12h14"/>',
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.5 3.4-6 7-6s6.4 2.5 7 6"/>',   // Kunde / Person (Vorschläge in Suchen)
     einpassen: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',   // Plan einpassen (alles zeigen)
