@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   const KG = window.KG = window.KG || {};
-  const ZEIT_JS = '/kg-zeit.js?v=26';
+  const ZEIT_JS = '/kg-zeit.js?v=27';
   let S = null;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ic = (n, s) => (KG.icon ? KG.icon(n, s || 14) : '');
@@ -358,7 +358,7 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
     // Eintritt/Austritt der Anstellung stehen hier und nicht mehr vorne in der Kachel (2026-12-17)
     const fDat = (k, l, v) => `<label class="zk-sw" style="font-size:13px"><b>${l}</b><input type="date" class="zk-dat" data-zfirma="${k}" value="${esc(v || '')}" ${PW}></label>`;
     let html = `<div class="zk-box"><div class="zk-bk"><h3>Anstellung</h3>${fDat('eintritt', 'Eintritt', b.ein_firma)}<span style="width:4px"></span>${fDat('austritt', 'Austritt', b.aus_firma)}</div></div>
-      <div class="zk-box"><div class="zk-bk zk-start"><h3>Start Stundenberechnung</h3><span class="zk-sw"${sTit}>${wahl('start', sEig, sEig ? b.zeit_start : sEff, b.ein_firma && b.ein_firma >= Z.VISUM_AB ? 'wie Eintritt' : 'ab Einführung', visFest, 'Fest seit dem ersten Visum')}</span>
+      <div class="zk-box"><div class="zk-bk zk-start"><h3>Start Stundenberechnung</h3><span class="zk-sw"${sTit}>${wahl('start', sEig, sEig ? b.zeit_start : sEff, 'wie Eintritt', visFest, 'Fest seit dem ersten Visum')}</span>
       <h3 style="margin-left:18px">Ende Stundenberechnung</h3><span class="zk-sw">${wahl('ende', eEig, eEig ? b.zeit_ende : eEff, 'wie Austritt', endeFest, 'Fest seit dem Austrittsabschluss')}</span>
       <div style="flex:1"></div>
       <label class="zk-muted" style="font-size:13px" title="Stand am Starttag (aus der Zeit davor)">Startsaldo Überzeit ${inp('st_std', s0 ? hh(s0.std_min, true) || '0 Std.' : '', '0 Std.', 96)}</label>
