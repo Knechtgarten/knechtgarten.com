@@ -8,13 +8,16 @@
 (function(){
   const B = (k, n, h, spalten, gruppe) => ({ k, n, h: h || '', spalten: spalten || ['anzeigen', 'erstellen', 'bearbeiten', 'loeschen'], gruppe: !!gruppe });
   const J = (k, n, h, setzt) => ({ k, n, h: h || '', ja: true, setzt: setzt || ['anzeigen', 'erstellen', 'bearbeiten', 'loeschen'] });
+  const SEHEN = (k, n, h) => ({ ...J(k, n, h, ['anzeigen']), id: k + '_sehen' });   // zweiter Schalter im gleichen Bereich: nur ansehen
   const S = (k, n, h) => ({ k, n, h: h || '', schalter: true });
   window.KG = window.KG || {};
   KG.rechteKatalog = [
     { k: 'offerten', n: 'Offertentool', icon: 'offerten', bereiche: [
       B('offerten', 'Offerten', 'Eingabe und Abschluss'),
-      B('kunden', 'Kunden', 'Kontakte: Kunden erfassen, ändern, löschen', ['erstellen', 'bearbeiten', 'loeschen']),
-      J('artikel', 'Artikelstamm & Preise', 'inkl. Lieferanten-Abgleich', ['erstellen', 'bearbeiten', 'loeschen']),
+      B('kunden', 'Kontakte', 'Kunden und Pläne ansehen, erfassen, ändern, löschen. Am Handy immer nur ansehen'),
+      SEHEN('artikel', 'Artikelstamm ansehen', 'inkl. Einkaufspreise'),
+      J('artikel', 'Artikelstamm bearbeiten', 'Artikel und Preise, inkl. Lieferanten-Abgleich', ['erstellen', 'bearbeiten', 'loeschen']),
+      SEHEN('vorlagen', 'Vorlagen & Berechnung ansehen', ''),
       J('vorlagen', 'Vorlagen bearbeiten', 'Vorlagen & Berechnung: Vorlagen, Preise, Formeln/Felder ändern, Vorauswahlen, Berechnungsregeln; Tool B'),
       S('einstellungen', 'Sonderpositionen & neue Formeln/Felder', 'Sonderpositionen ändern; Eingabefelder und Formeln anlegen oder löschen. Alles andere in Vorlagen & Berechnung geht mit «Vorlagen bearbeiten»'),
       S('easybill', 'Export nach Easybill', 'Offerte als Angebot übertragen') ] },
@@ -32,6 +35,7 @@
     { k: 'zeit', n: 'Zeit', icon: 'zeit', bereiche: [
       S('verwalten', 'Zeiten aller Mitarbeitenden', 'Tool Zeit am Computer, Kontakte › Anstellung & Zeit: Zeiten für andere erfassen, Anstellung, Startsaldo, Korrekturen, Jahresabschluss. Ohne diesen Schalter: nur die eigene Zeit (Handy)') ] },
     { k: 'pflege', n: 'Pflege & Service', icon: 'pflege', bereiche: [
+      SEHEN('kunden', 'Pflegekunden ansehen', 'Pflegekarte in den Kontakten'),
       J('kunden', 'Pflegekunden bearbeiten', '', ['erstellen', 'bearbeiten', 'loeschen']),
       J('jahresplan', 'Einsätze abhaken (Handy)', 'Pflege-Handy: Status, Fotos, Dokumente', ['erstellen', 'bearbeiten', 'loeschen']),
       J('kategorien', 'Kategorien bearbeiten', 'Arbeiten, Felder, Regionen', ['erstellen', 'bearbeiten', 'loeschen']) ] },
