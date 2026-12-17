@@ -7,6 +7,8 @@
 // { aktion: 'kundenordner', kunde_id } → Kunde ohne Kundenordner: gleichnamigen in A–Z/Archiv übernehmen, sonst in A–Z anlegen
 //                                     (DB-Trigger bei neuer Offerte, Häkchen bei neuem Kontakt; ohne Anmeldung, tut nur etwas, wenn noch kein Ordner da ist)
 // { aktion: 'struktur', id? | start?, max?, trocken? } → fehlende Standard-Unterordner in A–Z-Kundenordnern ergänzen (nur Admin, 2026-12-09)
+// { aktion: 'plaene', kunde_id }   → PDF und Bilder aus «03-Pläne» (ohne Archiv) aller Ordner des Kunden + Pläne aus «Pläne & Bewill.», nur ansehen.
+//                                     Jede Datei mit eigenem Link (?datei=…&bis=…&sig=…), der nach 2 Stunden abläuft (2026-12-17)
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -20,12 +22,24 @@ const AZ = '15h7c3CrA_QSgkPmrlXxZTRpa9SYwG7On', ARCHIV = '1MTG4v2D0Y1o-TtE-NElpj
 // Unterordner eines neuen Kundenordners (gleich wie app/kg-kundenordner.js)
 const STRUKTUR: [string, string[]][] = [['01-Offerten', ['Archiv']], ['02-Rechnungen', ['Archiv']], ['03-Pläne', ['Eingang Kunde, Architekt', 'Bestellskizzen', 'Archiv']], ['04-Beispielfotos', []], ['05-Baubewilligung', []], ['06-Bepflanzung', []], ['07-Pflege', []], ['08-Notizen', []], ['10-Lieferanten Bestellungen und Offerten', []], ['11-Lieferanten Rechnungen', []], ['12-Lieferanten Unterlagen und Merkblätter', []], ['20-Fotos Situation vorher', []], ['21-Fotos Bauablauf', []], ['22-Fotos Fertiggestellt', []], ['30-xxx', []], ['31-xxx', []], ['32-xxx', []]];
 
+// Signatur für Plan-Links: aus Datei-ID und Ablaufzeit, mit dem Schlüssel der Funktion
+async function signatur(id: string, bis: number): Promise<string> {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('plan|' + Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const s = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(`${id}|${bis}`)));
+  return [...s].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
     const url = Deno.env.get('SUPABASE_URL')!;
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const body = await req.json().catch(() => ({}));
+    const params = new URL(req.url).searchParams, datei = req.method === 'GET' ? params.get('datei') : null;
+    if (req.method === 'GET') { // Plan öffnen: nur mit gültiger, nicht abgelaufener Signatur
+      const bis = Number(params.get('bis')) || 0;
+      if (!datei || bis < Date.now() || params.get('sig') !== await signatur(datei, bis)) return new Response('Dieser Link ist abgelaufen. Bitte den Plan in den Kontakten neu öffnen.', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+    const body = req.method === 'GET' ? {} as any : await req.json().catch(() => ({}));
     // Anmeldung (für alles ausser dem Abgleich eines einzelnen Kunden)
     const nutzer = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
     const { data: { user } } = await nutzer.auth.getUser().catch(() => ({ data: { user: null } }));
@@ -33,7 +47,7 @@ Deno.serve(async (req) => {
     // Interner Folgeaufruf (Kette beim Ergänzen der Ordnerstruktur): mit dem Service-Schlüssel der Funktion selbst (2026-12-10)
     const intern = req.headers.get('x-kette') === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     const angemeldet = intern || (!!ich?.rolle && ich.aktiv !== false);
-    if (!((body.aktion === 'laufend' || body.aktion === 'kundenordner') && body.kunde_id) && !angemeldet) return json({ error: 'Nicht angemeldet.' }, 401);
+    if (!datei && !((body.aktion === 'laufend' || body.aktion === 'kundenordner') && body.kunde_id) && !angemeldet) return json({ error: 'Nicht angemeldet.' }, 401);
 
     // Google-Zugang Firmenkonto
     const { data: fb } = await admin.from('benutzer').select('id').ilike('email', FIRMENKONTO).maybeSingle();
@@ -61,6 +75,42 @@ Deno.serve(async (req) => {
     const kundenordner = async (kid: string) => { const { data } = await admin.from('kunde_ordner').select('drive_id,name,jahr').eq('kunde_id', kid).is('objekt_id', null).order('jahr', { ascending: false, nullsFirst: true }).limit(1); return data?.[0] || null; };
     // Objektordner (2026-12-11): eigener Ordner eines Objekts des Kunden
     const objektordner = async (oid: string) => { const { data } = await admin.from('kunde_ordner').select('drive_id,name,kunde_id').eq('objekt_id', oid).limit(1); return data?.[0] || null; };
+
+    // ------------------------------------------------------------------ plaene
+    if (datei) {
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(datei)}?alt=media&supportsAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok.access_token } });
+      if (!r.ok) return new Response('Der Plan konnte nicht geladen werden.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      const name = params.get('name') || 'Plan';
+      return new Response(r.body, { headers: { 'Content-Type': r.headers.get('Content-Type') || 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name)}`, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff' } });
+    }
+    if (body.aktion === 'plaene') {
+      const kid = String(body.kunde_id || ''); if (!kid) return json({ error: 'kunde_id fehlt' }, 400);
+      if (!intern) { // wer Kontakte sehen darf, darf auch die Pläne sehen
+        const [a, b] = await Promise.all([nutzer.rpc('recht_darf', { p_tool: 'offerten', p_bereich: 'kunden', p_aktion: 'anzeigen' }), nutzer.rpc('recht_darf', { p_tool: 'pflege', p_bereich: 'kunden', p_aktion: 'anzeigen' })]);
+        if (a.data !== true && b.data !== true) return json({ error: 'Kein Zugriff.' }, 403);
+      }
+      const bis = Date.now() + 2 * 3600e3, plaene: any[] = [];
+      const kinderM = async (id: string) => { const p = new URLSearchParams({ q: `'${id}' in parents and trashed=false`, corpora: 'drive', driveId: ROOT, includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: 'files(id,name,mimeType,modifiedTime)', pageSize: '200', orderBy: 'name' }); return (await gapi('files?' + p)).files || []; };
+      const { data: ord } = await admin.from('kunde_ordner').select('drive_id,objekt_id,jahr').eq('kunde_id', kid);
+      const lesen = async (id: string, gruppe: string, tiefe: number): Promise<void> => {
+        for (const f of await kinderM(id)) {
+          if (f.mimeType === ORDNER) { if (tiefe < 2 && !/^archiv$/i.test(f.name.trim())) await lesen(f.id, f.name, tiefe + 1); continue; }
+          if (f.mimeType !== 'application/pdf' && !/^image\/(jpeg|png|webp|gif)$/.test(f.mimeType)) continue;
+          const u = new URLSearchParams({ datei: f.id, bis: String(bis), sig: await signatur(f.id, bis), name: f.name });
+          plaene.push({ name: f.name.replace(/\.(pdf|jpe?g|png|webp|gif)$/i, ''), gruppe, am: f.modifiedTime, bild: f.mimeType !== 'application/pdf', url: `${url}/functions/v1/drive-ablage?${u}` });
+        }
+      };
+      await Promise.all((ord || []).map(async (o: any) => { for (const u of await kinder(o.drive_id, ` and mimeType='${ORDNER}'`)) if (/^03\b/.test(u.name)) await lesen(u.id, '', 0); }));
+      // Situations- und Projektplan aus «Pläne & Bewilligungen»
+      const { data: bew } = await admin.from('bewilligung').select('dateien').eq('kunde_id', kid);
+      for (const b of bew || []) for (const [k, titel] of [['projekt', 'Situationsplan Projekt'], ['umgebung', 'Umgebungsplan']]) {
+        const d = (b.dateien as any)?.[k]; if (!d?.pfad) continue;
+        const { data: s } = await admin.storage.from('bew-unterlagen').createSignedUrl(d.pfad, 7200);
+        if (s?.signedUrl) plaene.push({ name: titel, gruppe: 'Baugesuch', am: d.am, bild: false, url: s.signedUrl });
+      }
+      plaene.sort((a, b) => a.gruppe.localeCompare(b.gruppe, 'de') || a.name.localeCompare(b.name, 'de'));
+      return json({ plaene });
+    }
 
     // ------------------------------------------------------------------ laufend
     if (body.aktion === 'laufend') {

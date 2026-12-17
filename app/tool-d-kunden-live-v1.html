@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=155"></script>
+<script src="/kg-stil.js?v=156"></script>
 <script>/* Handy: eigene Kontakte-Ansicht (ausser mit ?voll=1 oder einem anderen Modus) */ if((matchMedia("(max-width:760px)").matches || screen.width <= 760) && !/[?&](voll|modus)=/.test(location.search)) location.replace("kontakte-handy-live-v1.html");</script>
 <script src="/kg-doku.js?v=10"></script>
 <script src="/kg-kundenordner.js?v=14"></script>
@@ -1696,7 +1696,8 @@ async function dokNeuFenster(k){
 document.addEventListener('keydown', e => { if(e.key === 'Escape') document.getElementById('dokPop')?.remove(); });
 // Klicks in der Kachel «Doku-Tool»
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-dokneu],[data-dokalle],[data-dokzu]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+  const b = e.target.closest('[data-dokneu],[data-dokalle],[data-dokzu],[data-planalle]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+  if('planalle' in b.dataset){ PLAENE_ALLE = !PLAENE_ALLE; renderKundenTable(); return; }
   if('dokalle' in b.dataset){ DOK_ALLE = !DOK_ALLE; renderKundenTable(); return; }
   if('dokneu' in b.dataset){ const k = KUNDEN.find(x => x.id === b.dataset.dokneu); if(k) dokNeuFenster(k); return; }
   document.getElementById('dokPop')?.remove();
@@ -1705,7 +1706,7 @@ const kDat = v => { if(!v) return ''; const [y, m, d] = String(v).slice(0, 10).s
 const kBetrag = n => n == null ? '' : Number(n).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Kachelköpfe wie die Listen in Pendenzen: farbiger Balken mit Icon (Farbe = Tool bzw. Palette Stufe 2; Easybill in seiner Markenfarbe, Drive grau mit farbigem Drive-Logo)
 const KK_KOPF = {
-  'Adresse': ['kunden', KG.palette.gold[0]], 'Pflege': ['pflege', KG.palette.gruen[1]], 'Offerten': ['offerten', KG.palette.blau[1]],
+  'Pläne': ['bew', KG.palette.grau[2]], 'Adresse': ['kunden', KG.palette.gold[0]], 'Pflege': ['pflege', KG.palette.gruen[1]], 'Offerten': ['offerten', KG.palette.blau[1]],
   'Projekte': ['projekte', KG.palette.erde[1]], 'Bauprogramm': ['plan', KG.palette.petrol[1]], 'Ablage': ['gdrive', KG.palette.grau[1]],
   'Doku-Tool': ['doku', KG.palette.beere[1]], 'Offertentool': ['artikel', KG.palette.blau[1]], 'Easybill': ['rechnung', '#2F49D9'], 'Grundstück': ['karte', KG.palette.grau[2]],
   'Person': ['kunden', KG.palette.gold[0]], 'Login': ['lock', KG.palette.grau[0]], 'Einsatzplaner': ['plan', KG.palette.petrol[1]], 'Merkmale': ['notiz', KG.palette.violett[1]],
@@ -1749,6 +1750,16 @@ async function ordnerLaden(id){ if(ORDNER_K[id]?.laedt) return; ORDNER_K[id] = {
     GOOGLE_OK = ok; ORDNER_K[id] = { liste: l, projekt: !!pj.count, laufend: kd.data?.drive_laufend ?? !!pj.count }; }
   catch(e){ ORDNER_K[id] = { liste: [], fehler: e.message }; }
   if(geoeffneterKunde === id) renderKundenTable(); }
+// Pläne (2026-12-17): PDF und Bilder aus «03-Pläne» im Kundenordner + Baugesuch, nur ansehen. Geht ohne eigene Google-Verbindung (Edge Function drive-ablage).
+const PLAENE_K = {}; let PLAENE_ALLE = false;
+async function plaeneLaden(id){ const alt = PLAENE_K[id]; if(alt && (alt.laedt || Date.now() - alt.am < 6000e3)) return; PLAENE_K[id] = { laedt: true, am: Date.now() };
+  const { data, error } = await sb.functions.invoke('drive-ablage', { body: { aktion: 'plaene', kunde_id: id } });
+  PLAENE_K[id] = { am: Date.now(), liste: data?.plaene || [], fehler: error ? 'Die Pläne konnten nicht geladen werden.' : data?.error };
+  if(geoeffneterKunde === id) renderKundenTable(); }
+function plaeneKachel(k){ plaeneLaden(k.id); const o = PLAENE_K[k.id]; if(!o || o.laedt) return leerT('Lädt …'); if(o.fehler) return leerT(escHtml(o.fehler));
+  if(!o.liste.length) return leerT('Keine Pläne. Hier erscheinen PDF und Bilder aus dem Ordner «03-Pläne».');
+  return (PLAENE_ALLE ? o.liste : o.liste.slice(0, 8)).map(p => `<a class="kkz" href="${escHtml(p.url)}" target="_blank" rel="noopener" title="${escHtml([p.gruppe, p.name].filter(Boolean).join(' › '))}"><span class="t">${escHtml(p.name)}</span><span class="d">${kDat(p.am)}</span></a>`).join('')
+    + kkFuss([o.liste.length > 8 ? `<button type="button" class="kklink" data-planalle>${PLAENE_ALLE ? 'Weniger zeigen' : `Alle ${o.liste.length} zeigen`}</button>` : '']); }
 // Seltene Ablage-Aktionen stehen unten in der Kachel (Kopf hat nur «Öffnen»): mit Ordner «Ins Archiv verschieben», ohne Ordner «Kundenordner anlegen»
 const ordHaupt = o => (o.liste || []).filter(x => !x.objekt_id); // Kundenordner ohne Objektordner (2026-12-11)
 function ordnerKnoepfe(k){ const o = ORDNER_K[k.id]; if(!o || o.laedt) return []; if(!GOOGLE_OK) return [`<button type="button" class="kklink" data-gverb="1">Google verbinden</button>`];
@@ -2039,6 +2050,8 @@ function kundeDetail(k){
     const doks = DOKU_PRO_KUNDE[k.id];
     const karteH = karteKachel(k);   // zuerst: «Öffnen» nur, wenn die Adresse auf der Karte gefunden wurde
     T.push(kachel('Grundstück', kkKopf(null, karteBereit(k) ? `data-karte="${k.id}"` : null), karteH));
+    const nPl = PLAENE_K[k.id]?.liste?.length || 0;
+    T.push(kachel(`Pläne${nPl ? ` <small>${nPl}</small>` : ''}`, '', plaeneKachel(k)));
     T.push(kachel('Ablage (Drive)', kkKopf(null, KK_ZIEL.Ablage), ordnerKachel(k) + kkFuss(ordnerKnoepfe(k))));
     T.push(kachel(`Doku-Tool${doks && doks.length ? ` <small>${doks.length}</small>` : ''}`, kkKopf(`data-dokneu="${k.id}"`, null),
       dokKachel(k) + kkFuss([doks && doks.length > 8 ? `<button type="button" class="kklink" data-dokalle>${DOK_ALLE ? 'Weniger zeigen' : `Alle ${doks.length} zeigen`}</button>` : ''])));

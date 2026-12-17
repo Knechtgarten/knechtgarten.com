@@ -621,8 +621,39 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     await ladeSichtbarkeit(); if(!sicht.rechte || sicht.rechte.admin || !offerteId) return;
     const { data } = await KG._sb.from('offerte').select('erstellt_von').eq('id', offerteId).maybeSingle();
     if(data && KG.darfBei('offerten', 'offerten', 'bearbeiten', data.erstellt_von) === false)
-      KG.nurLesen('Diese Offerte kannst du nur ansehen – Änderungen werden nicht gespeichert.');
+      KG.nurAnsehen('Diese Offerte kannst du nur ansehen.');
   };
+  // Offerte nur ansehen (2026-12-17): Felder und Aktionen aus, nichts wird gespeichert. Am Handy immer, am Computer ohne Recht «Bearbeiten».
+  const istHandy = () => matchMedia('(max-width:760px)').matches || (Math.min(innerWidth, innerHeight) < 620 && matchMedia('(pointer:coarse)').matches);
+  KG.istHandy = istHandy;
+  const OFF_SEITE = /\/tool-a(2-allgemein|3-artikel|-alt)?-live-v1/.test(location.pathname);
+  let ansehen = false;
+  if(OFF_SEITE){ // vor dem Anlegen des Datenbank-Clients einhängen
+    const echt = window.fetch.bind(window);
+    window.fetch = (u, o) => {
+      const adr = String((u && u.url) || u), art = String((o && o.method) || (u && u.method) || 'GET').toUpperCase();
+      if(ansehen && art !== 'GET' && art !== 'HEAD' && /\/rest\/v1\/(offerte|easy_|kunde)/.test(adr)){
+        const kopf = new Headers((o && o.headers) || (u && u.headers) || {}), einzeln = /pgrst\.object/.test(kopf.get('Accept') || '');
+        return Promise.resolve(new Response(einzeln ? '{}' : '[]', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return echt(u, o);
+    };
+  }
+  KG.nurAnsehen = text => {
+    ansehen = true; document.documentElement.classList.add('kg-ansehen');
+    if(!document.getElementById('kg-ansehen-css')){
+      const st = document.createElement('style'); st.id = 'kg-ansehen-css';
+      st.textContent = `html.kg-ansehen :is(input,select,textarea,[contenteditable=true],.cbetrag-val):not(.dokSuche):not([data-kg-suche]):not(#loginwrap *):not(#loginWrap *){pointer-events:none}
+html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:none!important}`;
+      document.head.appendChild(st);
+    }
+    KG.nurLesen(text);
+  };
+  if(OFF_SEITE && istHandy()){
+    ansehen = true;
+    const los = () => KG.nurAnsehen('Am Handy nur ansehen. Ändern geht am Computer.');
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
+  }
   // Vorschau «Ansicht als Gruppe» (zum Prüfen, z. B. in der Konsole): KG.rechteVorschau('<gruppe-id>')
   KG.rechteVorschau = async gruppeId => {
     await ladeSichtbarkeit();
