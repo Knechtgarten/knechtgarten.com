@@ -248,7 +248,7 @@ async function ordner(k){
 // ---------------------------------------------------------------------------
 const FB = 'pflege-fotos', fVor = p => String(p || '').replace(/\.jpg$/, '_t.jpg');
 const FZP = [['vorher', 'Situation vorher', 'Vorher'], ['bau', 'Bauablauf', 'Bauablauf'], ['fertig', 'Fertiggestellt', 'Fertig']];
-const G = { offen: false, k: null, fotos: [], kats: [], url: {}, f: '', sel: new Set(), lb: null, buero: null, hoch: 0, zp: 'fertig' };
+const G = { offen: false, k: null, fotos: [], kats: [], url: {}, f: '', sel: new Set(), lb: null, ich: null, hoch: 0, zp: 'fertig' };
 const gThemen = () => G.kats.filter(c => !/garten/i.test(c.name));
 const gTh = f => (f.kats || []).filter(id => gThemen().some(c => c.id === id));
 const gDat = v => { if(!v) return ''; const [y, m, d] = String(v).slice(0, 10).split('-'); return `${+d}.${+m}.${y.slice(2)}`; };
@@ -259,10 +259,9 @@ async function galOeffnen(k){
   Object.assign(G, { offen: true, k, fotos: null, f: '', sel: new Set(), lb: null });
   let el = $('gal'); if(!el){ el = document.createElement('div'); el.id = 'gal'; el.className = 'gal'; document.body.appendChild(el); }
   el.classList.remove('hidden'); history.pushState({ ...(history.state || {}), gal: 1 }, ''); galZeichne();
-  if(G.buero === null) Promise.all([['offerten', 'kunden'], ['pflege', 'kunden'], ['pflege', 'jahresplan'], ['plan', 'einsaetze']].map(([t, b]) => sb.rpc('recht_darf', { p_tool: t, p_bereich: b, p_aktion: 'bearbeiten' }).then(r => r.data === true, () => false)))
-    .then(l => { G.buero = l.some(Boolean); });
+  if(!G.ich) G.ich = (await sb.auth.getSession()).data.session?.user.id;
   if(!G.kats.length){ const { data } = await sb.from('pflege_kategorie').select('id,name,farbe,reihenfolge').order('reihenfolge'); G.kats = data || []; }
-  const { data: fo, error } = await sb.from('pflege_foto').select('id,storage_pfad,beschriftung,aufgenommen_am,zeitpunkt').eq('kunde_id', k.id).order('aufgenommen_am', { ascending: false });
+  const { data: fo, error } = await sb.from('pflege_foto').select('id,storage_pfad,beschriftung,aufgenommen_am,zeitpunkt,erstellt_von,erstellt_am').eq('kunde_id', k.id).order('aufgenommen_am', { ascending: false });
   if(error){ toast(error.message, true); G.fotos = []; return galZeichne(); }
   const ids = (fo || []).map(f => f.id); let fk = [];
   for(let i = 0; i < ids.length; i += 200){ const { data } = await sb.from('pflege_foto_kategorie').select('foto_id,kategorie_id').in('foto_id', ids.slice(i, i + 200)); fk = fk.concat(data || []); }
@@ -278,29 +277,29 @@ function galZeichne(){
   const chips = [['', 'Alle'], ...FZP.map(z => [z[0], z[2]]), ['allg', 'Allgemein'], ...gThemen().map(c => [c.id, c.name])];
   const jahre = [...new Set(l.map(f => String(f.aufgenommen_am || '').slice(0, 4)))].sort().reverse();
   const gr = []; jahre.forEach(j => FZP.slice().reverse().forEach(z => { const it = l.filter(f => String(f.aufgenommen_am || '').startsWith(j) && f.zeitpunkt === z[0]); if(it.length) gr.push([`${j} · ${z[1]}`, it]); }));
-  const st = test => { const s = G.fotos.filter(f => G.sel.has(f.id)), c = s.filter(test).length; return c === s.length ? 'true' : c ? 'mixed' : 'false'; };
   const lbF = G.lb && G.fotos?.find(f => f.id === G.lb), lbI = lbF ? l.indexOf(lbF) : -1;
-  el.innerHTML = `<div class="galk">${auswahl ? `<button type="button" data-gkeine>${IC.x}</button><b>${gAnz(n)} ändern</b>`
+  el.innerHTML = `<div class="galk">${auswahl ? `<button type="button" data-gkeine>${IC.x}</button><b>${gAnz(n)} ausgewählt</b>`
       : `<button type="button" data-gzu>${IC.zurueck}</button><b>${esc(nameVon(G.k))} · Fotos${G.fotos ? ` <small>${G.fotos.length}</small>` : ''}</b><button type="button" data-ggal aria-label="Aus der Galerie">${IC.bild}</button><button type="button" class="cam" data-gcam aria-label="Foto aufnehmen">${IC.cam}</button>`}</div>
     <div class="galf${auswahl ? ' aus' : ''}">${chips.map(([v, t]) => `<button type="button" data-gf="${v}" aria-pressed="${G.f === v}">${esc(t)}</button>`).join('')}</div>
     <div class="gall">${G.hoch ? `<div class="galinfo">${gAnz(G.hoch)} ${G.hoch === 1 ? 'wird' : 'werden'} hochgeladen …</div>` : ''}
       ${!G.fotos ? '<div class="leer">Lädt …</div>' : gr.map(([t, it]) => `<h3>${t} <small>${it.length}</small></h3><div class="galg">${it.map(f => `<button type="button" class="gt${G.sel.has(f.id) ? ' an' : ''}" data-gid="${f.id}">${G.url[fVor(f.storage_pfad)] ? `<img alt="" loading="lazy" src="${esc(G.url[fVor(f.storage_pfad)])}">` : ''}${gTh(f).length ? `<span class="gdots">${gTh(f).map(id => `<i style="background:${esc(G.kats.find(c => c.id === id)?.farbe || '#8B9097')}"></i>`).join('')}</span>` : ''}${auswahl ? `<span class="gck">${IC.check}</span>` : ''}</button>`).join('')}</div>`).join('')
         || `<div class="leer">${G.fotos.length ? 'Keine Fotos für diese Auswahl.' : 'Noch keine Fotos. Oben rechts mit der Kamera aufnehmen.'}</div>`}
-      ${G.fotos && G.fotos.length && !auswahl ? '<div class="galtipp">Lange drücken, um Fotos auszuwählen und zu ändern.</div>' : ''}</div>
-    ${auswahl ? `<div class="galb">${G.buero ? `<span class="gl">Thema</span><div class="gseg"><button type="button" data-gth="-" aria-pressed="${st(f => !gTh(f).length)}">${IC.check}Allgemein</button>${gThemen().map(c => `<button type="button" data-gth="${c.id}" aria-pressed="${st(f => gTh(f).includes(c.id))}">${IC.check}${esc(c.name)}</button>`).join('')}</div>
-      <span class="gl">Zeitpunkt</span><div class="gseg">${FZP.map(z => `<button type="button" data-gzp="${z[0]}" aria-pressed="${st(f => f.zeitpunkt === z[0])}">${IC.check}${z[2]}</button>`).join('')}</div>
-      <button type="button" class="gdel" data-gdel>${IC.trash}${gAnz(n)} löschen</button>` : '<span class="gl" style="text-transform:none;letter-spacing:0">Ändern und Löschen kann nur das Büro.</span>'}</div>` : ''}
+      ${!auswahl && G.fotos && G.fotos.some(gEigen) ? '<div class="galtipp">Foto von heute löschen: lange drücken.</div>' : ''}</div>
+    ${auswahl ? `<div class="galb"><button type="button" class="gdel" data-gdel>${IC.trash}${gAnz(n)} löschen</button></div>` : ''}
     ${lbF ? `<div class="glb"><img alt="" src="${esc(G.url[lbF.storage_pfad] || G.url[fVor(lbF.storage_pfad)] || '')}"><button type="button" class="glbx" data-glbzu aria-label="Schliessen">${IC.x}</button>
       <div class="glbt">${gDat(lbF.aufgenommen_am)} · ${FZP.find(z => z[0] === lbF.zeitpunkt)?.[1] || ''} · ${gTh(lbF).map(id => esc(G.kats.find(c => c.id === id)?.name || '')).join(', ') || 'Allgemein'}${lbI >= 0 ? `<span>${lbI + 1} / ${l.length}</span>` : ''}</div></div>` : ''}`;
   const ll = el.querySelector('.gall'); if(ll) ll.scrollTop = sc;
 }
 async function gGross(id){ G.lb = id; if(!history.state?.lb) history.pushState({ ...(history.state || {}), lb: 1 }, ''); galZeichne();
   const f = G.fotos.find(x => x.id === id); if(f && !G.url[f.storage_pfad]){ await gUrls([f.storage_pfad]); if(G.lb === id) galZeichne(); } }
+// Am Handy nur eigene Fotos vom selben Tag löschen (z. B. verwackelt); ordnen und löschen sonst am Computer
+const gEigen = f => !!f && !!G.ich && f.erstellt_von === G.ich && !!f.erstellt_am && new Date(f.erstellt_am).toDateString() === new Date().toDateString();
+const gNur = () => toast('Am Handy kannst du nur eigene Fotos von heute löschen. Alles andere geht am Computer.');
 function gBlaettern(d){ const l = gListe(), i = l.findIndex(f => f.id === G.lb) + d; if(l[i]){ G.lb = l[i].id; galZeichne(); gGross(l[i].id); } }
 // Langes Drücken = Auswahl beginnen; danach Tippen = an-/abwählen
 let gDruck = null, gLang = false;
 document.addEventListener('pointerdown', e => { const t = e.target.closest('#gal [data-gid]'); if(!t || G.sel.size) return; gLang = false;
-  const x = e.clientX, y = e.clientY; gDruck = { x, y, t: setTimeout(() => { gLang = true; G.sel.add(t.dataset.gid); navigator.vibrate?.(30); galZeichne(); }, 500) }; });
+  const x = e.clientX, y = e.clientY; gDruck = { x, y, t: setTimeout(() => { gLang = true; if(!gEigen(G.fotos.find(f => f.id === t.dataset.gid))) return gNur(); G.sel.add(t.dataset.gid); navigator.vibrate?.(30); galZeichne(); }, 500) }; });
 document.addEventListener('pointermove', e => { if(gDruck && Math.hypot(e.clientX - gDruck.x, e.clientY - gDruck.y) > 10){ clearTimeout(gDruck.t); gDruck = null; } });
 ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { if(gDruck){ clearTimeout(gDruck.t); gDruck = null; } }));
 document.addEventListener('contextmenu', e => { if(e.target.closest('#gal [data-gid]')) e.preventDefault(); });
@@ -318,19 +317,8 @@ document.addEventListener('click', async e => {
   if('ggal' in d) return $('gInG').click();
   if(d.gf != null){ G.f = d.gf; return galZeichne(); }
   if('gkeine' in d){ G.sel.clear(); return galZeichne(); }
-  if(d.gid){ if(gLang){ gLang = false; return; } if(G.sel.size){ G.sel.has(d.gid) ? G.sel.delete(d.gid) : G.sel.add(d.gid); return galZeichne(); } return gGross(d.gid); }
+  if(d.gid){ if(gLang){ gLang = false; return; } if(G.sel.size){ if(!gEigen(G.fotos.find(f => f.id === d.gid))) return gNur(); G.sel.has(d.gid) ? G.sel.delete(d.gid) : G.sel.add(d.gid); return galZeichne(); } return gGross(d.gid); }
   const fs = (G.fotos || []).filter(f => G.sel.has(f.id)); if(!fs.length) return;
-  if(d.gth){ const th = d.gth;
-    if(th === '-'){ const ids = gThemen().map(c => c.id), betr = fs.filter(f => gTh(f).length); if(!betr.length) return;
-      const { error } = await sb.from('pflege_foto_kategorie').delete().in('foto_id', betr.map(f => f.id)).in('kategorie_id', ids); if(error) return toast(error.message, true);
-      betr.forEach(f => { f.kats = f.kats.filter(id => !ids.includes(id)); }); toast(`Thema bei ${gAnz(betr.length)} auf «Allgemein» gesetzt.`); return galZeichne(); }
-    const name = G.kats.find(c => c.id === th)?.name || '';
-    if(fs.every(f => gTh(f).includes(th))){ const { error } = await sb.from('pflege_foto_kategorie').delete().in('foto_id', fs.map(f => f.id)).eq('kategorie_id', th); if(error) return toast(error.message, true);
-      fs.forEach(f => { f.kats = f.kats.filter(id => id !== th); }); toast(`«${name}» bei ${gAnz(fs.length)} entfernt.`); return galZeichne(); }
-    const neu = fs.filter(f => !f.kats.includes(th)); const { error } = await sb.from('pflege_foto_kategorie').insert(neu.map(f => ({ foto_id: f.id, kategorie_id: th }))); if(error) return toast(error.message, true);
-    neu.forEach(f => f.kats.push(th)); toast(`«${name}» bei ${gAnz(fs.length)} gesetzt.`); return galZeichne(); }
-  if(d.gzp){ const { error } = await sb.from('pflege_foto').update({ zeitpunkt: d.gzp }).in('id', fs.map(f => f.id)); if(error) return toast(error.message, true);
-    fs.forEach(f => { f.zeitpunkt = d.gzp; }); toast(`Zeitpunkt bei ${gAnz(fs.length)} auf «${FZP.find(z => z[0] === d.gzp)[1]}» geändert.`); return galZeichne(); }
   if('gdel' in d){ if(!confirm(`${gAnz(fs.length)} endgültig löschen? Das kann nicht rückgängig gemacht werden.`)) return;
     const { error: se } = await sb.storage.from(FB).remove(fs.flatMap(f => [f.storage_pfad, fVor(f.storage_pfad)])); if(se) return toast(se.message, true);
     const { error } = await sb.from('pflege_foto').delete().in('id', fs.map(f => f.id)); if(error) return toast(error.message, true);
@@ -365,7 +353,7 @@ async function gHoch(bilder, zp, kats){
       const up = await Promise.all([sb.storage.from(FB).upload(pfad, gross, { contentType: 'image/jpeg' }), sb.storage.from(FB).upload(fVor(pfad), klein, { contentType: 'image/jpeg' })]);
       const ue = up.find(x => x.error); if(ue) throw ue.error;
       const auf = d.lastModified && d.lastModified < Date.now() ? new Date(d.lastModified).toISOString() : new Date().toISOString();
-      const { data, error } = await sb.from('pflege_foto').insert({ id, kunde_id: k.id, storage_pfad: pfad, aufgenommen_am: auf, erstellt_von: ich, zeitpunkt: zp }).select('id,storage_pfad,beschriftung,aufgenommen_am,zeitpunkt').single();
+      const { data, error } = await sb.from('pflege_foto').insert({ id, kunde_id: k.id, storage_pfad: pfad, aufgenommen_am: auf, erstellt_von: ich, zeitpunkt: zp }).select('id,storage_pfad,beschriftung,aufgenommen_am,zeitpunkt,erstellt_von,erstellt_am').single();
       if(error){ await sb.storage.from(FB).remove([pfad, fVor(pfad)]); throw error; }
       if(kats.length){ const { error: e2 } = await sb.from('pflege_foto_kategorie').insert(kats.map(kid => ({ foto_id: id, kategorie_id: kid }))); if(e2) toast(e2.message, true); }
       if(G.k === k && G.fotos){ G.fotos.unshift({ ...data, kats: kats.slice() }); G.fotos.sort((a, b) => String(b.aufgenommen_am).localeCompare(String(a.aufgenommen_am))); }
