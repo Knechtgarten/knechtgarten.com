@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=158"></script>
+<script src="/kg-stil.js?v=159"></script>
 <script>/* Handy: eigene Kontakte-Ansicht (ausser mit ?voll=1 oder einem anderen Modus) */ if((matchMedia("(max-width:760px)").matches || screen.width <= 760) && !/[?&](voll|modus)=/.test(location.search)) location.replace("kontakte-handy-live-v1.html");</script>
 <script src="/kg-doku.js?v=10"></script>
 <script src="/kg-kundenordner.js?v=14"></script>
@@ -2925,6 +2925,9 @@ const maHatMk = (b, schl) => { const m = MA.merkmale.find(x => x.schluessel === 
 const maLogin = b => b.ist_temporaer ? 'temporär' : b.ist_platzhalter ? 'ohne Login' : !b.rolle ? 'wartet' : b.aktiv === false ? 'gesperrt' : 'aktiv';
 const MA_PW = 'autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other"';
 async function maLaden(){
+  // Gratis-Google-Konten: wer eines hat, und ob die Nutzerverwaltung verbunden ist (einmal pro Sitzung)
+  const { data: go } = await sb.from('benutzer_google').select('benutzer_id,passwort_am'); MA.google = Object.fromEntries((go || []).map(x => [x.benutzer_id, x]));
+  if(MA.googleAn === undefined) MA.googleAn = !!(await sb.functions.invoke('google-konten', { body: { aktion: 'status' } }).catch(() => ({}))).data?.verbunden;
   const [b, g, pp, pg, mk, bm, z] = await Promise.all([
     sb.from('benutzer').select('id,archiviert_am,email,anzeigename,rolle,aktiv,ist_platzhalter,ist_temporaer,pflege_zustaendig,recht_gruppe_id,erstellt_am,strasse,plz_ort,telefon,geburtsdatum,eintritt,pensum,notfallkontakt,notizen,name_dokumente,mail_dokumente,ahv_nr,kleider'),
     sb.from('recht_gruppe').select('id,name,schluessel,bereich,sortierung,ist_admin').order('sortierung'),
@@ -3035,14 +3038,20 @@ async function maZugangAufruf(body){
   if(error || data?.error){ showToast(data?.error || friendlyError(error), true); return null; }
   return data;
 }
+// vorname.nachname@knechtgarten.ch aus dem vollen Namen (ä → ae, é → e)
+function maGoogleAdresse(b){
+  const t = maName(b).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).map(x => x.replace(/[^a-z0-9-]/g, '')).filter(Boolean);
+  return t.length < 2 ? '' : `${t[0]}.${t.slice(1).join('-')}@knechtgarten.ch`;
+}
 function maLinkHtml(b){
   const link = MA.link[b.id]; if(!link) return '';
   const name = maName(b).split(' ')[0], text = b.ist_temporaer
     ? `Hallo ${name}, mit diesem Link siehst du deine Einsätze bei Knechtgarten (einfach öffnen, kein Passwort nötig): ${link}`
+    : MA.google?.[b.id] ? `Hallo ${name}\n\nHier ist dein Zugang zu den Knechtgarten-Tools.\n\n1. Link öffnen und ein Passwort wählen\n2. «Fingerabdruck einrichten» antippen\n\nDein Konto: ${b.email}\nDer Link gilt 7 Tage:\n${link}`
     : `Hallo ${name}, hier ist dein Zugang zu den Knechtgarten-Tools. Dein Benutzername ist deine E-Mail ${b.email || ''}. Link öffnen und ein Passwort wählen (gilt 7 Tage): ${link}`;
   const tel = String(b.telefon || '').replace(/[^\d+]/g, '').replace(/^0/, '41').replace(/^\+/, '');
   return `<div class="malink"><input type="text" readonly value="${escHtml(link)}" id="maLinkIn"><button type="button" class="kklink" id="maLinkCp">Kopieren</button>
-    ${!b.ist_temporaer && b.email ? `<a class="kklink" href="mailto:${encodeURIComponent(b.email)}?subject=${encodeURIComponent('Dein Zugang zu den Knechtgarten-Tools')}&body=${encodeURIComponent(text)}">Per E-Mail</a>` : ''}
+    ${!b.ist_temporaer && b.email && !MA.google?.[b.id] ? `<a class="kklink" href="mailto:${encodeURIComponent(b.email)}?subject=${encodeURIComponent('Dein Zugang zu den Knechtgarten-Tools')}&body=${encodeURIComponent(text)}">Per E-Mail</a>` : ''}
     <a class="kklink" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(text)}">Per WhatsApp</a></div>`;
 }
 function maFarbwahl(p){
@@ -3060,7 +3069,7 @@ function maDetail(b){
   const p = maPP(b.id), lg = maLogin(b), T = [];
   const f = (feld, label, typ = 'text', voll, ph) => `<label${voll ? ' class="voll"' : ''}>${label}<input type="${typ}" data-mab="${feld}" value="${escHtml(b[feld] || '')}"${ph ? ` placeholder="${escHtml(ph)}"` : ''} ${MA_PW}></label>`;
   // Voller Name und E-Mail gelten für Dokumente (Doku-Tools); leer = Name bzw. Login-Mail @knechtgarten.ch
-  const loginMail = /@knechtgarten\.ch$/i.test(b.email || '') ? b.email : '';
+  const loginMail = /@knechtgarten\.ch$/i.test(b.email || '') && !MA.google?.[b.id] ? b.email : ''; // Gratis-Google-Konten haben kein Postfach
   // Adresse & Kontakt: gleich wie bei Kunden und Lieferanten (Anzeige), «Bearbeiten» zeigt die Felder (2026-12-02)
   const mail = b.mail_dokumente || loginMail;
   T.push(kachel('Adresse &amp; Kontakt', `<button type="button" class="kklink" data-maedit>${MA.edit === b.id ? 'Fertig' : 'Bearbeiten'}</button>`, (MA.edit === b.id
@@ -3085,7 +3094,8 @@ function maDetail(b){
   const gOpts = MA.gruppen.filter(g => IST_ADMIN || !admG(g) || g.id === b.recht_gruppe_id).map(g => `<option value="${g.id}"${g.id === b.recht_gruppe_id ? ' selected' : ''}>${escHtml(g.name)}</option>`).join('');
   const knopf = (a, t) => `<button type="button" class="kklink" data-zug="${a}">${t}</button>`;
   const links = b.ist_temporaer ? knopf('link-neu', 'Neuer Link') + knopf('sperren', 'Link sperren')
-    : gesperrt ? '' : b.ist_platzhalter ? knopf('login-einrichten', 'Login einrichten') : b.rolle ? knopf('login-einrichten', 'Neuer Einrichtungs-Link') : '';
+    : gesperrt ? '' : (MA.googleAn && !istAdm && !MA.google?.[b.id] && (b.ist_platzhalter || !/@knechtgarten\.ch$/i.test(b.email || '')) ? knopf('google', 'Google-Konto erstellen') : '')
+      + (b.ist_platzhalter ? knopf('login-einrichten', 'Login einrichten') : b.rolle ? knopf('login-einrichten', 'Neuer Einrichtungs-Link') : '');
   const zN = MA.zust[b.id] || 0, ziele = MA.personen.filter(x => x.id !== b.id && x.pflege_zustaendig && x.aktiv !== false && (x.rolle || x.ist_platzhalter));
   // Merkmale (Projektleiter, Vorarbeiter, Lernende … für Doku-Tools, Listen, Planer) gehören zur Rolle; die Gruppe schlägt sie vor
   const hat = new Set(MA.bm.filter(x => x.benutzer_id === b.id).map(x => x.merkmal_id));
@@ -3392,6 +3402,16 @@ function maBinden(b, p){
     showToast(`${data} Zuständigkeiten an ${maName(MA.personen.find(x => x.id === an))} übertragen.`); await maLaden(); maZeichnen(); });
   d.querySelectorAll('[data-zug]').forEach(bt => bt.addEventListener('click', async () => { const a = bt.dataset.zug;
     if(a === 'sperren' && !await confirmDialog(`Link von ${maName(b)} sperren? Der Zugang funktioniert danach nicht mehr, bis du einen neuen Link erstellst.`)) return;
+    if(a === 'google'){
+      const mail = maGoogleAdresse(b); if(!mail) return showToast('Bitte zuerst den vollen Namen erfassen.', true);
+      if(!await confirmDialog(`Gratis-Google-Konto ${mail} für ${maName(b)} erstellen? Das ist danach die Anmeldung im Tool.`)) return;
+      bt.disabled = true;
+      const { data, error } = await sb.functions.invoke('google-konten', { body: { aktion: 'erstellen', id: b.id, email: mail, basis: location.origin } });
+      let fehler = data?.error; if(error && error.context?.json) fehler = (await error.context.json().catch(() => null))?.error;
+      bt.disabled = false;
+      if(error || fehler) return showToast(fehler || friendlyError(error), true);
+      MA.link[b.id] = data.link; await maLaden(); maZeichnen(); return showToast('Google-Konto erstellt. Jetzt den Link per WhatsApp schicken.');
+    }
     // Login einrichten: E-Mail direkt aus dem Feld (auch wenn noch nicht gespeichert)
     const mailFeld = d.querySelector('[data-mab="email"]'), email = (mailFeld ? mailFeld.value : b.email || '').trim().toLowerCase();
     if((a === 'einladen' || a === 'login-einrichten') && b.ist_platzhalter && !email.includes('@')) return showToast('Bitte zuerst die E-Mail erfassen – sie wird der Benutzername.', true);
