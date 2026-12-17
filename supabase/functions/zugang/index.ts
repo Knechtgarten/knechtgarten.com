@@ -51,10 +51,10 @@ Deno.serve(async (req) => {
       const { data: e } = await sb.from('benutzer_einrichtung').select('benutzer_id,gueltig_bis').eq('token_hash', await sha256(String(token))).maybeSingle();
       if (!e) return json({ error: 'Dieser Link wurde schon benutzt oder gilt nicht mehr. Bitte im Büro einen neuen verlangen.' }, 403);
       if (new Date(e.gueltig_bis).getTime() < Date.now()) return json({ error: 'Dieser Link ist abgelaufen. Bitte im Büro einen neuen verlangen.' }, 403);
-      const { data: b } = await sb.from('benutzer').select('email,anzeigename,aktiv,rolle,recht_gruppe_id').eq('id', e.benutzer_id).maybeSingle();
+      const { data: b } = await sb.from('benutzer').select('email,anzeigename,aktiv,rolle,recht_gruppe_id,film_sprache').eq('id', e.benutzer_id).maybeSingle();
       if (!b || b.aktiv === false) return json({ error: 'Dieser Zugang ist gesperrt. Bitte im Büro melden.' }, 403);
       const direkt = await istDirekt(b);
-      if (aktion === 'info' && direkt) return json({ ok: true, name: b.anzeigename || '', direkt: true });
+      if (aktion === 'info' && direkt) return json({ ok: true, name: b.anzeigename || '', direkt: true, sprache: b.film_sprache || null });
       if (aktion === 'anmelden') {
         if (!direkt) return json({ error: 'Bitte ein Passwort wählen.' }, 400);
         // löschen = verbrauchen: nur wer die Zeile wirklich löscht, wird angemeldet
