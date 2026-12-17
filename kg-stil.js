@@ -87,6 +87,7 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     barcode: '<path d="M4 5v14M7.5 5v14M10 5v14M13.5 5v14M17 5v14M20 5v14"/>',   // Artikelstamm (Quelle Artikel)
     qr: '<rect x="3.5" y="3.5" width="6" height="6" rx="1"/><rect x="14.5" y="3.5" width="6" height="6" rx="1"/><rect x="3.5" y="14.5" width="6" height="6" rx="1"/><path d="M14.5 14.5h2.5v2.5M20.5 14.5v2M14.5 20.5h2M19 18.5v2h1.5"/>',   // QR-Code (Maschinen-Kleber)
     globus: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',   // Internet
+    whatsapp: '<path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21"/><path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>',   // Mails
     gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>'
   };
@@ -279,6 +280,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // Einstellungs-Kacheln ohne eigenes Tool: Verwaltung = Regler, Anbindungen = Stecker (hellgrau)
     verwaltung: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     anbindung: '<path d="M9 3v4M15 3v4"/><path d="M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/>',
+    testphase: '<rect x="4.5" y="4" width="15" height="17" rx="1.5"/><path d="M9 4V2.8h6V4"/><path d="M8 10l1.3 1.3L11.6 9M8 15.5l1.3 1.3 2.3-2.3M14 10.3h2.5M14 15.8h2.5"/>',
     etiketten: '<path d="M3 12.5V4.5a1.5 1.5 0 0 1 1.5-1.5h8l8.5 8.5-9.5 9.5z"/><circle cx="8" cy="8" r="1.6"/>',
     versand: '<rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>',   // Versand › Mailvorlagen: Briefumschlag
     // Werkzeuge = grosser Schraubenschlüssel (grau); Doku-Tools = Dokument mit Zahnrad (Beere, noch ohne Seite / TOOLS-Eintrag)
@@ -323,7 +325,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // QR-Bestellung: Artikel per Lager-Kleber bestellen, Büro legt es über die Erweiterung in den Shop-Warenkorb (nur angebundene Shops)
     { k: 'qrbest', n: 'QR-Bestellung', url: 'qr-bestellung-live-v1.html', farbe: PAL.petrol[2], akzent: PAL.petrol[4], seiten: ['qr-bestellung-live-v1'] },
     { k: 'verw', n: 'Einstellungen', url: 'einstellungen-uebersicht-live-v1.html', farbe: '#FFFFFF', akzent: PAL.grau[3], admin: true,
-      seiten: ['einstellungen-uebersicht-live-v1', 'handy-ansichten-live-v1', 'verwaltung-live-v1', 'tools-live-v1', 'mailassistent-verwaltung-live-v1', 'dokumentensuche-verwaltung-live-v1', 'zoll-live-v1', 'etiketten-live-v1', 'pflege-kategorien-live-v1', 'projekt-einstellungen-live-v1', 'zeit-einstellungen-live-v1', 'versand-live-v1'] }
+      seiten: ['einstellungen-uebersicht-live-v1', 'handy-ansichten-live-v1', 'verwaltung-live-v1', 'tools-live-v1', 'mailassistent-verwaltung-live-v1', 'dokumentensuche-verwaltung-live-v1', 'zoll-live-v1', 'etiketten-live-v1', 'pflege-kategorien-live-v1', 'projekt-einstellungen-live-v1', 'zeit-einstellungen-live-v1', 'testphase-live-v1', 'versand-live-v1'] }
   ];
   KG.tools = TOOLS;
   KG.toolIcons = TI;
@@ -637,6 +639,22 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Testphase bis 10.1.2027: alle ausser Büro üben mit Zeit, Fotos und Reservationen (Datenbank: testphase_ich). Danach immer false, kann dann weg.
   KG.testphase = async () => { if(Date.now() >= new Date('2027-01-11T00:00:00+01:00').getTime()) return false; await ladeSichtbarkeit(); return !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle); };
   KG.testText = t => `<p style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#D6E7F4;color:#323E4E;font-size:14px;line-height:1.4"><b>Testphase:</b> ${t}</p>`;
+  // Testphase: Lebenszeichen alle 20 s, solange jemand das Tool wirklich benutzt (Übersicht testphase-live-v1.html). Büro wird nicht gezählt. Nach dem 11.1.2027 löschen.
+  (() => {
+    if(window !== window.top || Date.now() >= new Date('2027-01-11T00:00:00+01:00').getTime()) return;
+    let benutzt = Date.now(), zaehlt = false, uhr = null;
+    const s = (location.pathname.split('/').pop() || 'index').replace(/\.html?$/, '');
+    const puls = async () => {
+      if(document.hidden || Date.now() - benutzt > 120000) return;
+      try {
+        if(!zaehlt){ const ja = await KG.testphase(); if(!sicht || !sicht.rolle) return; if(!ja){ clearInterval(uhr); return; } zaehlt = true; }
+        await KG._sb.rpc('testphase_puls', { p_tool: s.startsWith('anleitung') ? 'film' : (TOOLS.find(t => t.seiten.includes(s)) || {}).k || '', p_handy: istHandy() });
+      } catch(e){}
+    };
+    ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(a => addEventListener(a, () => { benutzt = Date.now(); }, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', () => { if(!document.hidden){ benutzt = Date.now(); puls(); } });
+    uhr = setInterval(puls, 20000); setTimeout(puls, 2500);
+  })();
   const OFF_SEITE = /\/tool-a(2-allgemein|3-artikel|-alt)?-live-v1/.test(location.pathname);
   let ansehen = false, nurHandy = false;
   if(OFF_SEITE){ // vor dem Anlegen des Datenbank-Clients einhängen
