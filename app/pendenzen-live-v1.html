@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
 <script src="/kg-stil.js?v=149"></script>
-<script src="/kg-nachfassen.js?v=1"></script>
+<script src="/kg-nachfassen.js?v=2"></script>
 <script src="/kg-doku.js?v=10"></script>
 <script src="/kg-kundenordner.js?v=14"></script>
 <title>Pendenzen – Knechtgarten</title>
@@ -416,7 +416,9 @@ body.ohnelisten [data-set]{display:none;}
 #nfDlg .nfz{display:flex;flex-wrap:wrap;align-items:center;gap:10px;} #nfDlg .nfz .sp{flex:1;} #nfDlg .nffeld .gr{flex:1;min-width:180px;} #nfDlg .nfschon{justify-content:space-between;background:#F5F7F9;border-radius:8px;padding:8px 10px;font-size:13px;}
 #nfDlg input[type=email],#nfDlg input[type=date]{height:34px;border:1px solid #D5DBE1;border-radius:8px;padding:0 10px;font:inherit;font-size:13.5px;box-sizing:border-box;} #nfDlg [hidden]{display:none !important;} #nfDlg .seg{align-self:flex-start;}
 #nfDlg textarea{border:1px solid #D5DBE1;border-radius:8px;padding:10px;font:inherit;font-size:13.5px;line-height:1.5;resize:vertical;box-sizing:border-box;width:100%;color:#232B35;}
-#nfDlg .nfneu{all:unset;cursor:pointer;font-size:12px;color:#4C5C70;text-decoration:underline;align-self:flex-start;}
+#nfDlg #nfIn{display:flex;flex-direction:column;gap:12px;} #nfDlg .nfbalken{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;font-size:14px;color:#323E4E;background:#F5F7F9;} #nfDlg .nfbalken b{flex:1;font-weight:600;} #nfDlg .nfbalken span{display:inline-flex;color:#8B9097;}
+#nfDlg button.nfbalken{cursor:pointer;border:1px solid #D5DBE1;border-radius:8px;} #nfDlg button.nfbalken:hover{background:#D6E7F4;border-color:#9DC2DF;} #nfDlg button.nfbalken:focus-visible{outline:2px solid #9DC2DF;}
+#nfDlg .nfmail{border:1px solid #D5DBE1;border-radius:8px;overflow:hidden;} #nfDlg .nfm{display:flex;flex-direction:column;gap:14px;padding:14px;} #nfDlg .nfan{font-size:13px;color:#6B7079;overflow-wrap:anywhere;}
 .erinn{all:unset;box-sizing:border-box;background:#fff;border-radius:6px;height:30px;display:flex;align-items:center;gap:6px;padding:0 6px;cursor:pointer;border:1px dashed #C9CFD5;flex:none;}
 .erinn:hover{border-color:var(--primary);}
 .erinn .ty{width:21px;height:21px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex:none;}
@@ -2164,64 +2166,48 @@ async function nachfassSetzen(p, art){ p.nachgefasst_art = art; p.nachgefasst_am
   return upd('pendenz', p.id, { nachgefasst_am: p.nachgefasst_am, nachgefasst_art: art }); }
 async function nachfassFenster(p){
   document.getElementById('nfDlg')?.remove();
-  const [{ data: k }, { data: os }, { data: tv }] = await Promise.all([
+  const [{ data: k }, { data: tv }] = await Promise.all([
     p.kunde_id ? sb.from('kunde').select('id,name,vorname,nachname,anrede,per_du,kontaktdaten').eq('id', p.kunde_id).maybeSingle() : { data: null },
-    p.kunde_id ? sb.from('offerte').select('id,titel,datum,offertnummer,erstellt_am').eq('kunde_id', p.kunde_id).order('datum', { ascending: false, nullsFirst: false }).limit(20) : { data: [] },
     sb.from('app_einstellung').select('wert').eq('schluessel', 'nachfass_mail').maybeSingle()]);
-  const T = KGNachfassen.lies(tv?.wert), offs = os || [], mails = (k?.kontaktdaten?.emails || []).filter(m => /@/.test(m || '')), heute = isoTag(new Date());
+  const T = KGNachfassen.lies(tv?.wert), mails = (k?.kontaktdaten?.emails || []).filter(m => /@/.test(m || '')), heute = isoTag(new Date());
   const vn = String(k?.vorname || '').trim(), nn = String(k?.nachname || '').trim(), zwei = /\s(und|&)\s/i.test(vn);
-  // Titel fürs Mail: ohne «- Neubau», reine Offertentypen (KI, Easy …) nicht als Thema
-  const thema = o => { const t = String(o?.titel || '').replace(/\s*-\s*Neubau$/i, '').trim(); return /^(KI|Easy|Tagesrechner|Knecht|Test\b.*)$/i.test(t) ? '' : t; };
-  const tagVon = o => String(o?.datum || o?.erstellt_am || p.erstellt_am || '').slice(0, 10);
-  const o = { du: !!k?.per_du, paar: zwei, seit: tagVon(offs[0]), thema: thema(offs[0]), kontakt: '', kontaktAm: '', angebot: ['variante'], satz: '' };
-  let wer = zwei ? 'Frau und Herr' : ['Frau', 'Herr'].includes(k?.anrede) ? k.anrede : '', vonHand = false;
-  const anrede = () => o.du ? `Hallo ${vn || nn || k?.name || ''}`.trim() : nn ? `Guten Tag, ${wer || 'Frau/Herr'} ${nn}` : 'Guten Tag';
+  // zugestellt = Tag, an dem die Karte entstanden ist
+  const o = { du: !!k?.per_du, paar: zwei, seit: isoTag(new Date(p.erstellt_am)), kontakt: '', kontaktAm: '' };
+  const werFest = zwei ? 'Frau und Herr' : ['Frau', 'Herr'].includes(k?.anrede) ? k.anrede : ''; let wer = werFest;
+  const anrede = () => o.du ? `Hallo ${vn || nn || k?.name || ''}`.trim() : nn ? `Guten Tag, ${wer} ${nn}` : 'Guten Tag';
   const seg = (id, l, w, akt) => `<span class="seg vseg" id="${id}" role="group" aria-label="${l}">${w.map(([v, t]) => `<button type="button" data-w="${v}" aria-pressed="${akt(v)}">${t}</button>`).join('')}</span>`;
   const fertig = nachgefasst(p, listeById(p.liste_id));
   const w = document.createElement('div'); w.className = 'dbg oben'; w.id = 'nfDlg';
   w.innerHTML = `<div class="set vset" role="dialog" aria-label="Offerte nachfassen"><h2>Nachfassen: ${esc(p.titel)}<button class="kg-ibtn" data-bz aria-label="Schliessen">${K('x')}</button></h2>
     <div id="nfIn">
     ${fertig ? `<div class="nfz nfschon"><span>${nfText(p)}</span><button type="button" class="btn btn-ghost" data-nfoffen>Wieder auf offen</button></div>` : ''}
-    <label class="vfl">An<input type="email" id="nfAn" list="nfMails" value="${esc(mails[0] || '')}" placeholder="Mailadresse" autocomplete="off" data-lpignore="true"></label><datalist id="nfMails">${mails.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
-    <div class="nfz">${seg('nfDu', 'Du oder Sie', [[0, 'Sie'], [1, 'Du']], v => !!v === o.du)}${nn ? seg('nfWer', 'Anrede', ['Frau', 'Herr', 'Frau und Herr'].map(x => [x, x]), v => v === wer) : ''}</div>
-    ${offs.length > 1 ? `<label class="vfl">Welche Offerte<select id="nfOff">${offs.map((x, i) => `<option value="${i}">${esc([x.titel, x.datum && new Date(x.datum).toLocaleDateString('de-CH'), x.offertnummer].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>` : ''}
-    <div class="nfz nffeld"><label class="vfl gr">Titel im Mail<input type="text" id="nfThema" value="${esc(o.thema)}" placeholder="leer = nur «die Offerte»" autocomplete="off"></label><label class="vfl">Geschickt am<input type="date" id="nfSeit" max="${heute}" value="${esc(o.seit)}"></label></div>
-    <div class="vfl"><span>Letzter Kontakt</span><div class="nfz">${seg('nfKon', 'Letzter Kontakt', [['', 'Nur Offerte'], ['mail', 'Mail'], ['telefon', 'Telefon'], ['treffen', 'Treffen']], v => v === o.kontakt)}<input type="date" id="nfKonAm" max="${heute}" aria-label="Datum letzter Kontakt" hidden></div></div>
-    <div class="vfl"><span>Im Mail anbieten</span>${seg('nfAng', 'Im Mail anbieten', [['variante', 'Variante / Budget'], ['telefon', 'Telefonieren'], ['ort', 'Vor Ort besprechen']], v => o.angebot.includes(v))}</div>
-    <label class="vfl">Eigener Satz (freiwillig)<input type="text" id="nfSatz" autocomplete="off" placeholder="z. B. Für den Frühling müssten wir bald planen."></label>
-    <label class="vfl">Betreff<input type="text" id="nfBetr" autocomplete="off"></label>
-    <label class="vfl">Text<textarea id="nfTxt" rows="12"></textarea></label>
-    <button type="button" class="nfneu" id="nfNeu" hidden>Text aus den Angaben neu erstellen</button>
-    <div class="nfz nffuss">${fertig ? '' : '<button class="btn btn-ghost" data-nftel title="Ohne Mail zu «Nachgefasst»">Telefonisch nachgefasst</button>'}<span class="sp"></span><button class="btn btn-ghost" data-bz>Abbrechen</button><button class="btn btn-primary" id="nfOk">Entwurf in Gmail erstellen</button></div></div></div>`;
+    <button type="button" class="nfbalken" data-nftel>${A('telefon', 16)}<b>Telefonisch nachgefasst</b><span>${K('check', 15)}</span></button>
+    <section class="nfmail"><div class="nfbalken">${A('brief', 16)}<b>Per Mail nachfassen</b></div>
+      <div class="nfm">
+      ${mails.length > 1 ? `<label class="vfl">An<select id="nfAn">${mails.map(m => `<option>${esc(m)}</option>`).join('')}</select></label>`
+        : mails.length ? `<div class="nfan">An ${esc(mails[0])}<input type="hidden" id="nfAn" value="${esc(mails[0])}"></div>`
+        : `<label class="vfl">${k ? 'Beim Kunden ist keine Mailadresse erfasst' : 'Kein Kunde verknüpft, darum Adresse eintragen'}<input type="email" id="nfAn" placeholder="Mailadresse" autocomplete="off" data-lpignore="true"></label>`}
+      <div class="nfz">${seg('nfDu', 'Du oder Sie', [[0, 'Sie'], [1, 'Du']], v => !!v === o.du)}${nn && !werFest ? seg('nfWer', 'Anrede', ['Frau', 'Herr', 'Frau und Herr'].map(x => [x, x]), () => false) : ''}</div>
+      <div class="vfl"><span>Letzter Kontakt</span><div class="nfz">${seg('nfKon', 'Letzter Kontakt', [['', 'Nur Offerte'], ['mail', 'Mail'], ['telefon', 'Telefon'], ['treffen', 'Treffen']], v => v === o.kontakt)}<input type="date" id="nfKonAm" max="${heute}" aria-label="Datum letzter Kontakt" hidden></div></div>
+      <div class="nfz nffuss"><span class="sp"></span><button class="btn btn-primary" id="nfOk">Entwurf in Gmail erstellen</button></div></div></section></div></div>`;
   document.body.appendChild(w);
-  const $n = s => w.querySelector(s), zu = () => w.remove();
-  // Text folgt den Angaben, bis man ihn selber ändert – dann nur noch auf Wunsch neu
-  const neu = () => { $n('#nfWer')?.toggleAttribute('hidden', o.du); if(vonHand) return;
-    $n('#nfTxt').value = anrede() + '\n\n' + KGNachfassen.text(T, o); $n('#nfBetr').value = T[o.du ? 'du' : 'sie'].betreff; };
-  neu();
+  const $n = s => w.querySelector(s), zu = () => w.remove(), werZeigen = () => $n('#nfWer')?.toggleAttribute('hidden', o.du); werZeigen();
   w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.stopPropagation(); zu(); } });
-  w.addEventListener('input', e => { const t = e.target, v = t.value;
-    if(t.id === 'nfTxt' || t.id === 'nfBetr'){ vonHand = true; $n('#nfNeu').hidden = false; return; }
-    if(t.id === 'nfOff'){ const x = offs[+v]; o.thema = $n('#nfThema').value = thema(x); o.seit = $n('#nfSeit').value = tagVon(x); }
-    else if(t.id === 'nfThema') o.thema = v.trim(); else if(t.id === 'nfSeit') o.seit = v; else if(t.id === 'nfKonAm') o.kontaktAm = v; else if(t.id === 'nfSatz') o.satz = v; else return;
-    neu(); });
+  w.addEventListener('input', e => { if(e.target.id === 'nfKonAm') o.kontaktAm = e.target.value; });
   w.addEventListener('click', async e => {
     if(e.target === w || e.target.closest('[data-bz]')) return zu();
     if(e.target.closest('[data-nfoffen]')){ zu(); return nachfassSetzen(p, null); }
     if(e.target.closest('[data-nftel]')){ zu(); return nachfassSetzen(p, 'telefon'); }
-    if(e.target.closest('#nfNeu')){ vonHand = false; $n('#nfNeu').hidden = true; return neu(); }
     const b = e.target.closest('.vseg [data-w]');
     if(b){ const s = b.parentElement.id, v = b.dataset.w;
-      if(s === 'nfAng') o.angebot = ['variante', 'telefon', 'ort'].filter(x => x === v ? !o.angebot.includes(x) : o.angebot.includes(x));
-      else if(s === 'nfDu') o.du = v === '1'; else if(s === 'nfWer'){ wer = v; if(vonHand) $n('#nfTxt').value = $n('#nfTxt').value.replace('Frau/Herr', v); } else { o.kontakt = v; $n('#nfKonAm').hidden = !v; }
-      [...b.parentElement.children].forEach(x => x.setAttribute('aria-pressed', s === 'nfAng' ? o.angebot.includes(x.dataset.w) : x === b));
-      return neu(); }
+      if(s === 'nfDu'){ o.du = v === '1'; werZeigen(); } else if(s === 'nfWer') wer = v; else { o.kontakt = v; $n('#nfKonAm').hidden = !v; }
+      return [...b.parentElement.children].forEach(x => x.setAttribute('aria-pressed', x === b)); }
     if(!e.target.closest('#nfOk')) return;
-    const an = $n('#nfAn').value.trim(), text = $n('#nfTxt').value.trim();
+    const an = $n('#nfAn').value.trim();
     if(!/@/.test(an)){ toast('Bitte eine Mailadresse eintragen', null, true); return $n('#nfAn').focus(); }
-    if(/Frau\/Herr/.test(text)) return toast('Bitte Frau oder Herr wählen', null, true);
-    const ok = $n('#nfOk'); ok.disabled = true; ok.textContent = 'Erstelle Entwurf …';
-    const { data, error } = await sb.functions.invoke('gmail-entwurf', { body: { an, betreff: $n('#nfBetr').value.trim(), text } });
+    if(!o.du && nn && !wer) return toast('Bitte Frau oder Herr wählen', null, true);
+    const m = KGNachfassen.mail(T, o), ok = $n('#nfOk'); ok.disabled = true; ok.textContent = 'Erstelle Entwurf …';
+    const { data, error } = await sb.functions.invoke('gmail-entwurf', { body: { an, betreff: m.betreff, text: anrede() + '\n\n' + m.text } });
     ok.disabled = false; ok.textContent = 'Entwurf in Gmail erstellen';
     if(data?.error === 'gmail_fehlt'){ toast('Zuerst Gmail verbinden – danach nochmals auf «Entwurf erstellen»', null, true); return gmailVerbinden(); }
     if(error || data?.error) return toast(data?.error || error.message, null, true);
