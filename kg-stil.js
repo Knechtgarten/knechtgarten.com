@@ -1095,33 +1095,48 @@ body.kg-tippt .kg-handyleiste{display:none !important}
         : /fetch|network/i.test(m) ? 'Keine Verbindung zum Server.' : m;
       return { data: r.data, error: { ...r.error, message: de } };
     }
+    try { localStorage.setItem('kg_login_art', 'passwort'); } catch(_){}
     return r;
   };
-  // «Mit Google anmelden» unter jedem Anmelden-Knopf (#loginBtn), sobald Google in Supabase eingeschaltet ist.
   // Zurück kommt Google auf google-zurueck.html, die danach die ursprüngliche Seite öffnet.
   const SB_URL = 'https://oalapdxinqlnzwxhyuzy.supabase.co';
   KG.googleAnmelden = () => {
     const p = new URLSearchParams({ provider: 'google', redirect_to: location.origin + '/google-zurueck.html', hd: 'knechtgarten.ch' });
     let mail = null;
-    try { sessionStorage.setItem('kg_google_ziel', location.pathname + location.search + location.hash); mail = localStorage.getItem('kg_google_mail'); } catch(_){}
+    try { localStorage.removeItem('kg_login_art'); sessionStorage.setItem('kg_google_ziel', location.pathname + location.search + location.hash); mail = localStorage.getItem('kg_google_mail'); } catch(_){}
     if(mail) p.set('login_hint', mail);
     location.href = SB_URL + '/auth/v1/authorize?' + p;
   };
+  // Anmeldekarte: EIN Weg aufs Mal (2026-12-17). Normal nur «Mit Google anmelden»; Passwort steckt hinter dem kleinen Link.
+  // Wer auf diesem Gerät zuletzt mit Passwort angemeldet war, sieht wieder das Passwort. Ohne Google in Supabase bleibt es beim Passwort.
   const googleKnopf = () => {
-    const b = document.getElementById('loginBtn'); if(!b || !window.IntersectionObserver) return;
-    const io = new IntersectionObserver(async e => {
+    const b = document.getElementById('loginBtn'); if(!b || document.getElementById('kgGoogleBtn')) return;
+    const st = document.createElement('style');
+    st.textContent = '.kg-lg-google>:not(h1):not(h2):not(h3):not(b):not(img):not(#loginStatus):not(#kgGoogleBtn):not(#kgLgWechsel){display:none!important}.kg-lg-pw>#kgGoogleBtn{display:none!important}'
+      + '#kgGoogleBtn{display:block;box-sizing:border-box;width:100%;margin:8px 0 0;padding:13px;font:inherit;font-size:15px;font-weight:600;line-height:1.2;text-align:center;background:#323E4E;color:#fff;border:1px solid #323E4E;border-radius:8px;cursor:pointer}'
+      + '#kgLgWechsel{display:block;width:100%;margin:12px 0 0;padding:4px;border:0;background:none;font:inherit;font-size:12.5px;font-weight:400;text-align:center;color:#6B7079;text-decoration:underline;cursor:pointer}';
+    document.head.append(st);
+    const karte = b.parentElement, g = document.createElement('button'), w = document.createElement('button');
+    g.type = w.type = 'button'; g.id = 'kgGoogleBtn'; w.id = 'kgLgWechsel'; g.textContent = 'Mit Google anmelden'; g.onclick = KG.googleAnmelden;
+    const zeig = pw => { karte.classList.toggle('kg-lg-google', !pw); karte.classList.toggle('kg-lg-pw', pw); w.textContent = pw ? 'Mit Google anmelden' : 'Mit Passwort anmelden'; };
+    w.onclick = () => { if(karte.classList.contains('kg-lg-pw')) return KG.googleAnmelden(); zeig(true); karte.querySelector('input')?.focus(); };
+    b.after(g); karte.append(w);
+    let art = null; try { art = localStorage.getItem('kg_login_art'); } catch(_){}
+    zeig(art === 'passwort');
+    if(!window.IntersectionObserver) return;
+    const io = new IntersectionObserver(async e => { // erst fragen, wenn die Anmeldung wirklich zu sehen ist
       if(!e.some(x => x.isIntersecting)) return; io.disconnect();
-      try {
-        const r = await fetch(SB_URL + '/auth/v1/settings', { headers: { apikey: 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P' } });
-        if(!(await r.json()).external?.google || document.getElementById('kgGoogleBtn')) return;
-      } catch(_){ return; }
-      const g = document.createElement('button'); g.type = 'button'; g.id = 'kgGoogleBtn'; g.textContent = 'Mit Google anmelden';
-      g.style.cssText = 'display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:11px;font:inherit;font-size:14px;font-weight:600;text-align:center;background:#fff;color:#323E4E;border:1px solid #C9D0D7;border-radius:8px;cursor:pointer';
-      g.onclick = KG.googleAnmelden; b.after(g);
+      try { const r = await fetch(SB_URL + '/auth/v1/settings', { headers: { apikey: 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P' } });
+        if(r.ok && !(await r.json()).external?.google){ zeig(true); w.remove(); } } catch(_){}
     });
-    io.observe(b);
+    io.observe(karte);
   };
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', googleKnopf); else googleKnopf();
+  const googleStart = () => {
+    googleKnopf(); if(document.getElementById('loginBtn')) return; // Dokumente/Werkzeuge bauen die Anmeldung erst später ein
+    const mo = new MutationObserver(() => { if(document.getElementById('loginBtn')){ mo.disconnect(); googleKnopf(); } });
+    mo.observe(document.body, { childList: true, subtree: true }); setTimeout(() => mo.disconnect(), 15000);
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', googleStart); else googleStart();
   // Taste «/» springt von überall ins Suchfeld der Liste (Feld mit data-kg-suche), nicht beim Tippen in einem Feld
   document.addEventListener('keydown', e => {
     if(e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
