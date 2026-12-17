@@ -29,7 +29,21 @@
         : b ? '<path d="M60 150h130v60H60z" fill="#8A7256"/><path d="M60 150h130v10H60z" fill="#6E5A43"/><path d="M14 214l34-44 34 44z" fill="#C8BBA5"/><path d="M196 150v70M184 220h24" stroke="#323E4E" stroke-width="5"/>'
         : z ? '<path d="M96 240Q112 170 124 108h18Q150 170 180 240z" fill="#D9D4C8"/><g fill="#B487B8"><circle cx="64" cy="176" r="10"/><circle cx="82" cy="166" r="9"/><circle cx="48" cy="190" r="9"/></g><g fill="#E6C75A"><circle cx="196" cy="180" r="9"/><circle cx="212" cy="194" r="10"/></g>'
         : '<rect x="58" y="142" width="134" height="62" rx="4" fill="#E4E0D6"/><rect x="68" y="150" width="114" height="46" rx="2" fill="#5FA9C4"/><path d="M76 166q10-6 20 0t20 0 20 0 20 0 18 0" stroke="#D6EEF5" stroke-width="3" fill="none"/><g fill="#B487B8"><circle cx="26" cy="204" r="9"/><circle cx="40" cy="212" r="9"/></g>') + '</svg>'); };
+  // Einführung vor dem ersten Login (einrichten.html): springt durch mehrere Tools, jedes mit den Musterdaten seines eigenen Films
+  const zu = async (a, f, frage) => { const F = KG.filme[f]; Object.keys(a.db).forEach(k => delete a.db[k]); Object.assign(a.db, F.daten()); await a.leise(() => a.seite(null, F.seite, frage || F.frage, F.bereit)); };
   KG.filme = {
+    neu: { titel: 'Das neue Knecht-Tool', blase: true, stimme: 'Sulafat', tool: 'home', seite: 'heute-live-v1.html', heute: HEUTE + 'T16:50:00', ich: ICH, bereit: '#einsatz .ez', lager: { 'kg-so-gehts': '1' }, bild: gartenbild, rpc: { recht_darf: () => false },
+      daten: () => KG.filme.start.daten(),
+      schritte: [
+        { t: 'Das ist das neue Knecht-Tool. Alles für deine Arbeit ist jetzt an einem Ort.', f: async a => { await a.warte(900); } },
+        { t: 'Die Startseite zeigt dir, wo du arbeitest und mit wem.', f: async a => { await a.zeig('[data-w="einsatz"]', 1600); } },
+        { t: 'Der Einsatzplan ist auf dem Handy jetzt viel besser lesbar.', f: async a => { await zu(a, 'plan'); await a.zeig('.mq-z.ich', 1600); } },
+        { t: 'Drehst du das Handy quer, siehst du die ganze Woche.', f: async a => { await a.drehen(true); await a.warte(1800); await a.leise(() => a.drehen(false)); } },
+        { t: 'Auch deine Arbeitszeit erfasst du hier. Tippe dafür einfach auf den Tag.', f: async a => { await zu(a, 'zeit'); await a.tipp('.tag.heute'); await a.warte(1200); await a.leise(() => a.tipp('#ok')); } },
+        { t: 'Adressen, Telefonnummern und Gartenfotos findest du bei den Kontakten.', f: async a => { await zu(a, 'kontakte'); await a.tipp('.k[data-id="k8"]'); await a.warte(1500); } },
+        { t: 'TimeRocket und Tom’s Planner brauchst du bald nicht mehr.', f: async a => { await zu(a, 'start'); await a.warte(1200); } },
+        { t: 'Als Nächstes richtest du dein Login ein.', f: async a => { await a.warte(1200); } }
+      ] },
     start: { titel: 'Überblick Startseite', blase: true, stimme: 'Sulafat', tool: 'home', seite: 'heute-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#einsatz .ez', lager: { 'kg-so-gehts': '1' },
       daten: () => ({
         benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', recht_gruppe_id: 'g1', aktiv: true }],
