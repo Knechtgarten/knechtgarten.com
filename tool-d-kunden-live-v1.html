@@ -271,7 +271,7 @@ tr.offertenrow td{padding:0;border-bottom:1px solid var(--soft);}
 .maarch{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);} .maarch .btn{display:inline-flex;align-items:center;gap:6px;}
 .marow2{display:flex;gap:6px;} .marow2 select{flex:1;} .marow2 .btn{white-space:nowrap;padding:4px 10px;font-size:12px;}
 .maakt{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px;} .maakt .btn{padding:4px 10px;font-size:12px;}
-.malink{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:10px;} .malink input{flex:1 1 180px;font-size:12px;border:1px solid #D5DBE1;border-radius:6px;padding:4px 6px;}
+.mawa{display:block;width:100%;margin-top:12px;padding:9px;text-align:center;} .maakt .btn-ghost{background:#fff;color:var(--primary);border:1px solid var(--line);}
 .masig{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #EEF1F4;font-size:12.5px;flex-wrap:wrap;}
 .masig img{height:34px;max-width:170px;object-fit:contain;background:#fff;border:1px solid #E1E5E9;border-radius:4px;padding:2px 6px;}
 .masig .lbl{color:var(--muted);font-size:11.5px;width:100%;}
@@ -3043,16 +3043,24 @@ function maGoogleAdresse(b){
   const t = maName(b).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).map(x => x.replace(/[^a-z0-9-]/g, '')).filter(Boolean);
   return t.length < 2 ? '' : `${t[0]}.${t.slice(1).join('-')}@knechtgarten.ch`;
 }
-function maLinkHtml(b){
-  const link = MA.link[b.id]; if(!link) return '';
+function maLinkText(b, link){
   const name = maName(b).split(' ')[0], text = b.ist_temporaer
     ? `Hallo ${name}, mit diesem Link siehst du deine Einsätze bei Knechtgarten (einfach öffnen, kein Passwort nötig): ${link}`
     : MA.google?.[b.id] ? `Hallo ${name}\n\nHier ist dein Zugang zu den Knechtgarten-Tools.\n\n1. Link öffnen und ein Passwort wählen\n2. «Fingerabdruck einrichten» antippen\n\nDein Konto: ${b.email}\nDer Link gilt 7 Tage:\n${link}`
     : `Hallo ${name}, hier ist dein Zugang zu den Knechtgarten-Tools. Dein Benutzername ist deine E-Mail ${b.email || ''}. Link öffnen und ein Passwort wählen (gilt 7 Tage): ${link}`;
-  const tel = String(b.telefon || '').replace(/[^\d+]/g, '').replace(/^0/, '41').replace(/^\+/, '');
-  return `<div class="malink"><input type="text" readonly value="${escHtml(link)}" id="maLinkIn"><button type="button" class="kklink" id="maLinkCp">Kopieren</button>
-    ${!b.ist_temporaer && b.email && !MA.google?.[b.id] ? `<a class="kklink" href="mailto:${encodeURIComponent(b.email)}?subject=${encodeURIComponent('Dein Zugang zu den Knechtgarten-Tools')}&body=${encodeURIComponent(text)}">Per E-Mail</a>` : ''}
-    <a class="kklink" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(text)}">Per WhatsApp</a></div>`;
+  return text;
+}
+// «Login per WhatsApp»: macht immer einen gültigen Link und öffnet WhatsApp mit fertigem Text (auch bei «Passwort vergessen»)
+const maTel = b => String(b.telefon || '').replace(/[^\d+]/g, '').replace(/^00/, '').replace(/^0/, '41').replace(/^\+/, '');
+async function maWhatsApp(b){
+  const tel = maTel(b); if(!tel) return showToast('Bitte zuerst die Handynummer erfassen.', true);
+  const w = window.open('', '_blank'); // sofort öffnen, sonst sperrt der Browser das Fenster
+  let link = MA.link[b.id];
+  if(!link){ const r = await maZugangAufruf({ aktion: b.ist_temporaer ? 'link-neu' : 'login-einrichten', id: b.id }); if(!r){ if(w) w.close(); return; } link = r.link; }
+  delete MA.link[b.id]; // nächstes Mal ein frischer Link
+  const u = `https://wa.me/${tel}?text=${encodeURIComponent(maLinkText(b, link))}`;
+  if(w){ w.opener = null; w.location.href = u; } else location.href = u;
+}
 }
 function maFarbwahl(p){
   const P = KG.palette || {}, T = KG.planerTeams || {};
@@ -3093,8 +3101,8 @@ function maDetail(b){
   const admG = g => g?.ist_admin, istAdm = b.rolle === 'admin' || admG(MA.gruppen.find(g => g.id === b.recht_gruppe_id)), gesperrt = !IST_ADMIN && istAdm;
   const gOpts = MA.gruppen.filter(g => IST_ADMIN || !admG(g) || g.id === b.recht_gruppe_id).map(g => `<option value="${g.id}"${g.id === b.recht_gruppe_id ? ' selected' : ''}>${escHtml(g.name)}</option>`).join('');
   const knopf = (a, t) => `<button type="button" class="kklink" data-zug="${a}">${t}</button>`;
-  const links = b.ist_temporaer ? knopf('link-neu', 'Neuer Link') + knopf('sperren', 'Link sperren')
-    : gesperrt ? '' : (MA.googleAn && !istAdm && !MA.google?.[b.id] && (b.ist_platzhalter || !/@knechtgarten\.ch$/i.test(b.email || '')) ? knopf('google', 'Google-Konto erstellen') : b.ist_platzhalter ? knopf('login-einrichten', 'Login einrichten') : b.rolle ? knopf('login-einrichten', 'Neuer Einrichtungs-Link') : '');
+  const links = b.ist_temporaer ? knopf('sperren', 'Link sperren')
+    : gesperrt ? '' : (MA.googleAn && !istAdm && !MA.google?.[b.id] && (b.ist_platzhalter || !/@knechtgarten\.ch$/i.test(b.email || '')) ? knopf('google', 'Google-Konto erstellen') : b.ist_platzhalter ? knopf('login-einrichten', 'Login einrichten') : '');
   const zN = MA.zust[b.id] || 0, ziele = MA.personen.filter(x => x.id !== b.id && x.pflege_zustaendig && x.aktiv !== false && (x.rolle || x.ist_platzhalter));
   // Merkmale (Projektleiter, Vorarbeiter, Lernende … für Doku-Tools, Listen, Planer) gehören zur Rolle; die Gruppe schlägt sie vor
   const hat = new Set(MA.bm.filter(x => x.benutzer_id === b.id).map(x => x.merkmal_id));
@@ -3106,7 +3114,7 @@ function maDetail(b){
       <div class="voll"><span class="malbl">Merkmale</span><div class="mamk">${MA.merkmale.map(m => `<button type="button" class="fchip" data-mamk="${m.id}" aria-pressed="${hat.has(m.id)}">${escHtml(m.name)}</button>`).join('')}</div></div>
       <label class="ck voll"><input type="checkbox" data-mack="pflege_zustaendig"${b.pflege_zustaendig ? ' checked' : ''}>Im Pflege-Tool bei «Zuständig» auswählbar</label>
       ${zN ? `<label class="voll">${zN} Zuständigkeiten im Pflege-Tool übertragen an<span class="marow2"><select data-maan><option value="">– wählen –</option>${ziele.map(x => `<option value="${x.id}">${escHtml(maName(x))}</option>`).join('')}</select><button type="button" class="btn btn-ghost" data-maueb>Übertragen</button></span></label>` : ''}
-    </div>${maLinkHtml(b)}
+    </div>${!gesperrt && b.rolle && !b.ist_platzhalter && b.aktiv !== false ? `<button type="button" class="btn btn-primary mawa" data-mawa>${b.ist_temporaer ? 'Link' : 'Login'} per WhatsApp</button>` : ''}
     <div class="maakt">${!gesperrt && b.rolle && !b.ist_platzhalter && !b.ist_temporaer ? `<button type="button" class="btn btn-ghost" data-maaktiv>${b.aktiv === false ? 'Login aktivieren' : 'Login sperren'}</button>` : ''}
       ${b.id === ICH_ID || gesperrt ? '' : `<button type="button" class="kg-ibtn danger" data-maweg title="Person löschen" aria-label="Person löschen">${KG.icon('trash', 14)}</button>`}</div>`, ' ma'));
   // Einsatzplaner: Zeile verknüpfen, Planer-Gruppe, Kürzel, Haken, Farbe
@@ -3409,18 +3417,18 @@ function maBinden(b, p){
       let fehler = data?.error; if(error && error.context?.json) fehler = (await error.context.json().catch(() => null))?.error;
       bt.disabled = false;
       if(error || fehler) return showToast(fehler || friendlyError(error), true);
-      MA.link[b.id] = data.link; await maLaden(); maZeichnen(); return showToast('Google-Konto erstellt. Jetzt den Link per WhatsApp schicken.');
+      MA.link[b.id] = data.link; await maLaden(); maZeichnen(); return showToast('Google-Konto erstellt. Jetzt «Login per WhatsApp» anklicken.');
     }
     // Login einrichten: E-Mail direkt aus dem Feld (auch wenn noch nicht gespeichert)
     const mailFeld = d.querySelector('[data-mab="email"]'), email = (mailFeld ? mailFeld.value : b.email || '').trim().toLowerCase();
     if((a === 'einladen' || a === 'login-einrichten') && b.ist_platzhalter && !email.includes('@')) return showToast('Bitte zuerst die E-Mail erfassen – sie wird der Benutzername.', true);
     const r = await maZugangAufruf({ aktion: a, id: b.id, email }); if(!r) return;
-    if(a === 'login-einrichten'){ MA.link[b.id] = r.link; await maLaden(); maZeichnen(); if(b.ist_platzhalter) showToast('Login angelegt. Link schicken, die Person wählt ihr Passwort selbst.'); return; }
+    if(a === 'login-einrichten'){ MA.link[b.id] = r.link; await maLaden(); maZeichnen(); if(b.ist_platzhalter) showToast('Login angelegt. Jetzt «Login per WhatsApp» anklicken.'); return; }
     if(a === 'sperren') return showToast('Link gesperrt.');
     if(r.id && r.id !== b.id){ MA.offen = r.id; MA.link[r.id] = r.link; await maLaden(); } else MA.link[b.id] = r.link;   // Platzhalter wurde zum Login (neue ID)
     maZeichnen(); }));
-  const cp = d.querySelector('#maLinkCp');
-  if(cp) cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('maLinkIn').value); } catch(e){ $('maLinkIn').select(); document.execCommand('copy'); } showToast('Link kopiert.'); });
+  const wa = d.querySelector('[data-mawa]');
+  if(wa) wa.addEventListener('click', () => maWhatsApp(b));
   const ak = d.querySelector('[data-maaktiv]');
   if(ak) ak.addEventListener('click', async () => { if(await setB('aktiv', b.aktiv === false)) maZeichnen(); });
   const weg = d.querySelector('[data-maweg]');
