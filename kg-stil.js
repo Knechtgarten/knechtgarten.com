@@ -629,7 +629,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
       KG.nurAnsehen('Diese Offerte kannst du nur ansehen.');
   };
   // Offerte nur ansehen (2026-12-17): Felder und Aktionen aus, nichts wird gespeichert. Am Handy ohne Schalter «Offerten ändern», überall ohne Recht «Bearbeiten».
-  const istHandy = () => matchMedia('(max-width:760px)').matches || (Math.min(innerWidth, innerHeight) < 620 && matchMedia('(pointer:coarse)').matches);
+  const istHandy = () => matchMedia('(max-width:760px)').matches || screen.width <= 760 || (Math.min(innerWidth, innerHeight) < 620 && matchMedia('(pointer:coarse)').matches);
   KG.istHandy = istHandy;
   const OFF_SEITE = /\/tool-a(2-allgemein|3-artikel|-alt)?-live-v1/.test(location.pathname);
   let ansehen = false, nurHandy = false;
@@ -662,7 +662,10 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
   // Nach dem Laden der Rechte: Klassen kg-handy-… am <html> und Sperre lösen, wenn die Gruppe am Handy ändern darf
   function handyAnwenden(){
     ['offerten', 'kontakte', 'wissen'].forEach(k => document.documentElement.classList.toggle('kg-handy-' + k, KG.handyDarf(k)));
-    if(nurHandy && KG.handyDarf('offerten')){ ansehen = nurHandy = false; document.documentElement.classList.remove('kg-ansehen'); const h = document.getElementById('kg-nurlesen'); if(h) h.remove(); }
+    if(nurHandy && KG.handyDarf('offerten') && document.documentElement.classList.contains('handyans')){   // Leseansicht am Handy: Ändern in der Computer-Ansicht
+      const h = document.querySelector('#kg-nurlesen span'), q = new URLSearchParams(location.search); q.delete('handy'); q.set('voll', '1');
+      if(h && !h.querySelector('a')) h.innerHTML = `<a href="?${esc(q.toString())}" style="color:inherit">Offerte bearbeiten</a> (Computer-Ansicht)`;
+    } else if(nurHandy && KG.handyDarf('offerten')){ ansehen = nurHandy = false; document.documentElement.classList.remove('kg-ansehen'); const h = document.getElementById('kg-nurlesen'); if(h) h.remove(); }
   }
   // Vorschau «Ansicht als Gruppe» (zum Prüfen, z. B. in der Konsole): KG.rechteVorschau('<gruppe-id>')
   KG.rechteVorschau = async gruppeId => {
