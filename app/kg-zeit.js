@@ -153,7 +153,7 @@
     o.abs = s0 > 0 ? Z.absTag(D, id, s) : [];   // Wochenende/Feiertag: Absenz zählt nicht (keine Ferientage, keine Fixtag-Gutschrift) und wird nicht gezeigt (2026-12-09)
     const voll = a ? Z.wochenSoll(a) / Math.max(1, +a.pensum || 100) * 100 / (Z.CFG.arbeitstage || 5) : Z.STD;
     let bez = 0; const u5 = s0 > 0 ? Z.u50Tag(D, id, s) : 0; if(u5){ o.u50 = u5; o.u50n = Z._u50n; bez += s0 * .5 * u5; }
-    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') bez += m; /* 'fix' = nur Planung, zählt vom Handy */ else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
+    o.abs.forEach(x => { const m = s0 * x.anteil; if(x.w === 'unbezahlt') o.soll -= m; else if(x.w === 'ferien'){ o.gut += m; o.ferM = (o.ferM || 0) + m; if(s0 > 0) o.fer += x.anteil * o.basis / voll; } else if(x.w === 'bezahlt') bez += m; /* 'fix' = nur Planung, zählt vom Handy */ else if(x.w === 'kompensation') o.komp = (o.komp || 0) + m; });
     if(bez) o.gut += Math.max(0, Math.min(bez, o.soll - o.ist - o.gut));   // Krank/Unfall/Militär/Unfall 50 % + gearbeitet = höchstens Tagessoll
     o.soll = Math.round(o.soll); o.gut = Math.round(o.gut);
     const offen = Math.max(0, o.soll - o.gut - (o.komp || 0));   // Frei/Karenztag = nicht «fehlt», aber Minus
@@ -179,7 +179,11 @@
     const korr = (D.korr.get(id) || []).filter(k => k.art === 'korrektur' && k.datum >= A.datum);
     for(let s = A.datum; s <= ende; s = Z.addS(s, 1)){
       if(s === A.datum || s.slice(5) === '01-01') fer += Z.anspruch(D, id, s, s.slice(0, 4) + '-12-31');
-      const t = Z.tag(D, id, s, start); saldo += t.diff; fer -= t.fer;
+      const t = Z.tag(D, id, s, start);
+      // Ferien aufgebraucht: was über den Rest hinausgeht, wird der Überzeit abgezogen, der Ferien-Rest geht nie durch Ferien ins Minus (Regel Stefan, 2026-12-17)
+      const ueb = t.fer - Math.max(0, fer); if(t.fer > 0 && ueb > .005){ const m = Math.round(t.ferM * Math.min(1, ueb / t.fer)), ganz = ueb > t.fer - .005;
+        t.ferU = ueb; t.fer -= ueb; t.gut -= m; if(t.r || s < Z.heute()) t.diff -= m; t.abs.forEach(x => { if(x.w === 'ferien') x.name += ganz ? ' (aus Überzeit)' : ' (teils aus Überzeit)'; }); }
+      saldo += t.diff; fer -= t.fer;
       let k = 0, kf = 0; korr.forEach(x => { if(x.datum === s){ k += x.std_min; kf += +x.ferien_tage; } }); saldo += k; fer += kf; t.korr = k; t.korrF = kf;
       t.saldo = saldo; t.ferien = fer; map.set(s, t);
     }
