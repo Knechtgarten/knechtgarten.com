@@ -37,6 +37,13 @@ export const legeAn = async (token: string, email: string, vorname: string, nach
   if (status >= 300) throw new Error('Google: ' + (d.error?.message || status));
   return d;
 };
+export const loesche = async (token: string, googleId: string) => {
+  const u = await holeNutzer(token, googleId);
+  if (!u) return; // schon weg
+  if (!istGratis(u)) throw new Error('Dieses Google-Konto liegt nicht im Ordner «Kostenlose Nutzer» und wird darum nicht gelöscht.');
+  const { status, d } = await ruf(token, '/' + encodeURIComponent(googleId), { method: 'DELETE' });
+  if (status >= 300 && status !== 404) throw new Error('Google: ' + (d.error?.message || status));
+};
 export const setzePasswort = async (token: string, googleId: string, passwort: string) => {
   const u = await holeNutzer(token, googleId);
   if (!istGratis(u)) throw new Error('Dieses Google-Konto wird nicht über das Tool verwaltet. Bitte im Büro melden.');

@@ -5,9 +5,10 @@
 //   { aktion: 'erstellen', id, name, email }  Google-Konto im Ordner «Kostenlose Nutzer» anlegen,
 //        Login im Tool auf die gleiche Adresse stellen (Platzhalter behält seine ID),
 //        Einrichtungs-Link zurückgeben. Das Passwort wählt die Person selbst (Funktion «zugang»).
+//   { aktion: 'entfernen', id }              Google-Konto löschen (beim Archivieren)
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { adminToken, DOMAIN, holeNutzer, istGratis, legeAn, tokenTausch } from '../_shared/google-admin.ts';
+import { adminToken, DOMAIN, holeNutzer, istGratis, legeAn, loesche, tokenTausch } from '../_shared/google-admin.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -82,12 +83,22 @@ Deno.serve(async (req) => {
         const { error } = await sb.auth.admin.updateUserById(b.id, { email, email_confirm: true });
         if (error) return json({ error: 'Google-Konto erstellt, aber das Login im Tool nicht: ' + error.message }, 500);
       }
-      const { error: ge } = await sb.from('benutzer_google').upsert({ benutzer_id: b.id, google_id: u.id, email });
+      const { error: ge } = await sb.from('benutzer_google').upsert({ benutzer_id: b.id, google_id: u.id, email, erstellt_am: new Date().toISOString(), passwort_am: null, geloescht_am: null });
       if (ge) return json({ error: ge.message }, 500);
       const schluessel = zufall();
       const { error: le } = await sb.from('benutzer_einrichtung').upsert({ benutzer_id: b.id, token_hash: await sha256(schluessel), gueltig_bis: new Date(Date.now() + 7 * 86400000).toISOString(), erstellt_am: new Date().toISOString() });
       if (le) return json({ error: le.message }, 500);
       return json({ ok: true, id: b.id, email, link: `${String(body.basis || 'https://knechtgarten.com').replace(/\/+$/, '')}/einrichten.html#t=${schluessel}` });
+    }
+    // Beim Archivieren: Google-Konto löschen (nur Ordner «Kostenlose Nutzer»; Google behält es 20 Tage zum Wiederherstellen)
+    if (body.aktion === 'entfernen') {
+      const { data: g } = await sb.from('benutzer_google').select('google_id').eq('benutzer_id', body.id).is('geloescht_am', null).maybeSingle();
+      if (!g) return json({ ok: true });
+      await loesche(await adminToken(sb), g.google_id);
+      const { error } = await sb.from('benutzer_google').update({ geloescht_am: new Date().toISOString() }).eq('benutzer_id', body.id);
+      if (error) return json({ error: error.message }, 500);
+      await sb.from('benutzer_einrichtung').delete().eq('benutzer_id', body.id);
+      return json({ ok: true });
     }
     return json({ error: 'Unbekannte Aktion.' }, 400);
   } catch (e) {

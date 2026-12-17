@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
       const { data: b } = await sb.from('benutzer').select('email,anzeigename,aktiv').eq('id', e.benutzer_id).maybeSingle();
       if (!b || b.aktiv === false) return json({ error: 'Dieser Zugang ist gesperrt. Bitte im Büro melden.' }, 403);
       // Gratis-Google-Konto: das Passwort gehört zu Google, das Tool-Passwort bleibt zufällig
-      const { data: go } = await sb.from('benutzer_google').select('google_id').eq('benutzer_id', e.benutzer_id).maybeSingle();
+      const { data: go } = await sb.from('benutzer_google').select('google_id').eq('benutzer_id', e.benutzer_id).is('geloescht_am', null).maybeSingle();
       if (aktion === 'info') return json({ ok: true, name: b.anzeigename || '', email: b.email, google: !!go });
       const pw = String(passwort || '');
       if (pw.length < 8) return json({ error: 'Das Passwort braucht mindestens 8 Zeichen.' }, 400);
