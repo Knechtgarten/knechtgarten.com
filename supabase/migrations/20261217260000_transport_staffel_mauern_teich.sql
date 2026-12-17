@@ -11,3 +11,4 @@ update ressourcenzeile set artikel_id = (select id from artikel where artikelnum
 update auswahloption set hinweistext = replace(hinweistext, 'Kranablad kostet 24 CHF je Tonne.', 'Kranablad: 28 CHF je Tonne (Verkauf).')
   where id = 'e95e9364-89a3-40c8-95ae-6abdb1cc972c';
 commit;
+update artikel set bezeichnung = 'Kranablad Natursteine' where artikelnummer_knecht = 'FONTAR_KRANABLAD_BELAG';
