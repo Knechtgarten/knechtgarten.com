@@ -311,10 +311,10 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
         'werkzeug-pool-volumen-live-v1', 'werkzeug-bau-diagonale-live-v1', 'werkzeug-bau-kies-live-v1', 'werkzeug-bau-stahl-live-v1', 'werkzeug-bau-schalit-live-v1', 'werkzeug-pflege-spritz-live-v1', 'werkzeug-allg-gefaelle-live-v1'] },
     // Pläne & Bewilligungen: Grundstückskarte, Baugesuche vorbereiten (Geodaten, Näherbaurecht, Zustimmung Nachbarn, eBau)
     // Pool-Konfigurator: Rechteckbecken planen (Grundriss, Schnitt, 3D), Kundenblatt, Preisanfrage, Elektriker-Blatt
-    { k: 'pool', buero: true, n: 'Pool-Konfigurator', url: 'pool-konfigurator-live-v1.html', farbe: PAL.blau[2], akzent: PAL.blau[4], seiten: ['pool-konfigurator-live-v1'] },
+    { k: 'pool', buero: true, pc: true, n: 'Pool-Konfigurator', url: 'pool-konfigurator-live-v1.html', farbe: PAL.blau[2], akzent: PAL.blau[4], seiten: ['pool-konfigurator-live-v1'] },
     { k: 'bew', buero: true, n: 'Pläne & Bewill.', url: 'bewilligungen-live-v1.html', farbe: PAL.grau[2], akzent: PAL.grau[4], seiten: ['bewilligungen-live-v1'] },
     // CAD: Gartenpläne zeichnen (Grundlage aus der Vermessung, Bauteile, automatische Vermassung); Pläne & Bewill. holt später Grundriss/Schnitt daraus
-    { k: 'cad', buero: true, n: 'CAD', url: 'cad-live-v1.html', farbe: PAL.gruen[1], akzent: PAL.gruen[3], modul: 'cad', seiten: ['cad-live-v1'] },
+    { k: 'cad', buero: true, pc: true, n: 'CAD', url: 'cad-live-v1.html', farbe: PAL.gruen[1], akzent: PAL.gruen[3], modul: 'cad', seiten: ['cad-live-v1'] },
     { k: 'doku', n: 'Doku-Tools', url: 'doku-live-v1.html', farbe: PAL.beere[1], akzent: PAL.beere[3],
       seiten: ['doku-live-v1', 'doku-dokument-live-v1', 'doku-datei-live-v1', 'doku-formular-live-v1', 'doku-katalog-live-v1', 'doku-liste-live-v1'] },
     // QR-Bestellung: Artikel per Lager-Kleber bestellen, Büro legt es über die Erweiterung in den Shop-Warenkorb (nur angebundene Shops)
@@ -637,6 +637,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   function sichtbar(t, s){
     if(t.k === 'home' || (aktuell && t.k === aktuell.k)) return true;
     if(t.admin) return !!s.rolle && KG.darf('verw', '_tool', 'sichtbar') !== 'N';   // Einstellungen: eigene Tool-Auswahl, Inhalt je nach Rechten; Temporäre gar nicht
+    if(t.pc && matchMedia('(max-width:760px)').matches) return false;   // nur am Computer (Pool-Konfigurator, CAD; 2026-12-17)
     if(t.buero && s.rolle && !(s.vorBuero !== undefined ? s.vorBuero : ['admin', 'buero_team'].includes(s.rolle))) return false;   // nur fürs Büro, Handy und PC (2026-12-17)
     const neu = erlaubt(TOOLRECHT[t.k]);
     if(neu !== null) return neu;
