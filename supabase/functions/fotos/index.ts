@@ -20,7 +20,7 @@ const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 const CLIENT_ID = '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com';
 const FIRMENKONTO = 'mail@knechtgarten.ch';
 const ROOT = '0AEZm9ALFx3sgUk9PVA', VORLAGE = '12hH-QP2_RZ559nmmxG_ZsKCrazUh6pon', ORDNER = 'application/vnd.google-apps.folder';
-const WARTE = '_Fotos ohne Kundenordner';
+const WARTE = '_Fotos ohne Kundenordner', TESTORDNER = '_Testfotos (wird am 10. Januar gelöscht)';
 const KFELDER = 'id,name,vorname,nachname,firma,strasse,plz,ort,geo_lat,geo_lon';
 
 const tagZh = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' }).format(d);   // YYYY-MM-DD
@@ -202,7 +202,12 @@ Deno.serve(async (req) => {
         const u0 = await fotoOrdner(ko.drive_id); return json({ ok: true, verschoben: await nachliefern(u0.id) });
       }
       let u: any, ordnerText: string, wartend = false;
-      if (ko) { u = await fotoOrdner(ko.drive_id); ordnerText = `${ko.jahr || ko.name} › ${u.name}`; if (!ko.objekt_id) await nachliefern(u.id).catch(() => 0); }
+      // Testphase (bis 10.1.2027): Fotos von allen ausser Büro landen im Testordner, nie beim Kunden; testphase-ende räumt ihn weg
+      const { data: tEnde } = await admin.rpc('testphase_ende');
+      if (tEnde && Date.now() < new Date(tEnde).getTime() && !['admin', 'buero_team'].includes(ich.rolle)) {
+        u = (await kinder(ROOT)).find(f => f.name === TESTORDNER) || await neu(TESTORDNER, ROOT); ordnerText = 'Testordner';
+      }
+      else if (ko) { u = await fotoOrdner(ko.drive_id); ordnerText = `${ko.jahr || ko.name} › ${u.name}`; if (!ko.objekt_id) await nachliefern(u.id).catch(() => 0); }
       else {
         const top = await kinder(ROOT), w = top.find(f => f.name === WARTE) || await neu(WARTE, ROOT);
         const kn = [kName(k), ortOhnePlz(k.ort)].filter(Boolean).join(' ').trim() || 'Kunde';

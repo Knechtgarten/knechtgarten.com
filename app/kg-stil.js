@@ -634,6 +634,9 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Offerte nur ansehen (2026-12-17): Felder und Aktionen aus, nichts wird gespeichert. Am Handy ohne Schalter «Offerten ändern», überall ohne Recht «Bearbeiten».
   const istHandy = () => matchMedia('(max-width:760px)').matches || screen.width <= 760 || (Math.min(innerWidth, innerHeight) < 620 && matchMedia('(pointer:coarse)').matches);
   KG.istHandy = istHandy;
+  // Testphase bis 10.1.2027: alle ausser Büro üben mit Zeit, Fotos und Reservationen (Datenbank: testphase_ich). Danach immer false, kann dann weg.
+  KG.testphase = async () => { if(Date.now() >= new Date('2027-01-11T00:00:00+01:00').getTime()) return false; await ladeSichtbarkeit(); return !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle); };
+  KG.testText = t => `<p style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#D6E7F4;color:#323E4E;font-size:14px;line-height:1.4"><b>Testphase:</b> ${t}</p>`;
   const OFF_SEITE = /\/tool-a(2-allgemein|3-artikel|-alt)?-live-v1/.test(location.pathname);
   let ansehen = false, nurHandy = false;
   if(OFF_SEITE){ // vor dem Anlegen des Datenbank-Clients einhängen
