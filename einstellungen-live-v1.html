@@ -2167,7 +2167,7 @@ function kategorieSelectHtml(aktuelleKategorie, cssClass){
 }
 
 async function loadStaffelgruppen(){
-  const { data: gruppen, error } = await sb.from('staffelgruppe').select('id,name,kategorie,titel,summen_zusatzeinheit,summen_scope,summen_reserve_prozent,abrechnung_modus').order('name');
+  const { data: gruppen, error } = await sb.from('staffelgruppe').select('id,name,kategorie,titel,summen_zusatzeinheit,summen_scope,summen_reserve_prozent,abrechnung_modus,einheit').order('name');
   if(error){ console.error(error); return; }
   STAFFELGRUPPEN = gruppen;
   // Ueber die Anzahl pruefen, nicht ueber den Namen - sonst wuerde ein
@@ -2178,7 +2178,7 @@ async function loadStaffelgruppen(){
     if(insErr){ console.error(insErr); } else { STAFFELGRUPPEN.push(neu); }
   }
   const { data: stufen, error: stufenErr } = await sb.from('staffelstufe')
-    .select('id,staffelgruppe_id,menge_von,menge_bis,artikel_id,offerte_text,reihenfolge').order('reihenfolge');
+    .select('id,staffelgruppe_id,menge_von,menge_bis,artikel_id,preis,offerte_text,reihenfolge').order('reihenfolge');
   if(stufenErr){ console.error(stufenErr); return; }
   STAFFELSTUFEN = stufen;
   renderStaffelgruppen();
@@ -2275,6 +2275,7 @@ function renderSgBody(sg){
   staffelStufenFehler(stufen).forEach(f => { fehlerNachIndex[f.nachIndex] = f; });
   const nurLesen = aktuelleRolle !== 'admin' ? 'readonly' : '';
   const draftArtikel = sgDraftArtikel[sg.id];
+  const direkt = sg.einheit != null; // Preis direkt in der Stufe, ohne Artikel
   return `<div class="cardbody" data-sgbody="${sg.id}">
     <div class="row">
       <div class="fld" style="max-width:360px;white-space:nowrap;"><label style="white-space:nowrap;">Titel (frei änderbar, wird in der Offerte angezeigt)</label><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="text" class="sgTitelInput" value="${sg.titel || ''}" placeholder="${sg.name}"></div>
@@ -2285,7 +2286,14 @@ function renderSgBody(sg){
           <option value="pro_einheit" ${sg.abrechnung_modus === 'pro_einheit' ? 'selected' : ''}>Pro Einheit (Menge × Stufenpreis)</option>
           <option value="pro_einheit_total" ${sg.abrechnung_modus === 'pro_einheit_total' ? 'selected' : ''}>Pro Einheit, Stufe aus Total (aufgerundet)</option>
         </select>
-      </div>` : ''}
+      </div>
+      <div class="fld" style="max-width:170px;"><label>Preis</label>
+        <select class="sgPreisArtSelect" ${stufen.length ? 'disabled title="Nur änderbar, solange keine Stufe erfasst ist"' : ''}>
+          <option value="artikel" ${sg.einheit == null ? 'selected' : ''}>Aus dem Artikel</option>
+          <option value="direkt" ${sg.einheit != null ? 'selected' : ''}>Direkt in der Stufe</option>
+        </select>
+      </div>
+      ${sg.einheit != null ? `<div class="fld" style="max-width:110px;"><label>Einheit</label><select class="sgEinheitSelect">${einheitOptionsHtml(sg.einheit)}</select></div>` : ''}` : ''}
     </div>
     ${sg.summen_zusatzeinheit ? `<div class="row" style="margin-top:10px;align-items:center;">
       <div class="fld" style="max-width:180px;"><label>Zusatzeinheit</label><select class="sgZusatzeinheitSelect">${einheitOptionsHtml(sg.summen_zusatzeinheit, true)}</select></div>
@@ -2299,16 +2307,17 @@ function renderSgBody(sg){
     </div>` : ''}
     <div class="hint" style="margin-bottom:12px;">${sg.summen_zusatzeinheit
       ? 'Die Summe aus Zusatzwert × Menge aller aktiven Artikel mit der oben gewählten Zusatzeinheit (im gewählten Bereich) wird mit den Von/Bis-Bereichen unten verglichen. Die Menge-Formel der eigenen Ressourcenzeile in Tool B wird dabei ignoriert.'
-      : 'Die berechnete Menge (z.B. m³) wird mit den Von/Bis-Bereichen unten verglichen - der erste passende Bereich bestimmt, welcher Artikel (und damit welcher Pauschalpreis) in der Offerte verrechnet wird.'} Die letzte Zeile ist immer leer zum Erfassen - sobald Von und Artikel ausgefüllt sind, wird automatisch gespeichert und eine neue leere Zeile erscheint.</div>
+      : direkt && sg.abrechnung_modus === 'pro_einheit_total' ? 'Gezählt wird das Total aller Zeilen der Offerte, auf ganze Einheiten aufgerundet. «Bis» gehört noch zur Stufe.'
+      : 'Die berechnete Menge (z.B. m³) wird mit den Von/Bis-Bereichen unten verglichen - der erste passende Bereich bestimmt, welcher Preis in der Offerte verrechnet wird.'} Die letzte Zeile ist immer leer zum Erfassen - sobald Von und ${direkt ? "Preis" : "Artikel"} ausgefüllt sind, wird automatisch gespeichert und eine neue leere Zeile erscheint.</div>
     <table class="sgtable">
-      <thead><tr><th style="width:150px;">Von</th><th style="width:150px;">Bis</th><th style="width:320px;">Artikel</th><th style="width:220px;" title="Kurzer Name in der Offerte, leer = Artikelname">Text in der Offerte</th><th style="width:40px;"></th></tr></thead>
+      <thead><tr><th style="width:150px;">Von</th><th style="width:150px;">Bis</th><th style="width:${direkt ? 150 : 320}px;">${direkt ? `Preis CHF${sg.abrechnung_modus === 'pauschale' ? '' : ' / ' + sg.einheit}` : 'Artikel'}</th><th style="width:220px;" title="Kurzer Name in der Offerte, leer = Artikelname">Text in der Offerte</th><th style="width:40px;"></th></tr></thead>
       <tbody>
         ${stufen.map((s, i) => {
           const zeile = `<tr class="sgStufeRow" data-stufe="${s.id}">
             <td><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="number" step="0.01" class="sgVonEdit" value="${s.menge_von}" ${nurLesen}></td>
             <td><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="number" step="0.01" class="sgBisEdit" value="${s.menge_bis ?? ''}" placeholder="kein Limit" ${nurLesen}></td>
-            <td>${artikelDetailText(s.artikel_id)}</td>
-            <td><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="text" class="sgTextEdit" value="${String(s.offerte_text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" placeholder="wie Artikel" ${nurLesen}></td>
+            <td>${direkt ? `<input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="number" step="0.01" min="0" class="sgPreisEdit" value="${s.preis ?? ''}" ${nurLesen}>` : artikelDetailText(s.artikel_id)}</td>
+            <td><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="text" class="sgTextEdit" value="${String(s.offerte_text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" placeholder="${direkt ? 'wie Titel' : 'wie Artikel'}" ${nurLesen}></td>
             <td><button class="icobtn danger admin-only sgDeleteBtn kg-hover" data-stufe="${s.id}" title="Stufe löschen">${ICON.trash}</button></td>
           </tr>`;
           const f = fehlerNachIndex[i];
@@ -2320,7 +2329,7 @@ function renderSgBody(sg){
         <tr class="sgDraftRow admin-only" data-sgid="${sg.id}">
           <td><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="number" step="0.01" class="sgEditVon" placeholder="Von"></td>
           <td><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="number" step="0.01" class="sgEditBis" placeholder="kein Limit"></td>
-          <td><button type="button" class="btn sgArtikelBtn">${draftArtikel ? artikelDetailText(draftArtikel.id) : 'Artikel wählen…'}</button></td>
+          <td>${direkt ? '<input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" type="number" step="0.01" min="0" class="sgEditPreis" placeholder="Preis">' : `<button type="button" class="btn sgArtikelBtn">${draftArtikel ? artikelDetailText(draftArtikel.id) : 'Artikel wählen…'}</button>`}</td>
           <td></td>
           <td><button class="icobtn sgClearBtn" title="Zeile zurücksetzen">${ICON.trash}</button></td>
         </tr>
@@ -2355,6 +2364,13 @@ function attachSgBodyHandlers(){
       statusEl.textContent = 'Gespeichert.'; statusEl.className = 'status sgStatus ok';
       await loadStaffelgruppen();
     });
+    const einheitSetzen = async einheit => {
+      const { error } = await sb.from('staffelgruppe').update({ einheit }).eq('id', sgId);
+      if(error){ showToast(friendlyError(error), true); return; }
+      await loadStaffelgruppen();
+    };
+    body.querySelector('.sgPreisArtSelect')?.addEventListener('change', e => einheitSetzen(e.target.value === 'direkt' ? 'Stk.' : null));
+    body.querySelector('.sgEinheitSelect')?.addEventListener('change', e => einheitSetzen(e.target.value || 'Stk.'));
     body.querySelector('.sgZusatzeinheitSelect')?.addEventListener('change', async e => {
       const { error } = await sb.from('staffelgruppe').update({ summen_zusatzeinheit: e.target.value }).eq('id', sgId);
       const statusEl = body.querySelector('.sgStatus');
@@ -2392,7 +2408,7 @@ function attachSgBodyHandlers(){
     draftRow.addEventListener('focusout', (e) => {
       if(!e.currentTarget.contains(e.relatedTarget)) versucheAutoSaveStufe(sgId);
     });
-    body.querySelector('.sgArtikelBtn').addEventListener('click', () => {
+    body.querySelector('.sgArtikelBtn')?.addEventListener('click', () => {
       openArtikelPicker(a => { sgDraftArtikel[sgId] = a; renderStaffelgruppen(); versucheAutoSaveStufe(sgId); });
     });
     body.querySelector('.sgClearBtn').addEventListener('click', () => {
@@ -2434,7 +2450,10 @@ async function aktualisiereStufe(id, statusEl){
   const von = parseFloat(row.querySelector('.sgVonEdit').value);
   if(isNaN(von)) return;
   const bisRaw = row.querySelector('.sgBisEdit').value.trim();
+  const preisFeld = row.querySelector('.sgPreisEdit'), preis = parseFloat(preisFeld?.value);
+  if(preisFeld && isNaN(preis)){ if(statusEl){ statusEl.textContent = 'Bitte einen Preis eintragen.'; statusEl.className = 'status sgStatus err'; } return; }
   const { error } = await sb.from('staffelstufe').update({
+    ...(preisFeld ? { preis } : {}),
     menge_von: von, menge_bis: bisRaw === '' ? null : parseFloat(bisRaw), offerte_text: (row.querySelector('.sgTextEdit')?.value || '').trim() || null
   }).eq('id', id);
   if(error){ if(statusEl){ statusEl.textContent = friendlyError(error); statusEl.className = 'status sgStatus err'; } return; }
@@ -2448,12 +2467,13 @@ async function versucheAutoSaveStufe(sgId){
   const draftRow = body.querySelector('.sgDraftRow');
   const von = parseFloat(draftRow.querySelector('.sgEditVon').value);
   const artikel = sgDraftArtikel[sgId];
-  if(isNaN(von) || !artikel) return;
+  const preis = parseFloat(draftRow.querySelector('.sgEditPreis')?.value);
+  if(isNaN(von) || (!artikel && isNaN(preis))) return;
   sgSpeichertGerade[sgId] = true;
   const bisRaw = draftRow.querySelector('.sgEditBis').value.trim();
   const { error } = await sb.from('staffelstufe').insert({
     staffelgruppe_id: sgId, menge_von: von, menge_bis: bisRaw === '' ? null : parseFloat(bisRaw),
-    artikel_id: artikel.id,
+    artikel_id: artikel?.id || null, preis: isNaN(preis) ? null : preis,
     reihenfolge: naechsteReihenfolge(STAFFELSTUFEN.filter(s => s.staffelgruppe_id === sgId))
   });
   const statusEl = body.querySelector('.sgStatus');
