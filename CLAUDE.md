@@ -41,7 +41,7 @@ Jedes neue Tool übernimmt diesen Stil – nichts neu erfinden.
 ## Erklärfilme
 - `anleitung-live-v1.html?f=zeit` spielt die echte Seite mit erfundenen Daten ab (`kg-film.js`), Drehbücher in `kg-filme.js`. Ohne Anmeldung, darum nie echte Namen.
 - Ändern sich Knöpfe, Klassen oder Abläufe einer Seite mit Film: Drehbuch anpassen und den Film einmal ganz durchlaufen lassen. Alle Filme stehen unter «So geht's»: Handy Startseite › Menü, PC im Personen-Menü oben rechts; PC-Filme: `breit: true`; keine eigenen Hilfe-Knöpfe in den Tools.
-- Neuer Filmstil (zuerst «Kontakte»): `blase: true` = Text als Sprechblase beim Punkt, `stimme: 'Sulafat'` = Ton-Knopf. Kurze Sätze, ein Satz pro Sache. Sätze geändert → als Admin `film-stimme` mit `{ text: KG.filmSatz(t), stimme }` aufrufen und mit `aktion: 'pruefen'` zurückhören, sonst bleibt der Schritt stumm.
+- Stil aller Filme: `blase: true` = Text als Sprechblase beim Punkt, `stimme: 'Sulafat'` = Ton-Knopf. Kurze Sätze, ein Satz pro Sache. Sätze geändert → als Admin `film-stimme` mit `{ text: KG.filmSatz(t), stimme }` aufrufen und mit `aktion: 'pruefen'` zurückhören, sonst bleibt der Schritt stumm.
 
 ## Farben
 Knechtgarten-Farbkonzept (Skill «knechtgarten-farbkonzept»): `#323E4E` Hauptfarbe, `#F5F7F9` Hintergrund,

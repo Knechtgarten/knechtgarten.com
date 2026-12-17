@@ -77,7 +77,7 @@
         const gO = ob - ab - h > 8, gU = un + ab + h < H - 8, oben = S.wo === 'oben' ? gO : S.wo === 'unten' ? !gU && gO : gO;
         if(oben) y = ob - ab - h; else if(gU){ y = un + ab; unter = true; }
         if(oben || gU){ px = m; x = Math.max(10, Math.min(BW - w - 10, m - w / 2)); } }
-      blase.style.left = x + 'px'; blase.style.top = y + 'px'; bBox = { x, y, w, h };
+      y = Math.max(6, Math.min(H - h - 6, y)); blase.style.left = x + 'px'; blase.style.top = y + 'px'; bBox = { x, y, w, h };
       bp.style.display = px == null ? 'none' : ''; if(px != null){ const l = Math.max(16 / s, Math.min(w - 16 / s, px - x)); bp.style.cssText = `width:${pf * 2}px;height:${pf}px;left:${l - pf}px;${unter ? 'top' : 'bottom'}:${-pf}px;clip-path:polygon(${unter ? '50% 0,100% 100%,0 100%' : '0 0,100% 0,50% 100%'})`; } };
     const lesezeit = t => 700 + t.length * 36;
 
@@ -134,19 +134,21 @@
     }
 
     // Blase zur Stelle e (null = unten in der Mitte); beim ersten Mal im Schritt lesen/zuhören lassen
-    const bei = async (e, l) => { if(!film.blase || schnell) return; const S = film.schritte[schritt];
-      if(!bDa){ bDa = true; bEl = e; if(!e) finger.style.opacity = 0; bSetzen(e); bZeig(true); await sprich(S.t); bFrei = true;
+    let bAus = false;   // a.leise: nebenbei handeln, ohne Blase
+    const bei = async (e, l) => { if(!film.blase || schnell || bAus) return; const S = film.schritte[schritt];
+      if(!bDa){ bDa = true; bEl = e; if(!e) finger.style.opacity = 0; bSetzen(e); bZeig(true); [250, 600, 1100].forEach(ms => setTimeout(() => { if(e && l === lauf && bDa && bEl === e && (e.ort || e.isConnected)) bSetzen(e); }, ms));   /* Seite rutscht noch: Blase geht mit */ await sprich(S.t); bFrei = true;
         if(tonLaeuft){ await new Promise(r => setTimeout(r, 150)); const ziel = Math.min(6000, (isFinite(ton.duration) ? ton.duration * 1000 : lesezeit(S.t)) * .7); await warte(ziel, l); } else await warte(lesezeit(S.t), l); return; }
       if(!e || e === bEl) return; const r = e.getBoundingClientRect(), b = bBox, my = r.top + r.height / 2, deckt = b.x < r.right + 6 && b.x + b.w > r.left - 6 && b.y < Math.max(r.bottom, my + 25) && b.y + b.h > Math.min(r.top, my - 25);
       const weg = Math.max(0, b.y - r.bottom, r.top - b.y - b.h); bEl = e; if(deckt || weg > H * .35 || !blase.classList.contains('da')){ bZeig(false); await warte(180, l); bSetzen(e); bZeig(true); await warte(250, l); } };
     // Stelle ist weg (neue Ansicht offen): Blase ausblenden, damit man die neue Ansicht sieht
-    const bPruefen = () => { if(!film.blase || !bFrei || !spielt || !bEl) return; const r = bEl.getBoundingClientRect(), o = fr.contentDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const bPruefen = () => { if(!film.blase || !bFrei || !spielt || !bEl || bEl.ort) return; const r = bEl.getBoundingClientRect(), o = fr.contentDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       if(!bEl.isConnected || !r.width || bEl.ownerDocument !== fr.contentDocument || (o && !bEl.contains(o) && !o.contains(bEl))) bZeig(false); };
 
     const befehle = l => { const d = () => fr.contentDocument;
       const suche = async s => { for(let i = 0; i < 60; i++){ const e = [...d().querySelectorAll(s)].find(x => x.offsetParent !== null || x.getClientRects().length); if(e) return e; await new Promise(r => setTimeout(r, 50)); if(l !== lauf) throw new Stopp(); } throw new Error('Nicht gefunden: ' + s); };
       const sichtbar = async e => { await rollen(e); await bei(e, l); };
-      const rollen = async e => { const r = e.getBoundingClientRect(); if(film.breit){ if(r.top < 0 || r.bottom > H){ e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await warte(200, l); } return; } if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 1 && n === y) break; y = n; } } };
+      const rollen = async e => { const r = e.getBoundingClientRect(); if(film.breit){ if(r.top < 0 || r.bottom > H){ e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await warte(200, l); } return; } if(r.top < 110 || r.bottom > H - 90){ e.scrollIntoView({ block: 'center', behavior: schnell ? 'auto' : 'smooth' }); for(let i = 0, y = null; i < 20; i++){ await warte(120, l); const n = e.getBoundingClientRect().top; if(i > 3 && n === y) break; y = n; }
+        const q = e.getBoundingClientRect(); if(q.bottom > H - 88 && q.top > 130 || q.top < 60) e.scrollIntoView({ block: 'center' });   /* langsames Gerät: sonst direkt hin */ } };
       const hin = async (x, y) => { finger.style.transition = schnell ? 'none' : ''; finger.style.opacity = 1; finger.style.transform = `translate(${x}px,${y}px)`; await warte(620, l); };
       const mitte = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
       // zum Element; rutscht es unterwegs noch (sanftes Scrollen), nochmals nachfahren
@@ -154,7 +156,7 @@
       // PC: Ort auf der Seite → [x, y]; im Planer über Person und Tag
       const punkt = async o => { if(typeof o === 'string') o = { sel: o }; const w = fr.contentWindow;
         if(o.p){ const n = (await suche(`.lane[data-mid="${o.p}"]`)).getBoundingClientRect(), t = d().querySelectorAll('#tl .hlane .hc.t2')[Math.round((new Date(o.tag + 'T12:00') - new Date(film.d0 + 'T12:00')) / 864e5)].getBoundingClientRect();
-          return [t.left + t.width * (o.h ?? .5), n.top + Math.min(n.height, 24) / 2]; }   // film.d0 = erster Tag in der Kopfzeile
+          const x = t.left + t.width * (o.h ?? .5), y = n.top + Math.min(n.height, 24) / 2, r = { left: x - 4, right: x + 4, width: 8, top: n.top, bottom: n.bottom, height: n.height }; await bei({ ort: 1, getBoundingClientRect: () => r }, l); return [x, y]; }   // film.d0 = erster Tag in der Kopfzeile
         const e = await suche(o.sel); await sichtbar(e); const r = e.getBoundingClientRect(); return [o.rand === 'r' ? r.right - 3 : o.rand === 'l' ? r.left + 3 : o.x != null ? r.left + o.x : r.left + r.width / 2, r.top + r.height / 2]; };
       const maus = (t, x, y, knopf = 0) => { const w = fr.contentWindow, z = d().elementFromPoint(x, y) || d().body, K = /^pointer/.test(t) ? w.PointerEvent : w.MouseEvent;
         z.dispatchEvent(new K(t, { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, button: t === 'pointermove' ? -1 : knopf, buttons: t === 'pointerdown' || t === 'pointermove' ? 1 : 0, clientX: x, clientY: y })); return z; };
@@ -165,9 +167,11 @@
         zug: async (von, nach) => { const [x, y] = await punkt(von), [u, v] = Array.isArray(nach) ? [x + nach[0], y + nach[1]] : await punkt(nach); await hin(x, y); finger.classList.add('druck'); maus('pointerdown', x, y); await warte(300, l); finger.style.transition = 'none'; const n = schnell ? 5 : 36;
           for(let i = 1; i <= n; i++){ const q = i / n, f = q * q * (3 - 2 * q), px = x + (u - x) * f, py = y + (v - y) * f; finger.style.transform = `translate(${px}px,${py}px)`; maus('pointermove', px, py); await warte(28, l); }
           await warte(300, l); finger.style.transition = ''; maus('pointerup', u, v); finger.classList.remove('druck'); await new Promise(r => setTimeout(r, 60)); await warte(600, l); },
-        db, warte: async ms => { if(!bDa) await bei(null, l); bPruefen(); await warte(ms, l); },
+        db, warte: async ms => { if(!bDa && !bAus) await bei(null, l); bPruefen(); await warte(ms, l); },
         tipp: async s => { const e = await suche(s); await sichtbar(e); await auf(e); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
         // Nebenbei antippen, ohne dass die Blase mitgeht (z. B. zurück am Ende eines Schritts)
+        leise: async f => { bZeig(false); bAus = true; try { await f(); } finally { bAus = false; } },
+        warte0: ms => warte(ms, l),   // warten, bevor die Blase kommt
         still: async s => { bZeig(false); const e = await suche(s); await rollen(e); await auf(e); finger.classList.add('druck'); await warte(170, l); e.click(); finger.classList.remove('druck'); await warte(450, l); },
         zeig: async (s, ms = 1800) => { const e = await suche(s); await sichtbar(e); finger.style.opacity = 0;
           const setzen = () => { const r = e.getBoundingClientRect(), B2 = quer ? 667 : W, li = Math.max(3, r.left - 5), ob = Math.max(3, r.top - 5), re = Math.min(B2 - 3, r.right + 5), un = Math.min(H - 3, r.bottom + 5);   // nie über den Rand
@@ -188,21 +192,21 @@
             await warte(350, l); finger.style.transition = ''; } else await warte(120, l);
           pe('pointerup', x + dx, y + dy, d().body); finger.classList.remove('druck'); await warte(500, l); },
         wisch: async (s, dx) => { const e = await suche(s), [x, y0] = mitte(e), y = Math.min(y0, H * .6), w = fr.contentWindow, te = (t, px) => { const v = new w.Event(t, { bubbles: true, cancelable: true }), p = [{ clientX: px, clientY: y }]; Object.defineProperty(v, 'touches', { value: t === 'touchend' ? [] : p }); Object.defineProperty(v, 'changedTouches', { value: p }); e.dispatchEvent(v); };
-          await hin(x - dx / 2, y); finger.classList.add('druck'); te('touchstart', x - dx / 2); await warte(170, l); finger.style.transform = `translate(${x + dx / 2}px,${y}px)`; await warte(480, l); te('touchmove', x + dx / 2); te('touchend', x + dx / 2); finger.classList.remove('druck'); await warte(500, l); },
+          if(!bDa) await bei(null, l); await hin(x - dx / 2, y); finger.classList.add('druck'); te('touchstart', x - dx / 2); await warte(170, l); finger.style.transform = `translate(${x + dx / 2}px,${y}px)`; await warte(480, l); te('touchmove', x + dx / 2); te('touchend', x + dx / 2); finger.classList.remove('druck'); await warte(500, l); },
         waehl: async (s, wert) => { const e = await suche(s); await sichtbar(e); await hin(...mitte(e)); finger.classList.add('druck'); await warte(170, l); e.value = wert; e.dispatchEvent(new fr.contentWindow.Event('change', { bubbles: true })); finger.classList.remove('druck'); await warte(500, l); },
         // «Aufgenommenes» Foto in ein Datei-Feld legen (Bild = film.bild(pfad))
         foto: async (s, pfad) => { const w = fr.contentWindow, i = new Image(); i.src = film.bild(pfad); await i.decode(); const c = document.createElement('canvas'); c.width = 480; c.height = 480; c.getContext('2d').drawImage(i, 0, 0, 480, 480);
           const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)), dt = new w.DataTransfer(), e = d().querySelector(s); dt.items.add(new w.File([b], 'foto.jpg', { type: 'image/jpeg', lastModified: w.Date.now() - 1000 })); e.files = dt.files; e.dispatchEvent(new w.Event('change', { bubbles: true })); await warte(400, l); },
         // Link antippen und die Seite dahinter laden (Links selber sind im Film gesperrt) · pfad = Adresse, wenn sie anders heisst als die Datei (Maschinen)
         seite: async (s, datei, frage, bereit, pfad) => { if(s) await a.tipp(s); await laden(l, { seite: datei, frage, bereit, pfad }); await warte(300, l); },
-        drehen: async q => { finger.style.opacity = 0; ring.style.opacity = 0; geraet.style.transition = innen.style.transition = 'none'; quer = q; passen(); await new Promise(r => setTimeout(r, 320)); await warte(500, l); },
+        drehen: async q => { const neu = !bDa && !bAus; if(neu) await bei(null, l); bZeig(false); finger.style.opacity = 0; ring.style.opacity = 0; geraet.style.transition = innen.style.transition = 'none'; quer = q; passen(); await new Promise(r => setTimeout(r, 320)); if(neu && film.blase){ bSetzen(null); bZeig(true); } await warte(500, l); },
         enter: async s => { const e = await suche(s); e.dispatchEvent(new fr.contentWindow.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await warte(600, l); },
         oben: async () => { fr.contentWindow.scrollTo({ top: 0, behavior: schnell ? 'auto' : 'smooth' }); await warte(400, l); } };
       return a; };
 
     // Ab Schritt n spielen: gleich weiter, sonst neu laden und die Schritte davor im Schnelldurchlauf
     async function ab(n){
-      const l = ++lauf; tonStopp(); bWeg(); n = Math.max(0, Math.min(film.schritte.length - 1, n)); geraet.classList.add('laedt');
+      const l = ++lauf; tonStopp(); bWeg(); bAus = false; n = Math.max(0, Math.min(film.schritte.length - 1, n)); geraet.classList.add('laedt');
       try { schnell = true; schritt = n; melde(); await laden(l); const a = befehle(l);
         for(let i = 0; i < n; i++) await film.schritte[i].f(a);
         schnell = false; geraet.classList.remove('laedt'); ring.style.opacity = 0;
