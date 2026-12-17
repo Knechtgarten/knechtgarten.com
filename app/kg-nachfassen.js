@@ -3,9 +3,9 @@
 window.KGNachfassen = (() => {
   const STD = {
     sie: { betreff: 'Haben Sie noch Fragen zur Offerte?',
-      text: '{wann} durfte ich Ihnen die Offerte zu Ihrem Gartenprojekt zustellen. {kontakt}\n\nKonnten Sie die Offerte schon in Ruhe anschauen? Gerne beantworte ich Ihre Fragen dazu.\n\nFalls etwas noch nicht ganz passt, finden wir bestimmt eine Lösung. Ich passe die Offerte gerne an Ihre Wünsche an.\n\nSie erreichen mich am besten telefonisch oder per Mail.\n\nIch freue mich auf Ihre Rückmeldung.\n\nFreundliche Grüsse' },
+      text: '{wann} durfte ich Ihnen die Offerte zu Ihrem Gartenprojekt zustellen. {kontakt}\nKonnten Sie die Offerte schon in Ruhe anschauen? Gerne beantworte ich Ihre Fragen dazu.\n\nFalls etwas noch nicht ganz passt, finden wir bestimmt eine Lösung. Ich passe die Offerte gerne an Ihre Wünsche an.\nSie erreichen mich am besten telefonisch oder per Mail.\n\nIch freue mich auf Ihre Rückmeldung.\n\nFreundliche Grüsse' },
     du: { betreff: 'Hast du noch Fragen zur Offerte?',
-      text: '{wann} durfte ich dir die Offerte zu deinem Gartenprojekt zustellen. {kontakt}\n\nKonntest du die Offerte schon in Ruhe anschauen? Gerne beantworte ich deine Fragen dazu.\n\nFalls etwas noch nicht ganz passt, finden wir bestimmt eine Lösung. Ich passe die Offerte gerne an deine Wünsche an.\n\nDu erreichst mich am besten telefonisch oder per Mail.\n\nIch freue mich auf deine Rückmeldung.\n\nFreundliche Grüsse' } };
+      text: '{wann} durfte ich dir die Offerte zu deinem Gartenprojekt zustellen. {kontakt}\nKonntest du die Offerte schon in Ruhe anschauen? Gerne beantworte ich deine Fragen dazu.\n\nFalls etwas noch nicht ganz passt, finden wir bestimmt eine Lösung. Ich passe die Offerte gerne an deine Wünsche an.\nDu erreichst mich am besten telefonisch oder per Mail.\n\nIch freue mich auf deine Rückmeldung.\n\nFreundliche Grüsse' } };
   const lies = wert => { let w = {}; try { w = JSON.parse(wert || '{}') || {}; } catch(_){} return { sie: { ...STD.sie, ...w.sie }, du: { ...STD.du, ...w.du } }; };
   const tag = iso => new Date(iso + 'T12:00:00');
   const datum = iso => { const d = tag(iso); return d.toLocaleDateString('de-CH', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }); };
