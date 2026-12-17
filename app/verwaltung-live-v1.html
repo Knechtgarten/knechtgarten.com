@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=158"></script>
+<script src="/kg-stil.js?v=159"></script>
 <script src="/kg-rechte.js?v=16"></script>
 <title>Verwaltung (live) – Adminverwaltung</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -388,6 +388,13 @@ input[type=checkbox].modulCheck:checked::after{content:'';position:absolute;left
   </section>
 
   <section class="seite" id="s-anmeldung" hidden>
+    <div class="card" style="margin-bottom:18px">
+      <div class="cardlabel">Google-Konten der Mitarbeitenden</div>
+      <div class="hint" style="margin-bottom:8px">Damit erstellt das Tool in Kontakte › Mitarbeitende Gratis-Konten. Nur im Google-Ordner «Kostenlose Nutzer».</div>
+      <div id="gkStand" class="hint" style="margin-bottom:8px">…</div>
+      <button type="button" class="btn" id="gkVerbinden">Mit Google verbinden</button>
+      <button type="button" class="btnlink" id="gkTrennen" style="margin-left:12px" hidden>Trennen</button>
+    </div>
     <div class="pagesub">Nur E-Mail-Adressen mit diesen Domains können sich auf der Startseite selbst registrieren. Neue Registrierungen schaltest du in <a href="tool-d-kunden-live-v1.html?modus=mitarbeitende">Kontakte › Mitarbeitende</a> frei.</div>
     <div class="card">
       <table>
@@ -822,6 +829,33 @@ function grRender(){
 }
 
 // ---------------------------------------------------------------------------
+// Gratis-Google-Konten: Erlaubnis für die Nutzerverwaltung von Google (Funktion google-konten, nur Admin)
+async function googleKonten(body){
+  const { data, error } = await sb.functions.invoke('google-konten', { body });
+  let f = data?.error; if(error) f = (error.context?.json ? (await error.context.json().catch(() => null))?.error : null) || error.message;
+  if(f) throw new Error(f); return data;
+}
+async function googleStand(){
+  try { const d = await googleKonten({ aktion: 'status' });
+    $('gkStand').textContent = d.verbunden ? `Verbunden${d.email ? ' mit ' + d.email : ''} seit ${new Date(d.seit).toLocaleDateString('de-CH')}.` : 'Nicht verbunden.';
+    $('gkVerbinden').textContent = d.verbunden ? 'Neu verbinden' : 'Mit Google verbinden'; $('gkTrennen').hidden = !d.verbunden;
+  } catch(e){ $('gkStand').textContent = e.message; }
+}
+$('gkVerbinden').addEventListener('click', async () => {
+  try {
+    if(!window.google?.accounts?.oauth2) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = ok; s.onerror = () => no(new Error('Google konnte nicht geladen werden.')); document.head.appendChild(s); });
+    // select_account consent: nur so liefert Google immer eine dauerhafte Erlaubnis; nur dieses eine Recht, nicht die anderen Google-Verbindungen
+    const code = await new Promise((ok, no) => google.accounts.oauth2.initCodeClient({ client_id: '689526517764-f2727pi1nglt5lkbttec3ssjqkgl47k5.apps.googleusercontent.com',
+      scope: 'openid email https://www.googleapis.com/auth/admin.directory.user', ux_mode: 'popup', include_granted_scopes: false, select_account: true,
+      callback: r => r.error ? no(new Error('Google: ' + r.error)) : ok(r.code), error_callback: () => no(new Error('Google-Fenster geschlossen.')) }).requestCode());
+    await googleKonten({ aktion: 'tauschen', code }); showToast('Google ist verbunden.');
+  } catch(e){ showToast(e.message, true); }
+  googleStand();
+});
+$('gkTrennen').addEventListener('click', async () => {
+  if(!await confirmDialog('Verbindung trennen? Das Tool kann danach keine Google-Konten mehr erstellen und keine Passwörter mehr setzen.')) return;
+  try { await googleKonten({ aktion: 'trennen' }); showToast('Getrennt.'); } catch(e){ showToast(e.message, true); } googleStand();
+});
 // Erlaubte Registrierungs-Domains
 // ---------------------------------------------------------------------------
 async function loadDomains(){
@@ -1200,7 +1234,7 @@ async function pruefeAnmeldung(){
   addEventListener('popstate', () => zeigeSeite(location.hash.slice(1)));   // Browser-Zurück wechselt den Reiter
   if(nurMwst) return true;
   KG.infosBereit.then(inf => { if(!inf) return; $('infoNeuBtn').addEventListener('click', () => inf.neu()); inf.verwalten($('infoListe')); });
-  await Promise.all([ladeGruppenRechte(), loadModulSichtbarkeit(), loadDomains()]);
+  await Promise.all([ladeGruppenRechte(), loadModulSichtbarkeit(), loadDomains(), googleStand()]);
   return true;
 }
 

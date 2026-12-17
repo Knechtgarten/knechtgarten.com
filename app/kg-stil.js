@@ -1097,6 +1097,31 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     }
     return r;
   };
+  // «Mit Google anmelden» unter jedem Anmelden-Knopf (#loginBtn), sobald Google in Supabase eingeschaltet ist.
+  // Zurück kommt Google auf google-zurueck.html, die danach die ursprüngliche Seite öffnet.
+  const SB_URL = 'https://oalapdxinqlnzwxhyuzy.supabase.co';
+  KG.googleAnmelden = () => {
+    const p = new URLSearchParams({ provider: 'google', redirect_to: location.origin + '/google-zurueck.html', hd: 'knechtgarten.ch' });
+    let mail = null;
+    try { sessionStorage.setItem('kg_google_ziel', location.pathname + location.search + location.hash); mail = localStorage.getItem('kg_google_mail'); } catch(_){}
+    if(mail) p.set('login_hint', mail);
+    location.href = SB_URL + '/auth/v1/authorize?' + p;
+  };
+  const googleKnopf = () => {
+    const b = document.getElementById('loginBtn'); if(!b || !window.IntersectionObserver) return;
+    const io = new IntersectionObserver(async e => {
+      if(!e.some(x => x.isIntersecting)) return; io.disconnect();
+      try {
+        const r = await fetch(SB_URL + '/auth/v1/settings', { headers: { apikey: 'sb_publishable_DoeD4uEnwemmnFu4AxE9uw_5lmQYc5P' } });
+        if(!(await r.json()).external?.google || document.getElementById('kgGoogleBtn')) return;
+      } catch(_){ return; }
+      const g = document.createElement('button'); g.type = 'button'; g.id = 'kgGoogleBtn'; g.textContent = 'Mit Google anmelden';
+      g.style.cssText = 'display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:11px;font:inherit;font-size:14px;font-weight:600;text-align:center;background:#fff;color:#323E4E;border:1px solid #C9D0D7;border-radius:8px;cursor:pointer';
+      g.onclick = KG.googleAnmelden; b.after(g);
+    });
+    io.observe(b);
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', googleKnopf); else googleKnopf();
   // Taste «/» springt von überall ins Suchfeld der Liste (Feld mit data-kg-suche), nicht beim Tippen in einem Feld
   document.addEventListener('keydown', e => {
     if(e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
