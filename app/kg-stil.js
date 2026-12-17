@@ -46,6 +46,8 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     notiz: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h6"/>',
     haus: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',   // Objekt/Liegenschaft (Pflegekarte, 2026-12-02)
     plus: '<path d="M12 5v14M5 12h14"/>',
+    teilen: '<path d="M12 15V3M8.5 6.5L12 3l3.5 3.5"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2"/>',
+    punkte: '<path d="M12 5.5v.01M12 12v.01M12 18.5v.01"/>',
     minus: '<path d="M5 12h14"/>',
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.5 3.4-6 7-6s6.4 2.5 7 6"/>',   // Kunde / Person (Vorschläge in Suchen)
     einpassen: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',   // Plan einpassen (alles zeigen)
@@ -1112,7 +1114,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
   const googleKnopf = () => {
     const b = document.getElementById('loginBtn'); if(!b || document.getElementById('kgGoogleBtn')) return;
     const st = document.createElement('style');
-    st.textContent = '.kg-lg-google>:not(h1):not(h2):not(h3):not(b):not(img):not(#loginStatus):not(#kgGoogleBtn):not(#kgLgWechsel){display:none!important}.kg-lg-pw>#kgGoogleBtn{display:none!important}'
+    st.textContent = '.kg-lg-google>:not(h1):not(h2):not(h3):not(b):not(img):not(#loginStatus):not(#kgGoogleBtn):not(#kgLgWechsel):not(#kgLgHinweis){display:none!important}.kg-lg-pw>#kgGoogleBtn{display:none!important}'
       + '#kgGoogleBtn{display:block;box-sizing:border-box;width:100%;margin:8px 0 0;padding:13px;font:inherit;font-size:15px;font-weight:600;line-height:1.2;text-align:center;background:#323E4E;color:#fff;border:1px solid #323E4E;border-radius:8px;cursor:pointer}'
       + '#kgLgWechsel{display:block;width:100%;margin:12px 0 0;padding:4px;border:0;background:none;font:inherit;font-size:12.5px;font-weight:400;text-align:center;color:#6B7079;text-decoration:underline;cursor:pointer}';
     document.head.append(st);
@@ -1121,6 +1123,8 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     const zeig = pw => { karte.classList.toggle('kg-lg-google', !pw); karte.classList.toggle('kg-lg-pw', pw); w.textContent = pw ? 'Mit Google anmelden' : 'Mit Passwort anmelden'; };
     w.onclick = () => { if(karte.classList.contains('kg-lg-pw')) return KG.googleAnmelden(); zeig(true); karte.querySelector('input')?.focus(); };
     b.after(g); karte.append(w);
+    if(matchMedia('(max-width:760px)').matches){ const h = document.createElement('p'); h.id = 'kgLgHinweis'; h.textContent = 'Arbeitest du draussen? Dann verlange im Büro einen neuen Link.';
+      h.style.cssText = 'margin:14px 0 0;font-size:13.5px;line-height:1.4;text-align:center;color:#6B7079'; karte.append(h); }
     let art = null; try { art = localStorage.getItem('kg_login_art'); } catch(_){}
     zeig(art === 'passwort');
     if(!window.IntersectionObserver) return;
