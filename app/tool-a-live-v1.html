@@ -7540,6 +7540,7 @@ const lwModusToggleHtml = '<span style="display:flex;gap:4px;">' + [['zeit', 'St
           const zuschlagFaktor = 1 + ((rz.zuschlagProzent ?? 0) / 100);
           let menge = mengeRoh * verschnittFaktor * zuschlagFaktor * zugFaktor(rz) * anzahlFaktor(rz);
           if(rz.mindestmenge != null && menge < rz.mindestmenge) menge = rz.mindestmenge;
+          if(rz.staffelgruppe?.abrechnung_modus === 'nur_menge') return { ...rz, menge, preis: 0, betrag: 0 }; // zählt nur für das Kranablad, erscheint nie
           // Stufe aus dem Total aller Zeilen (z.B. Transport Natursteinplatten): Preis erst nach dem Zusammenzählen, siehe unten
           if(rz.staffelgruppe?.abrechnung_modus === 'pro_einheit_total') return { ...rz, menge, preis: 0, betrag: 0 };
           if(rz.staffelgruppe){
@@ -7594,8 +7595,9 @@ const lwModusToggleHtml = '<span style="display:flex;gap:4px;">' + [['zeit', 'St
       berechnetNormal.forEach(r => { if(r.staffelgruppe?.abrechnung_modus === 'pro_einheit_total' && !r.mengeWieStaffelgruppeId) staffelTotal[r.staffelgruppeId] = (staffelTotal[r.staffelgruppeId] || 0) + r.menge; });
       berechnetNormal.forEach(r => {
         if(r.mengeWieStaffelgruppeId){ // z.B. Kranablad: gleiche Tonnen wie der Transport
-          // ohne Transportzeile (z.B. Polengranit franko) gilt die eigene Formel
-          r.menge = Math.ceil((staffelTotal[r.mengeWieStaffelgruppeId] || r.menge || 0) - 1e-6);
+          // plus franko gelieferte Steine (nur Gewicht); gibt es beides nicht, gilt die eigene Formel
+          const franko = berechnetNormal.reduce((s, x) => s + (x.staffelgruppe?.abrechnung_modus === 'nur_menge' ? x.menge : 0), 0);
+          r.menge = Math.ceil(((staffelTotal[r.mengeWieStaffelgruppeId] || 0) + franko || r.menge || 0) - 1e-6);
           r.betrag = r.menge * r.preis;
         }
         if(r.staffelgruppe?.abrechnung_modus !== 'pro_einheit_total') return;
@@ -7631,7 +7633,7 @@ const lwModusToggleHtml = '<span style="display:flex;gap:4px;">' + [['zeit', 'St
         const einheit = anzahl > 1 ? (stufe?.artikel?.einheit || 'Stk.') : 'Pauschale';
         return { ...rz, bezeichnung, einheit, menge: anzahl, preis, betrag: anzahl * preis, artikelId: stufe?.artikel_id ?? null, zusatzwert: stufe?.artikel?.zusatzwert ?? null, zusatzeinheit: stufe?.artikel?.zusatzeinheit ?? null };
       });
-      const berechnet = berechnetNormal.concat(berechnetSummen);
+      const berechnet = berechnetNormal.filter(r => r.staffelgruppe?.abrechnung_modus !== 'nur_menge').concat(berechnetSummen);
       // Für den Arbeitsbeschrieb: welche Teilschritte ergeben wirklich etwas (Menge > 0), z. B. LED-Bänder mit Länge 0 → kein Text
       TS_MIT_MENGE = new Set(berechnet.filter(r => r.teilschrittId && Number(r.menge) > 0).map(r => r.teilschrittId));
 
