@@ -54,6 +54,9 @@
     { k: 'doku', n: 'Doku-Tools', icon: 'doku', bereiche: [
       S('briefe', 'Briefe erstellen', 'alle Ordner; ohne diesen Schalter nur Ordner «für alle» (z. B. Mitarbeiter: GAV, Reglement)'),
       S('vorlagen', 'Vorlagen bearbeiten', 'Brieftexte, Reglement, PDFs hochladen, Ordner verwalten') ] },
+    { k: 'best', n: 'QR-Bestellung', icon: 'qrbest', bereiche: [
+      S('bestellen', 'Bestellen per QR-Kleber', 'Artikel scannen und auf die Bestellliste setzen, eigene noch ändern'),
+      S('verarbeiten', 'Bestellungen weiterverarbeiten', 'Alle Positionen ändern, im Shop bestellen, «Geliefert» abhaken') ] },
     { k: 'mail', n: 'Mailassistent', icon: 'verw', bereiche: [
       J('entwuerfe', 'Mail-Entwürfe', ''),
       J('wissen', 'Wissensstruktur & Vorlagen bearbeiten', '') ] },
