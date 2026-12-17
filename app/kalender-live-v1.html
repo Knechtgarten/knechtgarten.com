@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=165"></script>
+<script src="/kg-stil.js?v=166"></script>
 <script src="/kg-pflege.js?v=2"></script>
 <title>Kalender – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -266,7 +266,7 @@ async function lade(neu){
   const kids = [...new Set([...E, ...HAUPT].map(r => r.kunde_id).filter(id => id && !KUNDEN[id]))];
   if(kids.length) ((await sb.from('kunde').select('id,name,firma,vorname,nachname,strasse,plz,ort,geo_lat,geo_lon').in('id', kids)).data || []).forEach(k => KUNDEN[k.id] = k);
 }
-async function speichern(r, patch, text){
+async function speichern(r, patch, text){ if(gesperrt()) return false;
   if(r.vor){ // Pflege-Vorschlag einplanen = Einsatz anlegen, verknüpft wie im Einsatzplaner (Kunde+Kategorie, Jahr, KW, Bündel)
     const v = r.vor, row = { person_id: PERSON, art: 'termin', beginn: patch.beginn || r.beginn, ende: patch.ende || r.ende, kunde_id: r.kunde_id, titel: r.titel, notiz: patch.notiz !== undefined ? patch.notiz : r.notiz || null,
       abgemacht: patch.abgemacht ?? true, erstellt_von: UID, allein: !!v.allein, pflege_kunde_kategorie_id: v.kk, pflege_jahr: v.y, pflege_kw: v.w, pflege_buendel: v.b };
@@ -331,6 +331,9 @@ function vorschau(z, dauer){
   grid.querySelectorAll('.vor').forEach(v => v.remove()); if(!z) return;
   z.col.insertAdjacentHTML('beforeend', `<div class="vor" style="top:${(z.s - VON) * PX}px;height:${dauer * PX}px">${hm(z.s)}</div>`);
 }
+// Testphase: draussen nur ansehen – statt Ziehen, Einplanen, Ändern und Neu kommt ein Hinweis (kg-stil.js), ab 11.1.2027 von selbst wieder offen
+const gesperrt = () => !!(window.KG && KG.planerGesperrt && KG.planerGesperrt()) && KG.planerHinweis();
+const ziehStart = p => { if(gesperrt()){ p.art = 'fertig'; return false; } startDrag(p); p.art = 'drag'; return true; };
 const ziehbar = r => aenderbar(r) || (zuPlanen(r) && darf(r) && einTag(r) && !r.wdh);
 function startDrag(st){
   const r = E.find(x => x.id === st.id), el = st.el, b = el.getBoundingClientRect();
@@ -364,13 +367,13 @@ function endDrag(){
 let P = null;
 function los(x, y, target, maus){
   const el = target.closest('.ev'), rz = target.closest('[data-rz]');
-  if(el && rz){ const r = E.find(v => v.id === el.dataset.id), st = stuecke(r)[0]; P = { art: 'rz', r, el, y0: y, s: st.s, e0: st.e, e: st.e, d: st.d }; return; }
+  if(el && rz && !(window.KG && KG.planerGesperrt && KG.planerGesperrt())){ const r = E.find(v => v.id === el.dataset.id), st = stuecke(r)[0]; P = { art: 'rz', r, el, y0: y, s: st.s, e0: st.e, e: st.e, d: st.d }; return; }
   if(el){ P = { art: 'ev', id: el.dataset.id, el, x0: x, y0: y, maus };
-    if(ziehbar(E.find(v => v.id === P.id))) P.t = setTimeout(() => { if(P && P.art === 'ev'){ startDrag(P); P.art = 'drag'; } }, maus ? 250 : 380);
+    if(ziehbar(E.find(v => v.id === P.id))) P.t = setTimeout(() => { if(P && P.art === 'ev') ziehStart(P); }, maus ? 250 : 380);
     return; }
   if(!target.closest('.col')){ P = { art: 'wisch', x0: x, y0: y }; return; }
   P = { art: 'leer', x0: x, y0: y, maus };
-  if(PERSON === ICH?.id || ADMIN) P.t = setTimeout(() => { if(P && P.art === 'leer'){ const z = ziel(P.x0, P.y0, 0, 60); vorschau(z, 60); P.art = 'fertig'; try { navigator.vibrate?.(25); } catch(e){} form(null, false, z); } }, 500);
+  if(PERSON === ICH?.id || ADMIN) P.t = setTimeout(() => { if(P && P.art === 'leer' && gesperrt()){ P.art = 'fertig'; return; } if(P && P.art === 'leer'){ const z = ziel(P.x0, P.y0, 0, 60); vorschau(z, 60); P.art = 'fertig'; try { navigator.vibrate?.(25); } catch(e){} form(null, false, z); } }, 500);
 }
 function zieh(x, y){
   if(!P) return false;
@@ -378,7 +381,7 @@ function zieh(x, y){
   if(P.art === 'rz'){ const ne = Math.max(P.s + SNAP, Math.min(BIS, snap(P.e0 + (y - P.y0) / PX))); if(ne !== P.e){ P.e = ne; P.el.style.height = ((ne - P.s) * PX - 1) + 'px'; } return true; }
   if(P.art === 'fertig') return true;
   const weit = Math.hypot(x - P.x0, y - P.y0) > 10;
-  if(P.art === 'ev' && weit){ clearTimeout(P.t); if(P.maus && ziehbar(E.find(v => v.id === P.id))){ startDrag(P); P.art = 'drag'; moveDrag(x, y); return true; } P.art = 'wisch'; }
+  if(P.art === 'ev' && weit){ clearTimeout(P.t); if(P.maus && ziehbar(E.find(v => v.id === P.id))){ if(ziehStart(P)) moveDrag(x, y); return true; } P.art = 'wisch'; }
   if(P.art === 'leer' && weit){ clearTimeout(P.t); P.art = 'wisch'; }
   return false;
 }
@@ -452,6 +455,7 @@ function zeitSel(name, m){
   return `<div class="zt"><select data-z="${name}h" aria-label="Stunde">${[...Array(14)].map((_, i) => `<option${6 + i === Math.floor(m / 60) ? ' selected' : ''}>${String(6 + i).padStart(2, '0')}</option>`).join('')}</select>:<select data-z="${name}m" aria-label="Minuten">${['00', '15', '30', '45'].map(v => `<option${+v === m % 60 ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`;
 }
 function form(r, einplanen, vor){
+  if(gesperrt()) return;
   const neu = !r, st = r ? stuecke(r)[0] : null, mehr = r && !einTag(r);
   const f = r ? { d: st?.d || ds(new Date(r.beginn)), s: st?.s ?? 420, e: st?.e ?? 1020, notiz: r.notiz || '', kunde_id: r.kunde_id, titel: r.titel || '' }
     : { d: vor ? vor.d : ds(HEUTE < S.w ? S.w : HEUTE), s: vor ? vor.s : 420, e: vor ? Math.min(BIS, vor.s + 60) : 1020, notiz: '', kunde_id: null, titel: '' };
