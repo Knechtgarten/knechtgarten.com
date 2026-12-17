@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
       const { data: ord } = await admin.from('kunde_ordner').select('drive_id,objekt_id,jahr').eq('kunde_id', kid);
       const lesen = async (id: string, gruppe: string, tiefe: number): Promise<void> => {
         for (const f of await kinderM(id)) {
-          if (f.mimeType === ORDNER) { if (tiefe < 2 && !/^archiv$/i.test(f.name.trim())) await lesen(f.id, f.name, tiefe + 1); continue; }
+          if (f.mimeType === ORDNER) { if (tiefe < 2 && !/^archiv/i.test(f.name.trim())) await lesen(f.id, f.name, tiefe + 1); continue; }
           if (f.mimeType !== 'application/pdf' && !/^image\/(jpeg|png|webp|gif)$/.test(f.mimeType)) continue;
           const u = new URLSearchParams({ datei: f.id, bis: String(bis), sig: await signatur(f.id, bis), name: f.name });
           plaene.push({ name: f.name.replace(/\.(pdf|jpe?g|png|webp|gif)$/i, ''), gruppe, am: f.modifiedTime, bild: f.mimeType !== 'application/pdf', url: `${url}/functions/v1/drive-ablage?${u}` });
