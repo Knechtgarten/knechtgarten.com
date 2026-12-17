@@ -516,7 +516,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // ein halb geladenes Objekt ohne Rechte zurück (Büro sah dann keine Bearbeiten-Knöpfe).
   let sichtLaden = null;
   function ladeSichtbarkeit(){
-    if(sicht) return Promise.resolve(sicht);
+    if(sicht && sicht.rolle) return Promise.resolve(sicht);   // vor dem Anmelden nichts merken
     if(!sichtLaden){ const p = ladeSichtbarkeitJetzt().then(s => { sicht = s; if(sichtLaden === p) sichtLaden = null; return s; }); sichtLaden = p; }
     return sichtLaden;
   }
@@ -576,7 +576,8 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     'tool-b-live-v1': ['offerten', 'vorlagen'], 'einstellungen-live-v1': ['offerten', 'vorlagen|einstellungen'],
     'tool-c-live-v1': ['offerten', 'artikel'],
     'tool-d-kunden-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'kontakte-handy-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], // Adressen oder Pflege genügt
-    'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'zeit-personal-live-v1': ['zeit', '_tool'], 'zeit-kalender': ['zeit', 'verwalten'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', '_tool'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
+    'fotos-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'qr-bestellung-live-v1': ['best', '_tool'],
+    'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'zeit-personal-live-v1': ['zeit', '_tool'], 'zeit-kalender': ['zeit', 'verwalten'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', 'reservieren'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
     'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'kunden'],
     'pflege-handy-live-v1': ['pflege', 'jahresplan'], 'wissen-live-v1': ['wissen', '_tool'], 'maschinen-live-v1': ['wissen', '_tool'],
     'mailassistent-verwaltung-live-v1': ['mail', '_tool'],
@@ -588,7 +589,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   };
   const TOOLRECHT = { offerten: ['offerten', 'offerten'], artikel: ['offerten', 'artikel'], kunden: [['offerten', 'kunden'], ['pflege', 'kunden']], projekte: ['offerten', 'kunden'],
     pend: ['pend', '_tool'], plan: ['plan', '_tool'], pflege: ['pflege', '_tool'], wissen: ['wissen', '_tool'], masch: ['wissen', '_tool'],
-    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'], zeit: ['zeit', '_tool'] };
+    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'], zeit: ['zeit', '_tool'], qrbest: ['best', '_tool'] };
   const erlaubt = ziel => { // ziel = [tool, bereich] oder Liste davon (eine genügt); true/false, null = ohne Gruppe
     if(!ziel || !sicht || !sicht.rechte) return null;
     if(Array.isArray(ziel[0])) return ziel.some(z => erlaubt(z) === true);
@@ -625,7 +626,9 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Vorschau «Ansicht als Gruppe» (zum Prüfen, z. B. in der Konsole): KG.rechteVorschau('<gruppe-id>')
   KG.rechteVorschau = async gruppeId => {
     await ladeSichtbarkeit();
-    const { data: ein } = await KG._sb.from('recht_eintrag').select('tool_key,bereich_key,aktion,wert').eq('gruppe_id', gruppeId);
+    const [{ data: ein }, { data: gr }] = await Promise.all([KG._sb.from('recht_eintrag').select('tool_key,bereich_key,aktion,wert').eq('gruppe_id', gruppeId),
+      KG._sb.from('recht_gruppe').select('schluessel,ist_admin').eq('id', gruppeId).maybeSingle()]);
+    sicht.vorBuero = !!gr && (gr.ist_admin || /^buero/.test(gr.schluessel || ''));
     sicht.rechte = { admin: false, werte: new Map((ein || []).map(e => [e.tool_key + '|' + e.bereich_key + '|' + e.aktion, e.wert])) };
     vorschau = true; await rechteAnwenden();
   };
@@ -633,8 +636,8 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
 
   function sichtbar(t, s){
     if(t.k === 'home' || (aktuell && t.k === aktuell.k)) return true;
-    if(t.admin) return !!s.rolle;   // Einstellungen: alle (mindestens eigene Tool-Auswahl), Inhalt je nach Rechten
-    if(t.buero && s.rolle && !['admin', 'buero_team'].includes(s.rolle) && (matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches)) return false;   // auf dem Handy nur fürs Büro (2026-12-16)
+    if(t.admin) return !!s.rolle && KG.darf('verw', '_tool', 'sichtbar') !== 'N';   // Einstellungen: eigene Tool-Auswahl, Inhalt je nach Rechten; Temporäre gar nicht
+    if(t.buero && s.rolle && !(s.vorBuero !== undefined ? s.vorBuero : ['admin', 'buero_team'].includes(s.rolle))) return false;   // nur fürs Büro, Handy und PC (2026-12-17)
     const neu = erlaubt(TOOLRECHT[t.k]);
     if(neu !== null) return neu;
     if(!s.module || !t.modul) return true;
@@ -645,6 +648,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   async function rechteAnwenden(){
     if(!vorschau){ sicht = null; sichtLaden = null; await ladeSichtbarkeit(); }
     if(!sicht.rechte) return;
+    document.querySelectorAll('.kg-handyleiste').forEach(leisteRechte);
     document.querySelectorAll('.kg-reiter a[href]').forEach(a => {
       const ziel = (a.getAttribute('href') || '').split(/[?#]/)[0].replace(/\.html?$/, '');
       const ok = erlaubt(SEITENRECHT[ziel]); a.classList.toggle('kg-ohne', ok === false);
@@ -654,7 +658,9 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     let st = document.getElementById('kg-rechte-css');
     if(!st){ st = document.createElement('style'); st.id = 'kg-rechte-css'; document.head.appendChild(st); }
     st.textContent = sicht.rechte.admin ? '' : [...sicht.rechte.werte].filter(([, w]) => w === 'K' || w === 'N')
-      .map(([k]) => `[data-kg-recht~="${k.split('|').join('.')}"]{display:none!important;}`).join('\n');
+      .map(([k]) => `[data-kg-recht~="${k.split('|').join('.')}"]{display:none!important;}`).join('\n')
+      // Kontakte nur ansehen: Objekte, Verbindungen und Ordner nicht ändern (2026-12-17)
+      + (KG.darf('offerten', 'kunden', 'bearbeiten') === 'K' ? '\n[data-bezneu],[data-bezweg],[data-bezkorr],[data-objneu],[data-objdet],[data-objarch],[data-ordarch],[data-ordneu],[data-oed],[data-oweg],[data-ohaupt]{display:none!important;}' : '');
     // Seiten, die man sehen, aber nicht bearbeiten darf: Hinweis «nur ansehen» (die Datenbank verhindert das Speichern)
     const NURLESEN = { 'tool-b-live-v1': ['offerten', 'vorlagen'], 'einstellungen-live-v1': ['offerten', 'vorlagen'],
       'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'pflege-kunden-live-v1': ['pflege', 'kunden'] };
@@ -998,14 +1004,28 @@ body.kg-tippt .kg-handyleiste{display:none !important}
   }
   KG.linksBlatt = linksBlatt;
   // eigene Leiste einer Seite (Handy-Start) mit demselben Aufbau
-  KG.handyLeisteIn = (n, akt) => { leisteCss(); n.classList.add('kg-handyleiste', 'kg-hl-immer'); n.innerHTML = leisteHtml(akt); return n; };
+  KG.handyLeisteIn = (n, akt) => { leisteCss(); n.classList.add('kg-handyleiste', 'kg-hl-immer'); n.innerHTML = leisteHtml(akt); leisteRechte(n); return n; };
+  // Nur zeigen, was die Gruppe darf (2026-12-17). Ohne Kontakte (Temporäre): Start · Planer · Zeit
+  async function leisteRechte(n){
+    await ladeSichtbarkeit(); if(!sicht || !sicht.rechte) return;
+    const weg = k => { const a = n.querySelector(`[data-hl="${k}"]`); if(a) a.remove(); };
+    const kontakte = erlaubt(SEITENRECHT['kontakte-handy-live-v1']) !== false;
+    if(!kontakte){ weg('kontakte'); weg('foto'); }
+    if(KG.darf('plan', 'reservieren', 'an') !== 'J') weg('reservieren');
+    if(KG.darf('zeit', '_tool', 'sichtbar') !== 'J') weg('zeit');
+    if(!kontakte && !n.querySelector('[data-hl="planer"]') && KG.darf('plan', '_tool', 'sichtbar') === 'J'){
+      const a = document.createElement('a'); a.href = 'einsatzplaner-live-v1.html'; a.dataset.hl = 'planer'; a.innerHTML = hic(TI.plan) + 'Planer';
+      if(seite === 'einsatzplaner-live-v1') a.className = 'akt';
+      n.querySelector('[data-hl="start"]').after(a);
+    }
+  }
   function handyLeiste(){
     if(!document.body || document.querySelector('nav.unten, .mh-tabbar, [data-kg-ohne-leiste]')) return;
     const s = location.pathname.split('/').pop().replace(/\.html$/, '');
     const akt = /^(tool-d-kunden|pflege-kunden|kontakte-handy)/.test(s) ? 'kontakte' : /^fotos/.test(s) ? 'foto' : /^reservieren/.test(s) ? 'reservieren' : /^zeit-live/.test(s) ? 'zeit' : '';
     leisteCss();
     const n = document.createElement('nav'); n.className = 'kg-handyleiste'; n.setAttribute('aria-label', 'Hauptnavigation');
-    n.innerHTML = leisteHtml(akt);
+    n.innerHTML = leisteHtml(akt); leisteRechte(n);
     document.body.appendChild(n); document.body.classList.add('kg-mit-leiste');
     const feld = e => e.target.matches && e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=file]),textarea,select,[contenteditable=""],[contenteditable=true]');
     document.addEventListener('focusin', e => { if(feld(e)) document.body.classList.add('kg-tippt'); });
