@@ -569,6 +569,10 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     if(r.admin) return jn ? 'J' : 'A';
     return r.werte.get(tool + '|' + bereich + '|' + aktion) || (jn ? 'N' : 'K');
   };
+  // Schalter «Am Handy» pro Gruppe (Einstellungen › Gruppen & Rechte › Handy): offerten, kontakte, wissen (ändern) · pool, cad (öffnen). Gilt auch für Admins.
+  KG.handyDarf = was => !!(sicht && sicht.rechte && sicht.rechte.werte.get('handy|' + was + '|an') === 'J');
+  // Darf diese Person das Tool öffnen? (Seitenschutz in Tools ohne Bereiche: pool, cad, bew)
+  KG.toolErlaubt = async (tool, rolle) => { await ladeSichtbarkeit(); const w = KG.darf(tool, '_tool', 'sichtbar'); return w === null ? ['admin', 'buero_team'].includes(rolle) : w === 'J'; };
   // Welche Seite gehört zu welchem Tool/Bereich (für Menü, Reiter und Seitenschutz)
   const SEITENRECHT = {
     'tool-start-live-v1': ['offerten', 'offerten'], 'tool-a-live-v1': ['offerten', 'offerten'], 'tool-a-alt-live-v1': ['offerten', 'offerten'],
@@ -578,7 +582,8 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     'tool-d-kunden-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'kontakte-handy-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], // Adressen oder Pflege genügt
     'fotos-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'qr-bestellung-live-v1': ['best', '_tool'],
     'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'zeit-personal-live-v1': ['zeit', '_tool'], 'zeit-kalender': ['zeit', 'verwalten'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', 'reservieren'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
-    'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'kunden'],
+    'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'projekte'],
+    'pool-konfigurator-live-v1': ['pool', '_tool'], 'cad-live-v1': ['cad', '_tool'], 'bewilligungen-live-v1': ['bew', '_tool'],
     'pflege-handy-live-v1': ['pflege', 'jahresplan'], 'wissen-live-v1': ['wissen', '_tool'], 'maschinen-live-v1': ['wissen', '_tool'],
     'mailassistent-verwaltung-live-v1': ['mail', '_tool'],
     'werkzeuge-live-v1': ['werkzeuge', '_tool'], 'werkzeug-pool-chlor-live-v1': ['werkzeuge', 'pool_chlor'],
@@ -589,7 +594,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   };
   const TOOLRECHT = { offerten: ['offerten', 'offerten'], artikel: ['offerten', 'artikel'], kunden: [['offerten', 'kunden'], ['pflege', 'kunden']], projekte: ['offerten', 'kunden'],
     pend: ['pend', '_tool'], plan: ['plan', '_tool'], pflege: ['pflege', '_tool'], wissen: ['wissen', '_tool'], masch: ['wissen', '_tool'],
-    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'], zeit: ['zeit', '_tool'], qrbest: ['best', '_tool'] };
+    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'], zeit: ['zeit', '_tool'], qrbest: ['best', '_tool'], pool: ['pool', '_tool'], cad: ['cad', '_tool'], bew: ['bew', '_tool'] };
   const erlaubt = ziel => { // ziel = [tool, bereich] oder Liste davon (eine genügt); true/false, null = ohne Gruppe
     if(!ziel || !sicht || !sicht.rechte) return null;
     if(Array.isArray(ziel[0])) return ziel.some(z => erlaubt(z) === true);
@@ -623,11 +628,11 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     if(data && KG.darfBei('offerten', 'offerten', 'bearbeiten', data.erstellt_von) === false)
       KG.nurAnsehen('Diese Offerte kannst du nur ansehen.');
   };
-  // Offerte nur ansehen (2026-12-17): Felder und Aktionen aus, nichts wird gespeichert. Am Handy immer, am Computer ohne Recht «Bearbeiten».
+  // Offerte nur ansehen (2026-12-17): Felder und Aktionen aus, nichts wird gespeichert. Am Handy ohne Schalter «Offerten ändern», überall ohne Recht «Bearbeiten».
   const istHandy = () => matchMedia('(max-width:760px)').matches || (Math.min(innerWidth, innerHeight) < 620 && matchMedia('(pointer:coarse)').matches);
   KG.istHandy = istHandy;
   const OFF_SEITE = /\/tool-a(2-allgemein|3-artikel|-alt)?-live-v1/.test(location.pathname);
-  let ansehen = false;
+  let ansehen = false, nurHandy = false;
   if(OFF_SEITE){ // vor dem Anlegen des Datenbank-Clients einhängen
     const echt = window.fetch.bind(window);
     window.fetch = (u, o) => {
@@ -640,7 +645,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     };
   }
   KG.nurAnsehen = text => {
-    ansehen = true; document.documentElement.classList.add('kg-ansehen');
+    ansehen = true; nurHandy = false; document.documentElement.classList.add('kg-ansehen');
     if(!document.getElementById('kg-ansehen-css')){
       const st = document.createElement('style'); st.id = 'kg-ansehen-css';
       st.textContent = `html.kg-ansehen :is(input,select,textarea,[contenteditable=true],.cbetrag-val):not(.dokSuche):not([data-kg-suche]):not(#loginwrap *):not(#loginWrap *){pointer-events:none}
@@ -651,8 +656,13 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
   };
   if(OFF_SEITE && istHandy()){
     ansehen = true;
-    const los = () => KG.nurAnsehen('Am Handy nur ansehen. Ändern geht am Computer.');
+    const los = () => { KG.nurAnsehen('Am Handy nur ansehen. Ändern geht am Computer.'); nurHandy = true; handyAnwenden(); };
     if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
+  }
+  // Nach dem Laden der Rechte: Klassen kg-handy-… am <html> und Sperre lösen, wenn die Gruppe am Handy ändern darf
+  function handyAnwenden(){
+    ['offerten', 'kontakte', 'wissen'].forEach(k => document.documentElement.classList.toggle('kg-handy-' + k, KG.handyDarf(k)));
+    if(nurHandy && KG.handyDarf('offerten')){ ansehen = nurHandy = false; document.documentElement.classList.remove('kg-ansehen'); const h = document.getElementById('kg-nurlesen'); if(h) h.remove(); }
   }
   // Vorschau «Ansicht als Gruppe» (zum Prüfen, z. B. in der Konsole): KG.rechteVorschau('<gruppe-id>')
   KG.rechteVorschau = async gruppeId => {
@@ -668,10 +678,10 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
   function sichtbar(t, s){
     if(t.k === 'home' || (aktuell && t.k === aktuell.k)) return true;
     if(t.admin) return !!s.rolle && KG.darf('verw', '_tool', 'sichtbar') !== 'N';   // Einstellungen: eigene Tool-Auswahl, Inhalt je nach Rechten; Temporäre gar nicht
-    if(t.pc && matchMedia('(max-width:760px)').matches) return false;   // nur am Computer (Pool-Konfigurator, CAD; 2026-12-17)
-    if(t.buero && s.rolle && !(s.vorBuero !== undefined ? s.vorBuero : ['admin', 'buero_team'].includes(s.rolle))) return false;   // nur fürs Büro, Handy und PC (2026-12-17)
+    if(t.pc && istHandy() && !KG.handyDarf(t.k)) return false;   // Pool-Konfigurator, CAD: am Handy nur mit Schalter
     const neu = erlaubt(TOOLRECHT[t.k]);
     if(neu !== null) return neu;
+    if(t.buero && s.rolle && !(s.vorBuero !== undefined ? s.vorBuero : ['admin', 'buero_team'].includes(s.rolle))) return false;   // ohne eigenes Recht: nur fürs Büro (Umfragen)
     if(!s.module || !t.modul) return true;
     return s.module.get(t.modul) !== false;
   }
@@ -680,6 +690,7 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
   async function rechteAnwenden(){
     if(!vorschau){ sicht = null; sichtLaden = null; await ladeSichtbarkeit(); }
     if(!sicht.rechte) return;
+    handyAnwenden();
     document.querySelectorAll('.kg-handyleiste').forEach(leisteRechte);
     document.querySelectorAll('.kg-reiter a[href]').forEach(a => {
       const ziel = (a.getAttribute('href') || '').split(/[?#]/)[0].replace(/\.html?$/, '');

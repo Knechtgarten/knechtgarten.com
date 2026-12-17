@@ -48,7 +48,8 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: 'Nicht angemeldet.' }, 401);
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     const { data: ich } = await admin.from('benutzer').select('rolle,aktiv').eq('id', user.id).maybeSingle();
-    if (!['admin', 'buero_team'].includes(ich?.rolle) || ich?.aktiv === false) return json({ error: 'Nur für das Büro.' }, 403);
+    const { data: darf } = await nutzer.rpc('recht_darf', { p_tool: 'bew', p_bereich: '_tool', p_aktion: 'sichtbar' });
+    if (darf !== true || ich?.aktiv === false) return json({ error: 'Kein Zugriff auf «Pläne & Bewilligungen».' }, 403);
     const body = await req.json();
 
     if (body.aktion === 'eigentuemer') {

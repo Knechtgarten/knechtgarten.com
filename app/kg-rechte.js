@@ -14,13 +14,17 @@
   KG.rechteKatalog = [
     { k: 'offerten', n: 'Offertentool', icon: 'offerten', bereiche: [
       B('offerten', 'Offerten', 'Eingabe und Abschluss'),
-      B('kunden', 'Kontakte', 'Kunden und Pläne ansehen, erfassen, ändern, löschen. Am Handy immer nur ansehen'),
+      B('kunden', 'Kontakte', 'Kunden und Pläne ansehen, erfassen, ändern, löschen. Am Handy nur mit «Am Handy erlaubt»'),
       SEHEN('artikel', 'Artikelstamm ansehen', 'inkl. Einkaufspreise'),
       J('artikel', 'Artikelstamm bearbeiten', 'Artikel und Preise, inkl. Lieferanten-Abgleich', ['erstellen', 'bearbeiten', 'loeschen']),
       SEHEN('vorlagen', 'Vorlagen & Berechnung ansehen', ''),
       J('vorlagen', 'Vorlagen bearbeiten', 'Vorlagen & Berechnung: Vorlagen, Preise, Formeln/Felder ändern, Vorauswahlen, Berechnungsregeln; Tool B'),
       S('einstellungen', 'Sonderpositionen & neue Formeln/Felder', 'Sonderpositionen ändern; Eingabefelder und Formeln anlegen oder löschen. Alles andere in Vorlagen & Berechnung geht mit «Vorlagen bearbeiten»'),
-      S('easybill', 'Export nach Easybill', 'Offerte als Angebot übertragen') ] },
+      S('easybill', 'Export nach Easybill', 'Offerte als Angebot übertragen'),
+      S('projekte', 'Projekte führen', 'Projekte anlegen, ändern, abschliessen, dazu Projekt-Einstellungen') ] },
+    { k: 'pool', n: 'Pool-Konfigurator', icon: 'pool', bereiche: [] },
+    { k: 'bew', n: 'Pläne & Bewilligungen', icon: 'bew', bereiche: [] },
+    { k: 'cad', n: 'CAD', icon: 'cad', bereiche: [] },
     { k: 'pend', n: 'Pendenzen', icon: 'pend', bereiche: [
       J('buero', 'Gemeinsame Boards', 'Büro-Board, Poolboard … (wer Mitglied ist)', ['anzeigen']),
       B('offerten', 'Offerten-Board', 'Eigene = nur «Meine Offerten»', ['anzeigen']),
@@ -66,7 +70,11 @@
       J('wissen', 'Wissensstruktur & Vorlagen bearbeiten', '') ] },
     { k: 'verw', n: 'Verwaltung', icon: 'verw', bereiche: [
       J('infos', 'Infos an Mitarbeitende senden', 'Startseite und Verwaltung, inkl. «gelesen von»', ['anzeigen', 'erstellen']),
-      S('personalien', 'Personalien sehen', 'Adresse, Geburtsdatum, Notfallkontakt') ] }
+      S('personalien', 'Personalien sehen', 'Adresse, Geburtsdatum, Notfallkontakt'),
+      S('mwst', 'MwSt-Sätze ändern', 'Einstellungen › Verwaltung › MwSt-Sätze') ] }
   ];
+  // Was am Handy mehr als Ansehen erlaubt ist (zusätzlich braucht es das normale Recht); gilt auch für Administratoren
+  KG.rechteHandy = [['offerten', 'Offerten ändern', 'Aus = am Handy nur ansehen'], ['kontakte', 'Kontakte ändern', 'Knopf «Kontakt bearbeiten» in den Handy-Kontakten'],
+    ['wissen', 'Nachschlagewerk ändern', 'Aus = am Handy nur ansehen'], ['pool', 'Pool-Konfigurator öffnen', 'Braucht auch «Tool sichtbar»'], ['cad', 'CAD öffnen', 'Braucht auch «Tool sichtbar»']];
   KG.rechteStufen = [['K', 'Keine'], ['E', 'Eigene'], ['G', 'Gruppe'], ['A', 'Alle']];
 })();
