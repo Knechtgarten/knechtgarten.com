@@ -3857,7 +3857,7 @@ async function ladeFormelDaten(otId){
         ressourcenzeile ( id, kategorie, bezeichnung_override, preis_override, menge_ausdruck, artikel_id, ist_eigene_offertenposition, mengenoption_ausgenommen,
           zugang_stufe1, zugang_stufe2, zugang_stufe3, zugang_stufe4, mindestmenge, verschnitt_prozent, zuschlag_prozent,
           artikel ( bezeichnung, einheit, vp_knecht, zusatzwert, zusatzeinheit ),
-          staffelgruppe ( kategorie, name, titel, summen_zusatzeinheit, summen_scope, summen_reserve_prozent, abrechnung_modus, staffelstufe ( menge_von, menge_bis, artikel_id, offerte_text, artikel ( bezeichnung, vp_knecht, zusatzwert, zusatzeinheit, einheit ) ) ),
+          staffelgruppe_id, menge_wie_staffelgruppe_id, staffelgruppe ( kategorie, name, titel, summen_zusatzeinheit, summen_scope, summen_reserve_prozent, abrechnung_modus, staffelstufe ( menge_von, menge_bis, artikel_id, offerte_text, artikel ( bezeichnung, vp_knecht, zusatzwert, zusatzeinheit, einheit ) ) ),
           zonengruppe ( kategorie, name, titel, zone ( artikel ( vp_knecht ), zone_plz ( plz ) ) ),
           sonderposition_typ ( kategorie, name, titel, einheit, mwst_satz_pct, lieferwagen_std_artikel_id, lieferwagen_km_artikel_id, lieferwagen_transport_ort, lieferwagen_std_artikel:artikel!lieferwagen_std_artikel_id ( vp_knecht, bezeichnung ), lieferwagen_km_artikel:artikel!lieferwagen_km_artikel_id ( vp_knecht, bezeichnung ) ) ),
         option_freitext_vorlage ( id, kategorie, bezeichnung, einheit, notiz, menge_vorschlag, preis_vorschlag, margen_vorschlag_prozent, ist_eigene_offertenposition ),
@@ -3866,7 +3866,7 @@ async function ladeFormelDaten(otId){
             ressourcenzeile ( id, kategorie, bezeichnung_override, preis_override, menge_ausdruck, artikel_id, ist_eigene_offertenposition, mengenoption_ausgenommen,
               zugang_stufe1, zugang_stufe2, zugang_stufe3, zugang_stufe4, mindestmenge, verschnitt_prozent, zuschlag_prozent,
               artikel ( bezeichnung, einheit, vp_knecht, zusatzwert, zusatzeinheit ),
-              staffelgruppe ( kategorie, name, titel, summen_zusatzeinheit, summen_scope, summen_reserve_prozent, abrechnung_modus, staffelstufe ( menge_von, menge_bis, artikel_id, offerte_text, artikel ( bezeichnung, vp_knecht, zusatzwert, zusatzeinheit, einheit ) ) ),
+              staffelgruppe_id, menge_wie_staffelgruppe_id, staffelgruppe ( kategorie, name, titel, summen_zusatzeinheit, summen_scope, summen_reserve_prozent, abrechnung_modus, staffelstufe ( menge_von, menge_bis, artikel_id, offerte_text, artikel ( bezeichnung, vp_knecht, zusatzwert, zusatzeinheit, einheit ) ) ),
               zonengruppe ( kategorie, name, titel, zone ( artikel ( vp_knecht ), zone_plz ( plz ) ) ),
               auswahlgruppe ( name, titel, auswahlgruppe_option ( id, label, artikel_id, artikel ( bezeichnung, einheit, vp_knecht, zusatzwert, zusatzeinheit ) ) ),
               sonderposition_typ ( kategorie, name, titel, einheit, mwst_satz_pct, lieferwagen_std_artikel_id, lieferwagen_km_artikel_id, lieferwagen_transport_ort, lieferwagen_std_artikel:artikel!lieferwagen_std_artikel_id ( vp_knecht, bezeichnung ), lieferwagen_km_artikel:artikel!lieferwagen_km_artikel_id ( vp_knecht, bezeichnung ) ) ),
@@ -3934,6 +3934,8 @@ async function ladeFormelDaten(otId){
       verschnittProzent: rz.verschnitt_prozent,
       zuschlagProzent: rz.zuschlag_prozent,
       staffelgruppe: rz.staffelgruppe,
+      staffelgruppeId: rz.staffelgruppe_id || null,
+      mengeWieStaffelgruppeId: rz.menge_wie_staffelgruppe_id || null,
       zonengruppe: rz.zonengruppe,
       auswahlgruppe: rz.auswahlgruppe,
       sonderpositionTyp: rz.sonderposition_typ
@@ -7538,6 +7540,8 @@ const lwModusToggleHtml = '<span style="display:flex;gap:4px;">' + [['zeit', 'St
           const zuschlagFaktor = 1 + ((rz.zuschlagProzent ?? 0) / 100);
           let menge = mengeRoh * verschnittFaktor * zuschlagFaktor * zugFaktor(rz) * anzahlFaktor(rz);
           if(rz.mindestmenge != null && menge < rz.mindestmenge) menge = rz.mindestmenge;
+          // Stufe aus dem Total aller Zeilen (z.B. Transport Natursteinplatten): Preis erst nach dem Zusammenzählen, siehe unten
+          if(rz.staffelgruppe?.abrechnung_modus === 'pro_einheit_total') return { ...rz, menge, preis: 0, betrag: 0 };
           if(rz.staffelgruppe){
             // Die Menge-Formel der jeweiligen Ressourcenzeile (inkl.
             // Verschnitt/Zugangsfaktor/Mindestmenge, siehe menge oben)
@@ -7584,6 +7588,26 @@ const lwModusToggleHtml = '<span style="display:flex;gap:4px;">' + [['zeit', 'St
         }));
       if(meineGeneration !== recalcGeneration) return; // inzwischen ueberholt, siehe recalcGeneration oben
 
+      // Staffelung «Stufe aus Total»: alle Zeilen derselben Staffelung zusammenzählen, auf ganze Einheiten
+      // aufrunden (mind. 1) und den Satz der passenden Stufe nehmen («Bis» gehört noch zur Stufe).
+      const staffelTotal = {};
+      berechnetNormal.forEach(r => { if(r.staffelgruppe?.abrechnung_modus === 'pro_einheit_total') staffelTotal[r.staffelgruppeId] = (staffelTotal[r.staffelgruppeId] || 0) + r.menge; });
+      berechnetNormal.forEach(r => {
+        if(r.mengeWieStaffelgruppeId){ // z.B. Kranablad: gleiche Tonnen wie der Transport
+          r.menge = Math.ceil((staffelTotal[r.mengeWieStaffelgruppeId] || 0) - 1e-6);
+          r.betrag = r.menge * r.preis;
+          return;
+        }
+        if(r.staffelgruppe?.abrechnung_modus !== 'pro_einheit_total') return;
+        const roh = staffelTotal[r.staffelgruppeId], total = Math.ceil(roh - 1e-6);
+        const stufe = (r.staffelgruppe.staffelstufe || []).slice().sort((a, b) => a.menge_von - b.menge_von).find(s => s.menge_bis == null || total <= s.menge_bis);
+        r.menge = roh > 0 ? r.menge * total / roh : 0;
+        r.preis = Number(stufe?.artikel?.vp_knecht ?? 0);
+        r.betrag = r.menge * r.preis;
+        r.einheit = stufe?.artikel?.einheit || r.einheit;
+        r.artikelId = stufe?.artikel_id ?? null;
+        r.bezeichnung = r.bezeichnungOverride || stufe?.offerte_text || stufe?.artikel?.bezeichnung || r.bezeichnung;
+      });
       // Summen-Staffelgruppen zweiter Durchgang: pro Zeile die Summe aus
       // zusatzwert x menge aller passenden (gleiche Zusatzeinheit, ggf.
       // gleicher Arbeitsschritt) bereits berechneten Zeilen bilden, dann exakt
