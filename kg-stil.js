@@ -660,7 +660,10 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     st.textContent = sicht.rechte.admin ? '' : [...sicht.rechte.werte].filter(([, w]) => w === 'K' || w === 'N')
       .map(([k]) => `[data-kg-recht~="${k.split('|').join('.')}"]{display:none!important;}`).join('\n')
       // Kontakte nur ansehen: Objekte, Verbindungen und Ordner nicht ändern (2026-12-17)
-      + (KG.darf('offerten', 'kunden', 'bearbeiten') === 'K' ? '\n[data-bezneu],[data-bezweg],[data-bezkorr],[data-objneu],[data-objarch],[data-ordarch],[data-ordneu],[data-oed],[data-oweg],[data-ohaupt]{display:none!important;}' : '');
+      + (KG.darf('offerten', 'kunden', 'bearbeiten') === 'K' ? '\n[data-bezneu],[data-bezweg],[data-bezkorr],[data-objneu],[data-objarch],[data-ordarch],[data-ordneu],[data-oed],[data-oweg],[data-ohaupt],[data-objord],.ordhaken{display:none!important;}' : '')
+      + (KG.darf('offerten', 'offerten', 'erstellen') === 'N' ? '\na[href*="tool-start-live-v1.html?kunde="][href*="neu=1"]{display:none!important;}' : '')
+      + (KG.darf('doku', 'briefe', 'an') === 'N' ? '\n[data-dokneu]{display:none!important;}' : '')
+      + (KG.darf('pflege', 'kunden', 'erstellen') === 'N' ? '\n[data-pfneu]{display:none!important;}' : '');
     // Seiten, die man sehen, aber nicht bearbeiten darf: Hinweis «nur ansehen» (die Datenbank verhindert das Speichern)
     const NURLESEN = { 'tool-b-live-v1': ['offerten', 'vorlagen'], 'einstellungen-live-v1': ['offerten', 'vorlagen'],
       'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'pflege-kunden-live-v1': ['pflege', 'kunden'] };
