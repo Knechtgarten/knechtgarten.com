@@ -42,7 +42,7 @@
         { t: 'Auch deine Arbeitszeit erfasst du hier. Tippe dafür einfach auf den Tag.', f: async a => { await zu(a, 'zeit'); await a.tipp('.tag.heute'); await a.warte(1200); await a.leise(() => a.tipp('#ok')); } },
         { t: 'Adressen, Telefonnummern und Gartenfotos findest du bei den Kontakten.', f: async a => { await zu(a, 'kontakte'); await a.tipp('.k[data-id="k8"]'); await a.warte(1500); } },
         { t: 'TimeRocket und Tom’s Planner brauchst du bald nicht mehr.', f: async a => { await zu(a, 'start'); await a.warte(1200); } },
-        { t: 'Als Nächstes richtest du dein Login ein.', f: async a => { await a.warte(1200); } }
+        { t: 'Als Nächstes holst du das Tool auf dein Handy.', f: async a => { await a.warte(1200); } }
       ] },
     start: { titel: 'Überblick Startseite', blase: true, stimme: 'Sulafat', tool: 'home', seite: 'heute-live-v1.html', heute: HEUTE + 'T07:05:00', ich: ICH, bereit: '#einsatz .ez', lager: { 'kg-so-gehts': '1' },
       daten: () => ({
