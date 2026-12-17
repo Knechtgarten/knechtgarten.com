@@ -270,8 +270,7 @@ tr.offertenrow td{padding:0;border-bottom:1px solid var(--soft);}
 .mag label.ck input{width:15px;height:15px;accent-color:#323E4E;}
 .maarch{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);} .maarch .btn{display:inline-flex;align-items:center;gap:6px;}
 .marow2{display:flex;gap:6px;} .marow2 select{flex:1;} .marow2 .btn{white-space:nowrap;padding:4px 10px;font-size:12px;}
-.maakt{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px;} .maakt .btn{padding:4px 10px;font-size:12px;}
-.mawa{display:block;width:100%;margin-top:12px;padding:9px;text-align:center;} .maakt .btn-ghost{background:#fff;color:var(--primary);border:1px solid var(--line);}
+.maakt{display:flex;gap:8px;margin-top:12px;} .maakt .btn{flex:1 1 0;padding:7px 4px;font-size:12px;text-align:center;white-space:nowrap;} .maakt .btn-ghost,.maarch .btn-ghost{background:#fff;color:var(--primary);border:1px solid var(--line);}
 .masig{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #EEF1F4;font-size:12.5px;flex-wrap:wrap;}
 .masig img{height:34px;max-width:170px;object-fit:contain;background:#fff;border:1px solid #E1E5E9;border-radius:4px;padding:2px 6px;}
 .masig .lbl{color:var(--muted);font-size:11.5px;width:100%;}
@@ -2926,7 +2925,7 @@ const maLogin = b => b.ist_temporaer ? 'temporär' : b.ist_platzhalter ? 'ohne L
 const MA_PW = 'autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other"';
 async function maLaden(){
   // Gratis-Google-Konten: wer eines hat, und ob die Nutzerverwaltung verbunden ist (einmal pro Sitzung)
-  const { data: go } = await sb.from('benutzer_google').select('benutzer_id,passwort_am'); MA.google = Object.fromEntries((go || []).map(x => [x.benutzer_id, x]));
+  const { data: go } = await sb.from('benutzer_google').select('benutzer_id,passwort_am,geloescht_am'); MA.google = Object.fromEntries((go || []).filter(x => !x.geloescht_am).map(x => [x.benutzer_id, x])); MA.googleWeg = new Set((go || []).filter(x => x.geloescht_am).map(x => x.benutzer_id));
   if(MA.googleAn === undefined) MA.googleAn = !!(await sb.functions.invoke('google-konten', { body: { aktion: 'status' } }).catch(() => ({}))).data?.verbunden;
   const [b, g, pp, pg, mk, bm, z] = await Promise.all([
     sb.from('benutzer').select('id,archiviert_am,email,anzeigename,rolle,aktiv,ist_platzhalter,ist_temporaer,pflege_zustaendig,recht_gruppe_id,erstellt_am,strasse,plz_ort,telefon,geburtsdatum,eintritt,pensum,notfallkontakt,notizen,name_dokumente,mail_dokumente,ahv_nr,kleider'),
@@ -3052,11 +3051,29 @@ function maLinkText(b, link){
 }
 // «Login per WhatsApp»: macht immer einen gültigen Link und öffnet WhatsApp mit fertigem Text (auch bei «Passwort vergessen»)
 const maTel = b => String(b.telefon || '').replace(/[^\d+]/g, '').replace(/^00/, '').replace(/^0/, '41').replace(/^\+/, '');
+// Fehlt das Gratis-Google-Konto noch, wird es zuerst erstellt (ein Knopf für alle, 2026-12-17)
+const maIstAdm = b => b.rolle === 'admin' || !!MA.gruppen.find(g => g.id === b.recht_gruppe_id)?.ist_admin;
+const maBrauchtGoogle = b => !!MA.googleAn && !b.ist_temporaer && !maIstAdm(b) && !MA.google?.[b.id] && (b.ist_platzhalter || !!MA.googleWeg?.has(b.id) || !/@knechtgarten\.ch$/i.test(b.email || ''));
+async function maGoogleAufruf(body){
+  const { data, error } = await sb.functions.invoke('google-konten', { body });
+  let fehler = data?.error; if(error && error.context?.json) fehler = (await error.context.json().catch(() => null))?.error;
+  if(error || fehler){ showToast(fehler || friendlyError(error), true); return null; }
+  return data;
+}
 async function maWhatsApp(b){
   const tel = maTel(b); if(!tel) return showToast('Bitte zuerst die Handynummer erfassen.', true);
+  const neu = maBrauchtGoogle(b), mail = neu ? maGoogleAdresse(b) : '';
+  if(neu && !mail) return showToast('Bitte zuerst den vollen Namen erfassen.', true);
+  if(neu && !await confirmDialog(`${maName(b)} hat noch kein Login. Gratis-Google-Konto ${mail} erstellen und WhatsApp öffnen?`)) return;
+  if(!neu && b.ist_platzhalter && !String(b.email || '').includes('@')) return showToast('Bitte zuerst die E-Mail erfassen – sie wird der Benutzername.', true);
   const w = window.open('', '_blank'); // sofort öffnen, sonst sperrt der Browser das Fenster
   let link = MA.link[b.id];
-  if(!link){ const r = await maZugangAufruf({ aktion: b.ist_temporaer ? 'link-neu' : 'login-einrichten', id: b.id }); if(!r){ if(w) w.close(); return; } link = r.link; }
+  if(neu || !link){
+    const r = neu ? await maGoogleAufruf({ aktion: 'erstellen', id: b.id, email: mail, basis: location.origin })
+      : await maZugangAufruf({ aktion: b.ist_temporaer ? 'link-neu' : 'login-einrichten', id: b.id, email: b.email });
+    if(!r){ if(w) w.close(); return; }
+    link = r.link; await maLaden(); b = MA.personen.find(x => x.id === (r.id || b.id)) || b; maZeichnen();
+  }
   delete MA.link[b.id]; // nächstes Mal ein frischer Link
   const u = `https://wa.me/${tel}?text=${encodeURIComponent(maLinkText(b, link))}`;
   if(w){ w.opener = null; w.location.href = u; } else location.href = u;
@@ -3097,25 +3114,22 @@ function maDetail(b){
   if(maHatMk(b, 'lernende')) T.push(kachel('Bildungsberichte', `<a class="kklink" href="umfragen-live-v1.html?l=${b.id}#neu=bildung">Neuer Bericht</a>`, `<div id="maBB"><span class="kkleer">lädt …</span></div>`, ' ma'));
   // Login & Gruppe: Gruppe wählen (Rechte), Status, Links, sperren, löschen
   // Büro-Team: Administratoren nur ansehen, Gruppe «Administrator» nicht vergebbar (DB-Trigger benutzer_admin_schutz)
-  const admG = g => g?.ist_admin, istAdm = b.rolle === 'admin' || admG(MA.gruppen.find(g => g.id === b.recht_gruppe_id)), gesperrt = !IST_ADMIN && istAdm;
+  const admG = g => g?.ist_admin, gesperrt = !IST_ADMIN && maIstAdm(b);
   const gOpts = MA.gruppen.filter(g => IST_ADMIN || !admG(g) || g.id === b.recht_gruppe_id).map(g => `<option value="${g.id}"${g.id === b.recht_gruppe_id ? ' selected' : ''}>${escHtml(g.name)}</option>`).join('');
   const knopf = (a, t) => `<button type="button" class="kklink" data-zug="${a}">${t}</button>`;
-  const links = b.ist_temporaer ? knopf('sperren', 'Link sperren')
-    : gesperrt ? '' : (MA.googleAn && !istAdm && !MA.google?.[b.id] && (b.ist_platzhalter || !/@knechtgarten\.ch$/i.test(b.email || '')) ? knopf('google', 'Google-Konto erstellen') : b.ist_platzhalter ? knopf('login-einrichten', 'Login einrichten') : '');
+  const links = b.ist_temporaer ? knopf('sperren', 'Link sperren') : '';
   const zN = MA.zust[b.id] || 0, ziele = MA.personen.filter(x => x.id !== b.id && x.pflege_zustaendig && x.aktiv !== false && (x.rolle || x.ist_platzhalter));
   // Merkmale (Projektleiter, Vorarbeiter, Lernende … für Doku-Tools, Listen, Planer) gehören zur Rolle; die Gruppe schlägt sie vor
   const hat = new Set(MA.bm.filter(x => x.benutzer_id === b.id).map(x => x.merkmal_id));
   T.push(kachel('Login &amp; Rolle', links, `<div class="mag">
-      ${b.ist_temporaer ? '' : b.ist_platzhalter ? f('email', 'E-Mail (wird der Benutzername)', 'email', true) : `<label class="voll">E-Mail (Benutzername)<input type="text" value="${escHtml(b.email || '')}" readonly></label>`}
+      ${b.ist_temporaer ? '' : maBrauchtGoogle(b) ? `<label class="voll">E-Mail (wird der Benutzername)<input type="text" value="${escHtml(maGoogleAdresse(b))}" readonly></label>` : b.ist_platzhalter ? f('email', 'E-Mail (wird der Benutzername)', 'email', true) : `<label class="voll">E-Mail (Benutzername)<input type="text" value="${escHtml(b.email || '')}" readonly></label>`}
       ${!b.rolle && !b.ist_platzhalter ? `<label class="voll">Wartet auf Freischaltung – Gruppe wählen<span class="marow2"><select data-mafrei>${gOpts}</select><button type="button" class="btn btn-primary" data-mafreiok>Freischalten</button></span></label>`
         : `<label>Gruppe (Rechte)<select data-magruppe${gesperrt ? ' disabled title="Nur ein Admin kann das ändern"' : ''}>${b.recht_gruppe_id ? '' : '<option value="">– ohne Gruppe –</option>'}${gOpts}</select></label>`}
       <label>Login<input type="text" value="${lg}${b.erstellt_am ? ' · seit ' + new Date(b.erstellt_am).toLocaleDateString('de-CH') : ''}" readonly></label>
       <div class="voll"><span class="malbl">Merkmale</span><div class="mamk">${MA.merkmale.map(m => `<button type="button" class="fchip" data-mamk="${m.id}" aria-pressed="${hat.has(m.id)}">${escHtml(m.name)}</button>`).join('')}</div></div>
       <label class="ck voll"><input type="checkbox" data-mack="pflege_zustaendig"${b.pflege_zustaendig ? ' checked' : ''}>Im Pflege-Tool bei «Zuständig» auswählbar</label>
       ${zN ? `<label class="voll">${zN} Zuständigkeiten im Pflege-Tool übertragen an<span class="marow2"><select data-maan><option value="">– wählen –</option>${ziele.map(x => `<option value="${x.id}">${escHtml(maName(x))}</option>`).join('')}</select><button type="button" class="btn btn-ghost" data-maueb>Übertragen</button></span></label>` : ''}
-    </div>${!gesperrt && b.rolle && !b.ist_platzhalter && b.aktiv !== false ? `<button type="button" class="btn btn-primary mawa" data-mawa>${b.ist_temporaer ? 'Link' : 'Login'} per WhatsApp</button>` : ''}
-    <div class="maakt">${!gesperrt && b.rolle && !b.ist_platzhalter && !b.ist_temporaer ? `<button type="button" class="btn btn-ghost" data-maaktiv>${b.aktiv === false ? 'Login aktivieren' : 'Login sperren'}</button>` : ''}
-      ${b.id === ICH_ID || gesperrt ? '' : `<button type="button" class="kg-ibtn danger" data-maweg title="Person löschen" aria-label="Person löschen">${KG.icon('trash', 14)}</button>`}</div>`, ' ma'));
+    </div>${gesperrt || maArchiv(b) || !(b.rolle || b.ist_platzhalter) ? '' : `<div class="maakt">${b.aktiv !== false ? `<button type="button" class="btn btn-primary" data-mawa>${b.ist_temporaer ? 'Link' : 'Login'} per WhatsApp</button>` : ''}${b.rolle && !b.ist_platzhalter && !b.ist_temporaer && b.id !== ICH_ID ? `<button type="button" class="btn btn-ghost" data-maaktiv>${b.aktiv === false ? 'Login aktivieren' : 'Login sperren'}</button>` : ''}</div>`}`, ' ma'));
   // Einsatzplaner: Zeile verknüpfen, Planer-Gruppe, Kürzel, Haken, Farbe
   const frei = MA.pp.filter(x => x.aktiv !== false && !x.archiviert_am && !/^ablage *[0-9]*$/i.test(x.name) && (!x.benutzer_id || x.id === (p && p.id))).sort((x, y) => x.name.localeCompare(y.name, 'de'));
   T.push(kachel('Einsatzplaner', p ? `<a class="kklink" href="einsatzplaner-live-v1.html">Öffnen</a>` : '', `<div class="mag">
@@ -3129,7 +3143,8 @@ function maDetail(b){
   const ar = maArchiv(b);
   return `<div class="det">${T.join('')}</div>
     <div class="maarch">${ar ? `<span class="small" style="color:var(--muted)">Archiviert${maArchDatum(b) ? ' am ' + maArchDatum(b) : ''} · im Planer in der Gruppe «Archiv»</span>` : ''}<span style="flex:1"></span>
-      <button type="button" class="btn ${ar ? 'btn-primary' : 'btn-ghost'}" data-maarch="${ar ? 'zurueck' : 'archiv'}" title="${ar ? 'Wieder aktiv, im Planer zurück in die Gruppe' : 'Ausgetreten: aus Listen und Planer ausblenden, Daten bleiben'}">${KG.icon('archiv', 14)}${ar ? 'Zurückholen' : 'Archivieren'}</button></div>`;
+      ${ar && b.id !== ICH_ID && !gesperrt ? `<button type="button" class="kg-ibtn danger" data-maweg title="Endgültig löschen" aria-label="Endgültig löschen">${KG.icon('trash', 14)}</button>` : ''}
+      ${b.id === ICH_ID || gesperrt ? '' : `<button type="button" class="btn ${ar ? 'btn-primary' : 'btn-ghost'}" data-maarch="${ar ? 'zurueck' : 'archiv'}">${KG.icon('archiv', 14)}${ar ? 'Zurückholen' : 'Mitarbeiter archivieren'}</button>`}</div>`;
 }
 // ---------- Kachel «Anstellung & Zeit» (2026-12-07): Pensum-Verlauf, Ferienanspruch, Startsaldo, Korrekturen, Jahresabschluss. Rechnung: kg-zeit.js ----------
 const MA_ZEIT = () => IST_ADMIN || !!(window.KG && KG.darf && KG.darf('zeit', 'verwalten', 'an') === 'J');
@@ -3366,13 +3381,17 @@ function maBinden(b, p){
   const d = document.querySelector('#maWrap .offertenwrap'); if(!d) return;
   d.addEventListener('click', e => e.stopPropagation());
   const ab = d.querySelector('[data-maarch]'); if(ab) ab.onclick = async () => { const zur = ab.dataset.maarch === 'zurueck', heute = new Date().toISOString().slice(0, 10);
-    if(!zur && !await confirmDialog(`${maName(b)} archivieren? Die Person verschwindet aus den Listen und im Planer in die Gruppe «Archiv». Daten, Zeitkonto und Login bleiben.`)) return;
+    const gratis = !!MA.google?.[b.id], bezahlt = !gratis && /@knechtgarten\.ch$/i.test(b.email || '') && !b.ist_platzhalter;
+    if(!zur && !await confirmDialog(`${maName(b)} archivieren? Die Person verschwindet aus Listen und Planer und kann sich nicht mehr anmelden.${gratis ? ` Das Google-Konto ${b.email} wird gelöscht.` : ''} Personalien, Zeitkonto und alles Erfasste bleiben.${bezahlt ? ' Das bezahlte Google-Konto musst du bei Google selber entfernen.' : ''}${MA.zust[b.id] ? ` Achtung: noch ${MA.zust[b.id]} Zuständigkeiten im Pflege-Tool.` : ''}`)) return;
     const pp = MA.pp.filter(x => x.benutzer_id === b.id), alle = MA.pp.filter(x => x.benutzer_id === b.id).sort((x, y) => String(y.archiviert_am || '').localeCompare(String(x.archiviert_am || '')));
     const wahl = zur ? alle.slice(0, 1) : pp;   // zurückholen: nur die zuletzt archivierte Planer-Zeile
     const werte = zur ? { aktiv: true, archiviert_am: null } : { aktiv: false, archiviert_am: heute };
     for(const x of wahl){ const { error } = await sb.from('planer_person').update(werte).eq('id', x.id); if(error) return showToast(friendlyError(error), true); Object.assign(x, werte); }
-    const { error } = await sb.from('benutzer').update({ archiviert_am: zur ? null : heute }).eq('id', b.id); if(error) return showToast(friendlyError(error), true); b.archiviert_am = zur ? null : heute;
-    showToast(zur ? `${maName(b)} ist wieder aktiv.` : `${maName(b)} ist im Archiv.`); if(!zur) MA.offen = null; maZeichnen(); };
+    const bw = { archiviert_am: zur ? null : heute, aktiv: zur }; // archiviert = kein Zugang mehr
+    const { error } = await sb.from('benutzer').update(bw).eq('id', b.id); if(error) return showToast(friendlyError(error), true); Object.assign(b, bw);
+    if(!zur && b.ist_temporaer) await maZugangAufruf({ aktion: 'sperren', id: b.id });
+    const weg = zur || !gratis || await maGoogleAufruf({ aktion: 'entfernen', id: b.id }); // bei Fehler steht die Meldung schon da
+    if(weg) showToast(zur ? `${maName(b)} ist wieder aktiv.` : `${maName(b)} ist im Archiv.`); if(!zur) MA.offen = null; await maLaden(); maZeichnen(); };
   const setB = async (feld, wert) => { const { error } = await sb.from('benutzer').update({ [feld]: wert }).eq('id', b.id);
     if(error){ showToast(friendlyError(error), true); return false; } b[feld] = wert; showToast('Gespeichert.'); return true; };
   const setP = async (feld, wert) => { const { error } = await sb.from('planer_person').update({ [feld]: wert }).eq('id', p.id);
@@ -3406,26 +3425,9 @@ function maBinden(b, p){
   if(ue) ue.addEventListener('click', async () => { const an = d.querySelector('[data-maan]').value; if(!an) return showToast('Bitte wählen, wer übernimmt.', true);
     const { data, error } = await sb.rpc('pflege_zustaendig_uebertragen', { von: b.id, an }); if(error) return showToast(friendlyError(error), true);
     showToast(`${data} Zuständigkeiten an ${maName(MA.personen.find(x => x.id === an))} übertragen.`); await maLaden(); maZeichnen(); });
-  d.querySelectorAll('[data-zug]').forEach(bt => bt.addEventListener('click', async () => { const a = bt.dataset.zug;
-    if(a === 'sperren' && !await confirmDialog(`Link von ${maName(b)} sperren? Der Zugang funktioniert danach nicht mehr, bis du einen neuen Link erstellst.`)) return;
-    if(a === 'google'){
-      const mail = maGoogleAdresse(b); if(!mail) return showToast('Bitte zuerst den vollen Namen erfassen.', true);
-      if(!await confirmDialog(`Gratis-Google-Konto ${mail} für ${maName(b)} erstellen? Das ist danach die Anmeldung im Tool.`)) return;
-      bt.disabled = true;
-      const { data, error } = await sb.functions.invoke('google-konten', { body: { aktion: 'erstellen', id: b.id, email: mail, basis: location.origin } });
-      let fehler = data?.error; if(error && error.context?.json) fehler = (await error.context.json().catch(() => null))?.error;
-      bt.disabled = false;
-      if(error || fehler) return showToast(fehler || friendlyError(error), true);
-      MA.link[b.id] = data.link; await maLaden(); maZeichnen(); return showToast('Google-Konto erstellt. Jetzt «Login per WhatsApp» anklicken.');
-    }
-    // Login einrichten: E-Mail direkt aus dem Feld (auch wenn noch nicht gespeichert)
-    const mailFeld = d.querySelector('[data-mab="email"]'), email = (mailFeld ? mailFeld.value : b.email || '').trim().toLowerCase();
-    if((a === 'einladen' || a === 'login-einrichten') && b.ist_platzhalter && !email.includes('@')) return showToast('Bitte zuerst die E-Mail erfassen – sie wird der Benutzername.', true);
-    const r = await maZugangAufruf({ aktion: a, id: b.id, email }); if(!r) return;
-    if(a === 'login-einrichten'){ MA.link[b.id] = r.link; await maLaden(); maZeichnen(); if(b.ist_platzhalter) showToast('Login angelegt. Jetzt «Login per WhatsApp» anklicken.'); return; }
-    if(a === 'sperren') return showToast('Link gesperrt.');
-    if(r.id && r.id !== b.id){ MA.offen = r.id; MA.link[r.id] = r.link; await maLaden(); } else MA.link[b.id] = r.link;   // Platzhalter wurde zum Login (neue ID)
-    maZeichnen(); }));
+  d.querySelector('[data-zug="sperren"]')?.addEventListener('click', async () => {
+    if(!await confirmDialog(`Link von ${maName(b)} sperren? Der Zugang funktioniert danach nicht mehr, bis du einen neuen Link schickst.`)) return;
+    if(await maZugangAufruf({ aktion: 'sperren', id: b.id })) showToast('Link gesperrt.'); });
   const wa = d.querySelector('[data-mawa]');
   if(wa) wa.addEventListener('click', () => maWhatsApp(b));
   const ak = d.querySelector('[data-maaktiv]');
@@ -3433,7 +3435,8 @@ function maBinden(b, p){
   const weg = d.querySelector('[data-maweg]');
   if(weg) weg.addEventListener('click', async () => {
     if(MA.zust[b.id]) return showToast(`${maName(b)} ist im Pflege-Tool noch zuständig. Zuerst oben übertragen.`, true);
-    if(!await confirmDialog(b.ist_platzhalter ? `${maName(b)} löschen?` : `${maName(b)} wirklich vollständig löschen? Zugriff UND Login werden entfernt – die E-Mail-Adresse kann sich danach neu registrieren.`)) return;
+    if(!await confirmDialog(b.ist_platzhalter ? `${maName(b)} löschen?` : `${maName(b)} endgültig löschen? Login und Personalien sind danach weg und lassen sich nicht zurückholen.`)) return;
+    if(MA.google?.[b.id] && !await maGoogleAufruf({ aktion: 'entfernen', id: b.id })) return;
     if(b.ist_platzhalter){ const { error } = await sb.from('benutzer').delete().eq('id', b.id).eq('ist_platzhalter', true); if(error) return showToast(friendlyError(error), true); }
     else { const { data, error } = await sb.functions.invoke('benutzer-vollstaendig-loeschen', { body: { id: b.id } }); if(error || data?.error) return showToast(data?.error || friendlyError(error), true); }
     showToast('Gelöscht.'); MA.offen = null; await maLaden(); maZeichnen(); });
