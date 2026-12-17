@@ -639,6 +639,16 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Testphase bis 10.1.2027: alle ausser Büro üben mit Zeit, Fotos und Reservationen (Datenbank: testphase_ich). Danach immer false, kann dann weg.
   KG.testphase = async () => { if(Date.now() >= new Date('2027-01-11T00:00:00+01:00').getTime()) return false; await ladeSichtbarkeit(); return !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle); };
   KG.testText = t => `<p style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#D6E7F4;color:#323E4E;font-size:14px;line-height:1.4"><b>Testphase:</b> ${t}</p>`;
+  // Planer und Kalender sind draussen bis zum Ende der Testphase nur zum Ansehen (Datenbank: planer_schreiben_frei). Ab 11.1.2027 von selbst wieder wie vorher.
+  KG.planerGesperrt = () => window === window.top && Date.now() < new Date('2027-01-11T00:00:00+01:00').getTime() && !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle);
+  KG.planerHinweis = () => {
+    if(document.getElementById('kg-sperre')) return true;
+    const d = document.createElement('div'); d.id = 'kg-sperre'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Noch nicht freigeschaltet');
+    d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:20px';
+    d.innerHTML = `<div style="background:#fff;border-radius:14px;padding:20px;max-width:340px;width:100%;text-align:left;color:#323E4E;font-size:16px;line-height:1.45;box-shadow:0 18px 50px rgba(35,43,53,.3)"><b style="display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:8px">${KG.icon('lock', 18)}Noch nicht freigeschaltet</b>Diese Funktion schalten wir nach der Instruktion frei. Bis dann kannst du hier alles ansehen.<button type="button" style="all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;margin-top:16px;padding:12px;border-radius:10px;background:#323E4E;color:#fff;font-weight:600;text-align:center">Verstanden</button></div>`;
+    const zu = () => d.remove(); d.addEventListener('click', e => { if(e.target === d || e.target.closest('button')) zu(); }); d.addEventListener('keydown', e => { if(e.key === 'Escape') zu(); });
+    document.body.appendChild(d); d.querySelector('button').focus(); return true;
+  };
   // Testphase: Lebenszeichen alle 20 s, solange jemand das Tool wirklich benutzt (Übersicht testphase-live-v1.html). Büro wird nicht gezählt. Nach dem 11.1.2027 löschen.
   (() => {
     if(window !== window.top || Date.now() >= new Date('2027-01-11T00:00:00+01:00').getTime()) return;
