@@ -5,6 +5,7 @@
 // hängt die Standard-Signatur aus Gmail an.
 // Body: { an, betreff, text, anhang? }  →  { id, messageId, konto }
 // anhang (seit 2026-12-15, z. B. Pflegeplan): { name, typ, daten }  daten = Base64, max. ca. 8 MB
+// anhaenge (seit 2026-12-18, z. B. mehrere Offerten-PDFs): [{ name, typ, daten }, …] – zusammen max. ca. 8 MB
 // ============================================================================
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -31,8 +32,9 @@ Deno.serve(async (req) => {
     const nutzer = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
     const { data: { user } } = await nutzer.auth.getUser();
     if (!user) return json({ error: 'Nicht angemeldet.' }, 401);
-    const { an, betreff, text, anhang } = await req.json();
-    if (anhang && (!anhang.name || !anhang.daten || String(anhang.daten).length > 11_000_000)) return json({ error: 'Anhang fehlt oder ist zu gross.' }, 400);
+    const { an, betreff, text, anhang, anhaenge } = await req.json();
+    const teile: any[] = [...(anhang ? [anhang] : []), ...(Array.isArray(anhaenge) ? anhaenge : [])];
+    if (teile.some((a) => !a?.name || !a?.daten) || teile.reduce((s, a) => s + String(a.daten).length, 0) > 11_000_000) return json({ error: 'Anhang fehlt oder ist zu gross.' }, 400);
     if (!an || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(an).trim())) return json({ error: 'Keine gültige Mailadresse.' }, 400);
     if (!text) return json({ error: 'Text fehlt.' }, 400);
 
@@ -60,13 +62,15 @@ Deno.serve(async (req) => {
     const kopf = [`To: ${String(an).trim()}`, `Subject: =?UTF-8?B?${b64(String(betreff || ''))}?=`, 'MIME-Version: 1.0'];
     const htmlTeil = ['Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(html).replace(/.{76}/g, '$&\r\n')];
     let mime: string;
-    if (anhang) {
+    if (teile.length) {
       const grenze = 'kg' + crypto.randomUUID().replace(/-/g, '');
-      const name = String(anhang.name).replace(/["\r\n]/g, '');
-      const typ = /^[\w.+-]+\/[\w.+-]+$/.test(String(anhang.typ || '')) ? String(anhang.typ) : 'application/octet-stream';
-      mime = [...kopf, `Content-Type: multipart/mixed; boundary="${grenze}"`, '', `--${grenze}`, ...htmlTeil, `--${grenze}`,
-        `Content-Type: ${typ}; name="=?UTF-8?B?${b64(name)}?="`, `Content-Disposition: attachment; filename="=?UTF-8?B?${b64(name)}?="`, 'Content-Transfer-Encoding: base64', '',
-        String(anhang.daten).replace(/\s+/g, '').replace(/.{76}/g, '$&\r\n'), `--${grenze}--`, ''].join('\r\n');
+      const anh = teile.flatMap((a) => {
+        const name = String(a.name).replace(/["\r\n]/g, '');
+        const typ = /^[\w.+-]+\/[\w.+-]+$/.test(String(a.typ || '')) ? String(a.typ) : 'application/octet-stream';
+        return [`--${grenze}`, `Content-Type: ${typ}; name="=?UTF-8?B?${b64(name)}?="`, `Content-Disposition: attachment; filename="=?UTF-8?B?${b64(name)}?="`, 'Content-Transfer-Encoding: base64', '',
+          String(a.daten).replace(/\s+/g, '').replace(/.{76}/g, '$&\r\n')];
+      });
+      mime = [...kopf, `Content-Type: multipart/mixed; boundary="${grenze}"`, '', `--${grenze}`, ...htmlTeil, ...anh, `--${grenze}--`, ''].join('\r\n');
     } else mime = [...kopf, ...htmlTeil].join('\r\n');
     const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: { raw: b64url(mime) } }) });

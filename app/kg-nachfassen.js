@@ -26,5 +26,5 @@ window.KGNachfassen = (() => {
     const z = o.du && o.paar ? mehrzahl : s => s;
     return { betreff: z(t.betreff), text: z(r) };
   }
-  return { STD, lies, mail };
+  return { STD, lies, mail, mehrzahl };
 })();

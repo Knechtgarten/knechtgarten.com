@@ -1,0 +1,33 @@
+// Mails rund um die Offerte (2026-12-18): «Preisanfrage» an Lieferanten und «Offerte zustellen» an Kunden.
+// Genutzt von Pendenzen (Fenster) und Einstellungen › Mailvorlagen. Gespeichert in app_einstellung:
+//   preisanfrage_mail { vorgabe: [{ lieferant_id, titel }], sie: { betreff, text }, du: { … } }
+//   offerte_mail      { sie: { betreff, text }, du: { … } }
+// Platzhalter: Preisanfrage {was} {material} {objekt}; Offerte {die Offerte} {Offerte} {offerte} {objekt}
+window.KGOffertMail = (() => {
+  const PA = {
+    vorgabe: [],
+    sie: { betreff: 'Preisanfrage {material} – Objekt {objekt}',
+      text: 'Können Sie mir bitte Preis und Lieferzeit für folgendes Material mitteilen?\n\n{was}\n\nBesten Dank.\n\nFreundliche Grüsse' },
+    du: { betreff: 'Preisanfrage {material} – Objekt {objekt}',
+      text: 'Kannst du mir bitte Preis und Lieferzeit für folgendes Material angeben?\n\n{was}\n\nBesten Dank.\n\nFreundliche Grüsse' } };
+  const OZ = {
+    sie: { betreff: '{Offerte} {offerte}',
+      text: 'Gerne sende ich Ihnen im Anhang {die Offerte} zu den besprochenen Gartenarbeiten. Dabei habe ich mich an unserem Austausch und den aktuell gewünschten Arbeiten orientiert.\n\nIch würde mich sehr freuen, diese Arbeiten für Sie ausführen zu können.\n\nSollten sich beim Durchsehen Fragen ergeben oder falls sich Wünsche ändern, sei es inhaltlich oder im Hinblick auf das Budget, passe ich {die Offerte} jederzeit gerne und kostenlos an.\n\nGerne bespreche ich offene Punkte auch telefonisch oder bei einem persönlichen Termin. Ebenso können wir einen Termin bei uns im Geschäft vereinbaren, um verschiedene Muster der Bauteile gemeinsam anzuschauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe Ihnen gerne zur Verfügung.\n\nMeine Kontaktdaten finden Sie unten in der Signatur.\n\nFreundliche Grüsse' },
+    du: { betreff: '{Offerte} {offerte}',
+      text: 'Gerne sende ich dir im Anhang {die Offerte} zu den besprochenen Gartenarbeiten. Dabei habe ich mich an unserem Austausch und den aktuell gewünschten Arbeiten orientiert.\n\nIch würde mich sehr freuen, diese Arbeiten für dich ausführen zu können.\n\nSollten sich beim Durchsehen Fragen ergeben oder falls sich Wünsche ändern, sei es inhaltlich oder im Hinblick auf das Budget, passe ich {die Offerte} jederzeit gerne und kostenlos an.\n\nGerne bespreche ich offene Punkte auch telefonisch oder bei einem persönlichen Termin. Ebenso können wir einen Termin bei uns im Geschäft vereinbaren, um verschiedene Muster der Bauteile gemeinsam anzuschauen.\n\nIch freue mich auf deine Rückmeldung.\n\nMeine Kontaktdaten findest du unten in der Signatur.\n\nHerzliche Grüsse aus Heimenschwand' } };
+  const json = w => { try { return JSON.parse(w || '{}') || {}; } catch(_){ return {}; } };
+  const lies = (wert, STD) => { const w = json(wert); return { ...STD, ...w, sie: { ...STD.sie, ...w.sie }, du: { ...STD.du, ...w.du } }; };
+  const sauber = s => s.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const fuellen = (s, v) => sauber(String(s || '').replace(/\{([^{}]+)\}/g, (x, k) => k in v ? v[k] : x));
+  // o: { du, was, objekt } → { betreff, text }
+  function preisanfrage(T, o){ const t = T[o.du ? 'du' : 'sie'], was = String(o.was || '').trim();
+    const v = { was, material: was.split('\n')[0].replace(/^[-–•\s]+/, '').slice(0, 60).trim(), objekt: o.objekt || '' };
+    return { betreff: fuellen(t.betreff, v).replace(/\s+–\s+Objekt\s*$/, ''), text: fuellen(t.text, v) }; }
+  // o: { du, paar, titel: [Titel der Offerten], objekt } → { betreff, text }
+  function offerte(T, o){ const t = T[o.du ? 'du' : 'sie'], n = (o.titel || []).length, mehr = n > 1;
+    const v = { 'die Offerte': mehr ? 'die Offerten' : 'die Offerte', 'Die Offerte': mehr ? 'Die Offerten' : 'Die Offerte', Offerte: mehr ? 'Offerten' : 'Offerte',
+      offerte: (o.titel || []).filter(Boolean).join(' / ') || o.objekt || 'Gartenarbeiten', objekt: o.objekt || '' };
+    const z = o.du && o.paar && window.KGNachfassen?.mehrzahl ? KGNachfassen.mehrzahl : s => s;
+    return { betreff: z(fuellen(t.betreff, v)), text: z(fuellen(t.text, v)) }; }
+  return { PA, OZ, lies, preisanfrage, offerte };
+})();
