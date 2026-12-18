@@ -639,22 +639,33 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Testphase bis 10.1.2027: alle ausser Büro üben mit Zeit, Fotos und Reservationen (Datenbank: testphase_ich). Danach immer false, kann dann weg.
   KG.testphase = async () => { if(Date.now() >= new Date('2027-01-11T00:00:00+01:00').getTime()) return false; await ladeSichtbarkeit(); return !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle); };
   KG.testText = t => `<p style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#D6E7F4;color:#323E4E;font-size:14px;line-height:1.4"><b>Testphase:</b> ${t}</p>`;
-  // Kalenderwoche: eintippen oder aus der Liste wählen (statt langem Dropdown, 2026-12-18). Feld = KG.kwFeld(wert, 'data-act="…"'), Wert über .value wie beim Select.
+  // Kalenderwoche und Uhrzeit: eintippen oder aus der Liste wählen (statt langem Dropdown, 2026-12-18).
+  // KG.kwFeld(wert, 'data-act="…"') → Wert 1–53 über .value; KG.zeitFeld('07:30', 'id="…"') → «HH:MM» über .value, KG.zeitMin('07:30') = 450.
+  // Zeitfeld: Viertelstunden, Bereich über data-von/data-bis in Minuten (Standard 06:00–18:00)
+  const p2 = n => String(n).padStart(2, '0'), hm = m => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
+  KG.zeitMin = t => { t = String(t || '').trim(); let m = /^(\d{1,2})[:.,h ](\d{1,2})$/.exec(t) || /^(\d{1,2})(\d{2})$/.exec(t) || /^(\d{1,2})()$/.exec(t); if(!m) return null;   // 7:30, 7.30, 730, 0730, 7
+    const h = +m[1], mi = m[2] === '' ? 0 : m[2].length === 1 ? +m[2] * 10 : +m[2]; return h > 23 || mi > 59 ? null : h * 60 + mi; };
   KG.kwFeld = (v, attr) => `<input type="text" inputmode="numeric" maxlength="2" autocomplete="off" class="kg-kw" list="kg-kw-liste" value="${v || ''}" aria-label="Kalenderwoche" ${attr || ''}>`;
+  KG.zeitFeld = (v, attr, von = 360, bis = 1080) => `<input type="text" inputmode="numeric" maxlength="5" autocomplete="off" class="kg-zeit" list="kg-zeit-${von}-${bis}" data-von="${von}" data-bis="${bis}" value="${v || ''}" ${attr || ''}>`;
   (() => {
-    const liste = () => { if(document.getElementById('kg-kw-liste')) return; const d = document.createElement('datalist'); d.id = 'kg-kw-liste'; d.innerHTML = Array.from({ length: 53 }, (_, i) => `<option value="${i + 1}">`).join(''); document.body.appendChild(d); };
-    const st = document.createElement('style'); st.textContent = 'input.kg-kw{width:58px;font-variant-numeric:tabular-nums;}'; document.head.appendChild(st);
+    const art = el => el && el.classList ? (el.classList.contains('kg-kw') ? 'kw' : el.classList.contains('kg-zeit') ? 'zeit' : '') : '';
+    const liste = el => { const id = el.getAttribute('list'); if(!id || document.getElementById(id)) return; const d = document.createElement('datalist'); d.id = id;
+      d.innerHTML = art(el) === 'kw' ? Array.from({ length: 53 }, (_, i) => `<option value="${i + 1}">`).join('')
+        : (() => { let h = ''; for(let m = +el.dataset.von; m <= +el.dataset.bis; m += 15) h += `<option value="${hm(m)}">`; return h; })();
+      document.body.appendChild(d); };
+    const gueltig = (el, v) => { if(art(el) === 'kw'){ const n = parseInt(v, 10); return n >= 1 && n <= 53 ? String(n) : null; }
+      let m = KG.zeitMin(v); if(m == null) return null; m = Math.round(m / 15) * 15; return m < +el.dataset.von || m > +el.dataset.bis ? null : hm(m); };
+    const st = document.createElement('style'); st.textContent = 'input.kg-kw{width:58px;font-variant-numeric:tabular-nums;} input.kg-zeit{width:72px;font-variant-numeric:tabular-nums;}'; document.head.appendChild(st);
     // Beim Hineinklicken: Wert als Platzhalter, damit die ganze Liste aufgeht; ungültig/leer → alter Wert zurück
-    document.addEventListener('focusin', e => { const el = e.target; if(!el.classList || !el.classList.contains('kg-kw')) return; liste(); el.dataset.alt = el.value; el.placeholder = el.value; el.value = ''; });
-    document.addEventListener('focusout', e => { const el = e.target; if(!el.classList || !el.classList.contains('kg-kw')) return; const n = parseInt(el.value, 10);
-      el.value = n >= 1 && n <= 53 ? String(n) : (el.dataset.alt || ''); el.placeholder = '';
+    document.addEventListener('focusin', e => { const el = e.target; if(!art(el)) return; liste(el); el.dataset.alt = el.value; el.placeholder = el.value; el.value = ''; });
+    document.addEventListener('focusout', e => { const el = e.target; if(!art(el)) return; el.value = gueltig(el, el.value) || el.dataset.alt || ''; el.placeholder = '';
       if(el.value !== el.dataset.alt){ el.dataset.alt = el.value; el.dispatchEvent(new Event('change', { bubbles: true })); } }, true);
-    // Aus der Liste gewählt oder zwei Ziffern getippt: gleich übernehmen
-    document.addEventListener('input', e => { const el = e.target; if(!el.classList || !el.classList.contains('kg-kw')) return; el.value = el.value.replace(/\D/g, '');
-      if(e.inputType === 'insertReplacementText' || !e.inputType || el.value.length === 2) el.blur(); });
-    document.addEventListener('keydown', e => { const el = e.target; if(el.classList && el.classList.contains('kg-kw') && e.key === 'Enter'){ e.preventDefault(); el.blur(); } });
-    // Damit Handler, die auf «change» hören, nicht doppelt laufen: das echte change des Felds schlucken (unser eigenes kommt beim Verlassen)
-    document.addEventListener('change', e => { if(e.isTrusted && e.target.classList && e.target.classList.contains('kg-kw')) e.stopImmediatePropagation(); }, true);
+    // Aus der Liste gewählt, zwei Ziffern KW oder «07:30» getippt: gleich übernehmen
+    document.addEventListener('input', e => { const el = e.target, a = art(el); if(!a) return; if(a === 'kw') el.value = el.value.replace(/\D/g, '');
+      if(e.inputType === 'insertReplacementText' || !e.inputType || (a === 'kw' ? el.value.length === 2 : /^\d{1,2}[:.]\d{2}$|^\d{4}$/.test(el.value))) el.blur(); });
+    document.addEventListener('keydown', e => { if(art(e.target) && e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } });
+    // Das echte change des Felds schlucken (unser eigenes kommt beim Verlassen), sonst laufen Handler doppelt oder mit halbem Wert
+    document.addEventListener('change', e => { if(e.isTrusted && art(e.target)) e.stopImmediatePropagation(); }, true);
   })();
   // Planer und Kalender sind draussen bis zum Ende der Testphase nur zum Ansehen (Datenbank: planer_schreiben_frei). Ab 11.1.2027 von selbst wieder wie vorher.
   KG.planerGesperrt = () => window === window.top && Date.now() < new Date('2027-01-11T00:00:00+01:00').getTime() && !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle);
