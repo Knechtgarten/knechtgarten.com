@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=168"></script>
+<script src="/kg-stil.js?v=169"></script>
 <script>/* Handy: eigene Kontakte-Ansicht (ausser mit ?voll=1 oder einem anderen Modus) */ if((matchMedia("(max-width:760px)").matches || screen.width <= 760) && !/[?&](voll|modus)=/.test(location.search)) location.replace("kontakte-handy-live-v1.html");</script>
 <script src="/kg-doku.js?v=10"></script>
 <script src="/kg-kundenordner.js?v=14"></script>
@@ -650,13 +650,10 @@ tr.offertenrow .det section:not(.kk) h4{color:var(--muted);}
 
 
     <div class="cardlabel-sub">Kontaktdaten</div>
-    <div class="row">
-      <div class="fld"><label>Telefon 1</label><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" id="kmTelefon1"></div>
-      <div class="fld"><label>Telefon 2</label><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" id="kmTelefon2"></div>
-    </div>
-    <div class="row">
-      <div class="fld"><label>Fax</label><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" id="kmFax"></div>
-      <div class="fld"><label>Mobil</label><input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" id="kmMobil"></div>
+    <div class="fld">
+      <label>Telefon</label>
+      <div id="kmTelListe"></div>
+      <button type="button" class="btnlink" id="kmTelHinzu">+ Telefon hinzufügen</button>
     </div>
     <div class="fld">
       <label>E-Mail</label>
@@ -1188,7 +1185,7 @@ function pfDetail(k){
 }
 
 const kontaktText = kd => { if(!kd) return ''; if(typeof kd === 'string') return kd;
-  return [kd.telefon1, kd.telefon2, kd.mobil, ...(Array.isArray(kd.emails) ? kd.emails : [])].filter(Boolean).join(' '); };
+  return [...KG.telefone(kd).flatMap(t => [t.nummer, t.wer]), ...(Array.isArray(kd.emails) ? kd.emails : [])].filter(Boolean).join(' '); };
 const ersterBuchstabe = k => { const c = String(k.art === 'lief' ? k.name : anzeigename(k)).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
 
 function kundeSuchfelder(k){
@@ -1520,9 +1517,9 @@ document.addEventListener('change', async e => { const c = e.target.closest('[da
   await ladeObjekteBez(); renderKundenTable(); bezFensterNeu(); showToast(c.checked ? 'Korrespondenz geht an den Stammkontakt.' : 'Korrespondenz geht an den Kunden.'); }, true);
 function adresseHtml(name, k){
   const kd = k.kontaktdaten && typeof k.kontaktdaten === 'object' ? k.kontaktdaten : {};
-  const tel = [kd.telefon1, kd.telefon2, kd.mobil].filter(Boolean), mails = Array.isArray(kd.emails) ? kd.emails.filter(Boolean) : [];
+  const tel = KG.telefone(kd, k.firma), mails = Array.isArray(kd.emails) ? kd.emails.filter(Boolean) : [];
   return `${escHtml(name)}<br>${escHtml(k.strasse || '')}<br>${escHtml([k.plz, k.ort].filter(Boolean).join(' '))}`
-    + tel.map(t => `<br><a href="tel:${escHtml(t.replace(/\s/g, ''))}">${escHtml(t)}</a>`).join('')
+    + tel.map(t => `<br>${t.art === 'fax' ? escHtml(t.nummer) : `<a href="tel:${escHtml(t.nummer.replace(/\s/g, ''))}">${escHtml(t.nummer)}</a>`} <span style="color:var(--muted);font-size:11px;">${escHtml(KG.telText(t))}</span>`).join('')
     + mails.map(m => `<br><a href="mailto:${escHtml(m)}">${escHtml(m)}</a>`).join('');
 }
 function liefDetail(k){
@@ -2574,23 +2571,12 @@ let kmEmails = [];
 
 // Rechnungs-Mail (2026-12-02): die erste Adresse ist die für Rechnungen per Mail (Easybill nimmt die erste);
 // Häkchen bei einer anderen Adresse schiebt sie nach oben
-function renderKmEmails(){
-  $('kmEmailListe').innerHTML = kmEmails.map((email, i) => `
-    <div style="display:flex;gap:6px;margin-bottom:6px;align-items:center;">
-      <input autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other" class="km-email-input" data-i="${i}" value="${escHtml(email)}" style="flex:1;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:12.5px;">
-      ${kmEmails.length > 1 ? `<label class="km-email-re" title="Diese Adresse für Rechnungen per Mail verwenden (geht als erste Adresse nach Easybill)"><input type="radio" name="kmEmailRe" class="km-email-rad" data-i="${i}"${i === 0 ? ' checked' : ''}> Rechnung</label>` : ''}
-      <button type="button" class="icobtn danger km-email-del" data-i="${i}">${ICON.trash}</button>
-    </div>
-  `).join('');
-  $('kmEmailListe').querySelectorAll('.km-email-rad').forEach(r => r.addEventListener('change', () => { const i = parseInt(r.dataset.i); if(i > 0){ kmEmails.unshift(...kmEmails.splice(i, 1)); renderKmEmails(); } }));
-  $('kmEmailListe').querySelectorAll('.km-email-input').forEach(inp => {
-    inp.addEventListener('input', e => { kmEmails[parseInt(e.target.dataset.i)] = e.target.value; });
-  });
-  $('kmEmailListe').querySelectorAll('.km-email-del').forEach(btn => {
-    btn.addEventListener('click', () => { kmEmails.splice(parseInt(btn.dataset.i), 1); renderKmEmails(); });
-  });
-}
-$('kmEmailHinzufuegen').addEventListener('click', () => { kmEmails.push(''); renderKmEmails(); });
+// Telefon und E-Mail als Listen (2026-12-18): Zeile am Griff ziehen, oberste = Standard (bei E-Mail: Rechnungen), Art + Wer bei Telefon
+let kmTel = [], kmMailL, kmTelL;
+const kmTelArt = () => ($('kmFirma').value.trim() ? 'mobil_geschaeft' : 'mobil_privat');
+function renderKmEmails(){ kmMailL = KG.kontaktListe($('kmEmailListe'), kmEmails, 'mail'); kmTelL = KG.kontaktListe($('kmTelListe'), kmTel, 'tel', kmTelArt); }
+$('kmEmailHinzufuegen').addEventListener('click', () => kmMailL.neu());
+$('kmTelHinzu').addEventListener('click', () => kmTelL.neu());
 
 // Easybill-Kunden: alles bearbeitbar (geht mit nach Easybill), nur die Kundennummer vergibt Easybill
 function kmSperren(an){
@@ -2626,12 +2612,11 @@ function openKundeModalNeu(vorwahl){
   document.querySelectorAll('#kmArten [data-kart]').forEach(c => { const ok = kmArtRecht(c.dataset.kart); c.disabled = !ok; c.checked = ok && c.dataset.kart === vor;
     c.parentElement.classList.toggle('aus', !ok); c.parentElement.title = ok ? '' : (c.dataset.kart === 'lieferant' ? 'Lieferanten erfasst ein Admin' : 'Mitarbeitende erfasst das Büro'); });
   kmEbId = null;
-  ['kmKundennummer','kmFirma','kmVorname','kmNachname','kmZusatz1','kmZusatz2','kmStrasse','kmPlz','kmOrt',
-   'kmTelefon1','kmTelefon2','kmFax','kmMobil'].forEach(id => { $(id).value = ''; });
+  ['kmKundennummer','kmFirma','kmVorname','kmNachname','kmZusatz1','kmZusatz2','kmStrasse','kmPlz','kmOrt'].forEach(id => { $(id).value = ''; });
   $('kmMehr').hidden = true; $('kmInaktiv').hidden = true; $('kmEtikette').hidden = true; kmAlt = null;
   $('kmAnrede').value = '';
   $('kmLand').value = 'Schweiz';
-  kmEmails = [];
+  kmEmails = []; kmTel = [];
   renderKmEmails();
   $('kmStatus').textContent = ''; $('kmStatus').className = 'status';
   $('kmEbCheck').checked = true; $('kmOrdCheck').checked = true; kmSperren(false); kmArtenAnzeigen();
@@ -2668,10 +2653,7 @@ function openKundeModalBearbeiten(k){
   $('kmInaktiv').hidden = false; $('kmInaktiv').textContent = k.inaktiv ? 'Wieder aktiv setzen' : 'Inaktiv setzen';
   $('kmInaktiv').title = k.inaktiv ? '' : 'Verschwindet aus der Liste, alle Daten bleiben. Suchen: Filter «inaktive».';
   const kd = k.kontaktdaten || {};
-  $('kmTelefon1').value = kd.telefon1 || '';
-  $('kmTelefon2').value = kd.telefon2 || '';
-  $('kmFax').value = kd.fax || '';
-  $('kmMobil').value = kd.mobil || '';
+  kmTel = KG.telefone(kd, k.firma).map(t => ({ art: t.art, nummer: t.nummer, wer: t.wer || '' }));
   kmEmails = kd.emails ? [...kd.emails] : [];
   renderKmEmails();
   $('kmStatus').textContent = ''; $('kmStatus').className = 'status';
@@ -2718,10 +2700,8 @@ async function kmSpeichern(inEb){
     ort: $('kmOrt').value.trim() || null,
     land: $('kmLand').value.trim() || null,
     kontaktdaten: {
-      telefon1: $('kmTelefon1').value.trim() || null,
-      telefon2: $('kmTelefon2').value.trim() || null,
-      fax: $('kmFax').value.trim() || null,
-      mobil: $('kmMobil').value.trim() || null,
+      ...KG.telAbbild(kmTel),
+      telefone: kmTel.filter(t => String(t.nummer || '').trim()).map(t => ({ art: t.art, nummer: t.nummer.trim(), wer: (t.wer || '').trim() })),
       emails: kmEmails.map(e => e.trim()).filter(Boolean),
     }
   };
