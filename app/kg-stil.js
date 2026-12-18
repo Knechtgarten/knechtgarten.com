@@ -755,7 +755,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
 .kg-nz-box.klick,.kg-nz-ed .kg-nz-box{cursor:pointer;} .kg-nz-ck.ok .kg-nz-box,.kg-nz-ed .kg-nz-ck[data-ck="1"] .kg-nz-box{background:#323E4E url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat;border-color:#323E4E;}
 .kg-nz{position:relative;} .kg-nz-ed{min-height:64px;border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;background:#fff;font:inherit;font-size:12.5px;line-height:1.45;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;}
 .kg-nz-ed:focus{border-color:var(--primary,#323E4E);} .kg-nz-ed[contenteditable="false"]{background:#F5F7F9;} .kg-nz-ed.leer:before{content:attr(data-ph);color:var(--muted,#8B9097);position:absolute;pointer-events:none;}
-.kg-nz-leiste{position:absolute;top:-28px;right:0;display:none;gap:4px;} .kg-nz:focus-within .kg-nz-leiste{display:flex;}`; document.head.appendChild(st); }
+.kg-nz-leiste{position:absolute;top:-28px;right:0;display:flex;gap:4px;opacity:.6;} .kg-nz:focus-within .kg-nz-leiste,.kg-nz-leiste:hover{opacity:1;}`; document.head.appendChild(st); }
   // Kalenderwoche und Uhrzeit: eintippen oder aus der Liste wählen (statt langem Dropdown, 2026-12-18).
   // KG.kwFeld(wert, 'data-act="…"') → Wert 1–53 über .value; KG.zeitFeld('07:30', 'id="…"') → «HH:MM» über .value, KG.zeitMin('07:30') = 450.
   // Zeitfeld: Viertelstunden, Bereich über data-von/data-bis in Minuten (Standard 06:00–18:00)
