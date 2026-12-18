@@ -643,7 +643,8 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   KG.testText = t => `<p style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#D6E7F4;color:#323E4E;font-size:14px;line-height:1.4"><b>Testphase:</b> ${t}</p>`;
   // Telefonnummern (2026-12-18): Liste statt fester Felder. kontaktdaten.telefone = [{ art, nummer, wer }], oberste = Standard.
   // telefon1/telefon2/mobil/fax bleiben als Abbild für Easybill (KG.telAbbild beim Speichern). Ohne Liste (z. B. neu aus Easybill) wird sie aus diesen Feldern gelesen.
-  KG.TEL_ARTEN = [['mobil_privat', 'Mobil privat'], ['mobil_geschaeft', 'Mobil Geschäft'], ['festnetz_privat', 'Festnetz privat'], ['festnetz_geschaeft', 'Festnetz Geschäft'], ['fax', 'Fax'], ['andere', 'Andere']];
+  KG.TEL_ARTEN = [['mobil_privat', 'Mobil privat'], ['mobil_geschaeft', 'Mobil Geschäft'], ['mobil_herr', 'Mobil Herr'], ['mobil_frau', 'Mobil Frau'], ['festnetz_privat', 'Festnetz privat'], ['festnetz_geschaeft', 'Festnetz Geschäft'], ['fax', 'Fax'], ['andere', 'Andere …']];
+  // seit 2026-12-18 nachmittags: eine Auswahl statt Art + Wer; «wer» gibt es nur noch bei «Andere» als eigene Bezeichnung
   KG.telArt = a => (KG.TEL_ARTEN.find(x => x[0] === a) || [0, 'Telefon'])[1];
   KG.istHandyNr = n => /^(\+417[5-9]|00417[5-9]|07[5-9])/.test(String(n || '').replace(/[^\d+]/g, ''));
   KG.telefone = (kd, firma) => { kd = kd && typeof kd === 'object' ? kd : {};
@@ -652,10 +653,10 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     return [['mobil', kd.mobil], ['tel', kd.telefon1], ['tel', kd.telefon2], ['fax', kd.fax]].filter(([, n]) => String(n || '').trim())
       .map(([f, n]) => ({ art: f === 'mobil' || KG.istHandyNr(n) ? 'mobil' + g : f === 'fax' ? 'fax' : 'festnetz' + g, nummer: String(n).trim(), wer: '' })); };
   KG.telAnruf = (kd, firma) => (KG.telefone(kd, firma).find(t => t.art !== 'fax') || {}).nummer || '';
-  KG.telHandy = (kd, firma) => (KG.telefone(kd, firma).find(t => /^mobil/.test(t.art)) || {}).nummer || '';
-  KG.telText = t => [KG.telArt(t.art), t.wer].filter(Boolean).join(' · ');
+  KG.telHandy = (kd, firma) => { const L = KG.telefone(kd, firma); return (L.find(t => /^mobil/.test(t.art)) || L.find(t => t.art === 'andere' && KG.istHandyNr(t.nummer)) || {}).nummer || ''; };
+  KG.telText = t => t.art === 'andere' ? (String(t.wer || '').trim() || 'Andere') : KG.telArt(t.art);
   KG.telAbbild = liste => { const L = liste.filter(t => String(t.nummer || '').trim()), nr = t => t ? String(t.nummer).trim() : null;
-    const mob = L.find(t => /^mobil/.test(t.art)), fax = L.find(t => t.art === 'fax');
+    const mob = L.find(t => /^mobil/.test(t.art)) || L.find(t => t.art === 'andere' && KG.istHandyNr(t.nummer)), fax = L.find(t => t.art === 'fax');
     const rest = [...L.filter(t => /^festnetz/.test(t.art)), ...L.filter(t => t !== mob && t.art !== 'fax' && !/^festnetz/.test(t.art))];
     return { telefon1: nr(rest[0]), telefon2: nr(rest[1]), mobil: nr(mob), fax: nr(fax) }; };
   // Liste im Bearbeiten-Fenster (Telefon oder E-Mail): Zeile am Griff ziehen, oberste = Standard.
@@ -663,13 +664,11 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   KG.kontaktListe = (box, liste, art, neuArt) => {
     const tel = art === 'tel', ign = 'autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-dashlane-ignore="true" data-form-type="other"';
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    if(tel && !document.getElementById('kg-kl-wer')){ const d = document.createElement('datalist'); d.id = 'kg-kl-wer'; d.innerHTML = '<option value="Er"><option value="Sie">'; document.body.appendChild(d); }
-    const zeichne = () => { box.innerHTML = liste.map((v, i) => `<div class="kg-kl" data-i="${i}">`
+    const zeichne = () => { box.innerHTML = liste.map((v, i) => `<div class="kg-kl${i === 0 && liste.length > 1 ? ' kg-kl-erst' : ''}" data-i="${i}"${i === 0 && liste.length > 1 ? ` title="${tel ? 'Standardnummer' : 'Standard – Rechnungen per Mail gehen an diese Adresse'}"` : ''}>`
       + (liste.length > 1 ? `<span class="kg-kl-griff" title="Ziehen zum Ordnen – die oberste ist der Standard">${KG.icon('griff', 14)}</span>` : '')
       + (tel ? `<select data-k="art" aria-label="Art">${KG.TEL_ARTEN.map(([k, t]) => `<option value="${k}"${k === v.art ? ' selected' : ''}>${t}</option>`).join('')}</select>` : '')
       + `<input ${ign} data-k="nummer" class="kg-kl-wert" ${tel ? 'inputmode="tel" placeholder="Nummer"' : 'type="email" placeholder="E-Mail"'} value="${esc(tel ? v.nummer : v)}">`
-      + (tel ? `<input ${ign} data-k="wer" class="kg-kl-wer" list="kg-kl-wer" placeholder="Wer" aria-label="Wer" title="Er, Sie oder Name" value="${esc(v.wer)}">` : '')
-      + (i === 0 && liste.length > 1 ? `<span class="kg-kl-std" title="${tel ? 'Standardnummer' : 'Standard – Rechnungen per Mail gehen an diese Adresse'}">Standard</span>` : '')
+      + (tel && v.art === 'andere' ? `<input ${ign} data-k="wer" class="kg-kl-wer" placeholder="Bezeichnung" aria-label="Bezeichnung" title="z. B. Hauswart, Mobil Bruno" value="${esc(v.wer)}">` : '')
       + `<button type="button" class="kg-ibtn danger" data-weg title="Entfernen">${KG.icon('trash', 14)}</button></div>`).join(''); };
     if(!box._kgKl){ box._kgKl = true;
       const idx = el => +el.closest('.kg-kl').dataset.i;
@@ -677,7 +676,8 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
         // neue Zeile: Art folgt der Nummer (07x = Mobil, sonst Festnetz), bis jemand die Art selbst wählt
         const t = box._liste[i]; if(tel && k === 'nummer' && t._neu && /^(mobil|festnetz)_/.test(t.art) && e.target.value.replace(/\D/g, '').length >= 3){
           t.art = (KG.istHandyNr(e.target.value) ? 'mobil' : 'festnetz') + t.art.replace(/^\w+?_/, '_'); const s = e.target.parentNode.querySelector('select'); if(s) s.value = t.art; } });
-      box.addEventListener('change', e => { if(e.target.dataset.k === 'art'){ const t = box._liste[idx(e.target)]; t.art = e.target.value; t._neu = false; } });
+      box.addEventListener('change', e => { if(e.target.dataset.k === 'art'){ const t = box._liste[idx(e.target)], i = idx(e.target); t.art = e.target.value; t._neu = false;
+        if(t.art !== 'andere') t.wer = ''; box._zeichne(); if(t.art === 'andere') box.querySelectorAll('.kg-kl')[i]?.querySelector('.kg-kl-wer')?.focus(); } });
       box.addEventListener('click', e => { const b = e.target.closest('[data-weg]'); if(!b) return; box._liste.splice(idx(b), 1); box._zeichne(); });
       box.addEventListener('pointerdown', e => { const g = e.target.closest('.kg-kl-griff'); if(!g) return; e.preventDefault();
         const z = g.closest('.kg-kl'); z.classList.add('zieht');
@@ -688,7 +688,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     box._liste = liste; box._zeichne = zeichne; zeichne();
     return { zeichne, neu: () => { liste.push(tel ? { art: neuArt ? neuArt() : 'mobil_privat', nummer: '', wer: '', _neu: true } : ''); zeichne(); const w = box.querySelectorAll('.kg-kl-wert'); w[w.length - 1]?.focus(); } };
   };
-  { const st = document.createElement('style'); st.textContent = '.kg-kl{display:flex;gap:6px;align-items:center;margin-bottom:6px;} .kg-kl select,.kg-kl input{border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;font:inherit;font-size:12.5px;background:#fff;min-width:0;box-sizing:border-box;} .kg-kl>select{width:138px!important;flex:none!important;} .kg-kl>.kg-kl-wert{flex:1 1 auto!important;width:auto!important;} .kg-kl>.kg-kl-wer{width:84px!important;flex:none!important;} .kg-kl-griff{cursor:grab;touch-action:none;color:var(--muted,#8B9097);display:inline-flex;flex:none;} .kg-kl.zieht{opacity:.55;} .kg-kl-std{font-size:10.5px;color:var(--muted,#8B9097);flex:none;}'; document.head.appendChild(st); }
+  { const st = document.createElement('style'); st.textContent = '.kg-kl{display:flex;gap:6px;align-items:center;margin-bottom:6px;} .kg-kl select,.kg-kl input{border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;font:inherit;font-size:12.5px;background:#fff;min-width:0;box-sizing:border-box;} .kg-kl>select{width:138px!important;flex:none!important;} .kg-kl>.kg-kl-wert{flex:1 1 auto!important;width:auto!important;} .kg-kl>.kg-kl-wer{width:130px!important;flex:none!important;} .kg-kl-erst{background:rgba(214,231,244,.55);border-radius:8px;margin-left:-4px;margin-right:-4px;padding:3px 4px;} .kg-kl-erst input,.kg-kl-erst select{border-color:#D6E7F4!important;} .kg-kl-griff{cursor:grab;touch-action:none;color:var(--muted,#8B9097);display:inline-flex;flex:none;} .kg-kl.zieht{opacity:.55;} .kg-kl-std{font-size:10.5px;color:var(--muted,#8B9097);flex:none;}'; document.head.appendChild(st); }
   // Notiz mit Leuchtstift und Checkliste (2026-12-18). Gespeichert bleibt Text: ==markiert==, Zeilen «[ ] …» / «[x] …» = Checkliste.
   // KG.notizHtml(text, { haken }) zeigt an (haken: Kästchen klickbar → Ereignis «kg-haken» mit detail.zeile), KG.notizHaken(text, zeile) kippt eine Zeile,
   // KG.notizText(text) = ohne Zeichen (Suche, Mauszeiger), KG.notizFeld(el, text, { placeholder, aus }) macht aus el ein Eingabefeld mit .value, input/change.

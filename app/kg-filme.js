@@ -108,7 +108,6 @@
         { t: 'Klicke in deiner Zeile auf einen freien Tag.', f: async a => { await a.klick({ p: 'p1', tag: '2027-06-21' }); await a.warte(900); } },
         { t: 'Wähle «Auftrag».', f: async a => { await a.klick('.leiste [data-art="termin"]'); await a.warte(700); } },
         { t: 'Suche den Kunden und klicke ihn an. Der Termin ist gespeichert.', f: async a => { await a.schreib('#pKunde', 'Linden'); await a.warte(500); await a.klick('.kwahl .kw'); await a.warte(1000); } },
-        { t: 'Klicke nochmals auf den Termin.', f: async a => { await a.klick({ p: 'p1', tag: '2027-06-21' }); await a.warte(700); } },
         { t: 'Hier schreibst du die Notiz.', f: async a => { await a.schreib('#pNotiz', 'Bewässerung prüfen'); await a.warte(900); } },
         { t: 'Hier änderst du die Zeit. Gespeichert wird von selbst.', f: async a => { await a.zeig('.pzeit', 1600); await a.leise(() => a.klick('#pX')); } },
         { t: 'Zum Verschieben ziehst du den Balken auf einen anderen Tag.', f: async a => { await a.zug({ p: 'p1', tag: '2027-06-21' }, { p: 'p1', tag: '2027-06-23' }); await a.warte(900); } },
