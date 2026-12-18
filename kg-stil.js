@@ -537,12 +537,12 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
       const { data: { session } } = await client.auth.getSession();
       if(!session) return sicht;
       const [{ data: ben }, { data: mods }, { data: menue }] = await Promise.all([
-        client.from('benutzer').select('rolle,recht_gruppe_id').eq('id', session.user.id).maybeSingle(),
+        client.from('benutzer').select('rolle,recht_gruppe_id,testphase_frei').eq('id', session.user.id).maybeSingle(),
         client.from('modul_sichtbarkeit').select('modul_key,name,kurzname,url,icon_url,ist_extern,fuer_buero_team,fuer_mitarbeitende,fuer_service_team'),
         client.from('tool_menue').select('app_key,sortierung,an,aufrufe').eq('benutzer_id', session.user.id)
       ]);
       sicht.menue = menue || [];
-      sicht.rolle = ben && ben.rolle;
+      sicht.rolle = ben && ben.rolle; sicht.frei = !!(ben && ben.testphase_frei);
       // Gruppen & Rechte: ohne Gruppe (alte Konten) gilt weiter die alte Rollen-Logik
       if(ben && ben.recht_gruppe_id){
         const [{ data: gr }, { data: ein }] = await Promise.all([
@@ -785,7 +785,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     document.addEventListener('change', e => { if(e.isTrusted && art(e.target)) e.stopImmediatePropagation(); }, true);
   })();
   // Planer und Kalender sind draussen bis zum Ende der Testphase nur zum Ansehen (Datenbank: planer_schreiben_frei). Ab 11.1.2027 von selbst wieder wie vorher.
-  KG.planerGesperrt = () => window === window.top && Date.now() < new Date('2027-01-11T00:00:00+01:00').getTime() && !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle);
+  KG.planerGesperrt = (handy) => window === window.top && Date.now() < new Date('2027-01-11T00:00:00+01:00').getTime() && !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle) && !(sicht.frei && !handy && !KG.istHandy());
   KG.planerHinweis = () => {
     if(document.getElementById('kg-sperre')) return true;
     const d = document.createElement('div'); d.id = 'kg-sperre'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Noch nicht freigeschaltet');
