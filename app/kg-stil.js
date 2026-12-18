@@ -639,6 +639,23 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Testphase bis 10.1.2027: alle ausser Büro üben mit Zeit, Fotos und Reservationen (Datenbank: testphase_ich). Danach immer false, kann dann weg.
   KG.testphase = async () => { if(Date.now() >= new Date('2027-01-11T00:00:00+01:00').getTime()) return false; await ladeSichtbarkeit(); return !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle); };
   KG.testText = t => `<p style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#D6E7F4;color:#323E4E;font-size:14px;line-height:1.4"><b>Testphase:</b> ${t}</p>`;
+  // Kalenderwoche: eintippen oder aus der Liste wählen (statt langem Dropdown, 2026-12-18). Feld = KG.kwFeld(wert, 'data-act="…"'), Wert über .value wie beim Select.
+  KG.kwFeld = (v, attr) => `<input type="text" inputmode="numeric" maxlength="2" autocomplete="off" class="kg-kw" list="kg-kw-liste" value="${v || ''}" aria-label="Kalenderwoche" ${attr || ''}>`;
+  (() => {
+    const liste = () => { if(document.getElementById('kg-kw-liste')) return; const d = document.createElement('datalist'); d.id = 'kg-kw-liste'; d.innerHTML = Array.from({ length: 53 }, (_, i) => `<option value="${i + 1}">`).join(''); document.body.appendChild(d); };
+    const st = document.createElement('style'); st.textContent = 'input.kg-kw{width:58px;font-variant-numeric:tabular-nums;}'; document.head.appendChild(st);
+    // Beim Hineinklicken: Wert als Platzhalter, damit die ganze Liste aufgeht; ungültig/leer → alter Wert zurück
+    document.addEventListener('focusin', e => { const el = e.target; if(!el.classList || !el.classList.contains('kg-kw')) return; liste(); el.dataset.alt = el.value; el.placeholder = el.value; el.value = ''; });
+    document.addEventListener('focusout', e => { const el = e.target; if(!el.classList || !el.classList.contains('kg-kw')) return; const n = parseInt(el.value, 10);
+      el.value = n >= 1 && n <= 53 ? String(n) : (el.dataset.alt || ''); el.placeholder = '';
+      if(el.value !== el.dataset.alt){ el.dataset.alt = el.value; el.dispatchEvent(new Event('change', { bubbles: true })); } }, true);
+    // Aus der Liste gewählt oder zwei Ziffern getippt: gleich übernehmen
+    document.addEventListener('input', e => { const el = e.target; if(!el.classList || !el.classList.contains('kg-kw')) return; el.value = el.value.replace(/\D/g, '');
+      if(e.inputType === 'insertReplacementText' || !e.inputType || el.value.length === 2) el.blur(); });
+    document.addEventListener('keydown', e => { const el = e.target; if(el.classList && el.classList.contains('kg-kw') && e.key === 'Enter'){ e.preventDefault(); el.blur(); } });
+    // Damit Handler, die auf «change» hören, nicht doppelt laufen: das echte change des Felds schlucken (unser eigenes kommt beim Verlassen)
+    document.addEventListener('change', e => { if(e.isTrusted && e.target.classList && e.target.classList.contains('kg-kw')) e.stopImmediatePropagation(); }, true);
+  })();
   // Planer und Kalender sind draussen bis zum Ende der Testphase nur zum Ansehen (Datenbank: planer_schreiben_frei). Ab 11.1.2027 von selbst wieder wie vorher.
   KG.planerGesperrt = () => window === window.top && Date.now() < new Date('2027-01-11T00:00:00+01:00').getTime() && !!(sicht && sicht.rolle) && !['admin', 'buero_team'].includes(sicht.rolle);
   KG.planerHinweis = () => {
