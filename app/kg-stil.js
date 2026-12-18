@@ -54,6 +54,8 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     einpassen: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',   // Plan einpassen (alles zeigen)
     stern: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
     griff: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+    leuchtstift: '<path d="M14.5 4.5l5 5L11 18l-5-5z"/><path d="M6 13l-2.5 5.5 3 0L8 16.5"/><path d="M3 21h9"/>',
+    checkliste: '<rect x="3.5" y="4" width="6" height="6" rx="1.2"/><path d="M5 7l1.3 1.3L8.3 6"/><rect x="3.5" y="14" width="6" height="6" rx="1.2"/><path d="M13 7h7.5M13 17h7.5"/>',
     raster: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     archiv:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     drucken:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
@@ -687,6 +689,73 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     return { zeichne, neu: () => { liste.push(tel ? { art: neuArt ? neuArt() : 'mobil_privat', nummer: '', wer: '', _neu: true } : ''); zeichne(); const w = box.querySelectorAll('.kg-kl-wert'); w[w.length - 1]?.focus(); } };
   };
   { const st = document.createElement('style'); st.textContent = '.kg-kl{display:flex;gap:6px;align-items:center;margin-bottom:6px;} .kg-kl select,.kg-kl input{border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;font:inherit;font-size:12.5px;background:#fff;min-width:0;box-sizing:border-box;} .kg-kl>select{width:138px!important;flex:none!important;} .kg-kl>.kg-kl-wert{flex:1 1 auto!important;width:auto!important;} .kg-kl>.kg-kl-wer{width:84px!important;flex:none!important;} .kg-kl-griff{cursor:grab;touch-action:none;color:var(--muted,#8B9097);display:inline-flex;flex:none;} .kg-kl.zieht{opacity:.55;} .kg-kl-std{font-size:10.5px;color:var(--muted,#8B9097);flex:none;}'; document.head.appendChild(st); }
+  // Notiz mit Leuchtstift und Checkliste (2026-12-18). Gespeichert bleibt Text: ==markiert==, Zeilen «[ ] …» / «[x] …» = Checkliste.
+  // KG.notizHtml(text, { haken }) zeigt an (haken: Kästchen klickbar → Ereignis «kg-haken» mit detail.zeile), KG.notizHaken(text, zeile) kippt eine Zeile,
+  // KG.notizText(text) = ohne Zeichen (Suche, Mauszeiger), KG.notizFeld(el, text, { placeholder, aus }) macht aus el ein Eingabefeld mit .value, input/change.
+  { const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const inl = s => esc(s).replace(/==(.+?)==/g, '<mark class="kg-nz-m">$1</mark>');
+    const CK = /^\[( |x|X)\] ?(.*)$/;
+    KG.notizHtml = (text, o = {}) => String(text || '').split('\n').map((z, i) => { const m = CK.exec(z);
+      return m ? `<div class="kg-nz-ck${m[1] !== ' ' ? ' ok' : ''}"><span class="kg-nz-box${o.haken ? ' klick' : ''}" data-kgzeile="${i}" role="checkbox" aria-checked="${m[1] !== ' '}"></span><span>${inl(m[2]) || '&nbsp;'}</span></div>`
+        : `<div>${inl(z) || '<br>'}</div>`; }).join('');
+    KG.notizHaken = (text, i) => String(text || '').split('\n').map((z, j) => j !== i ? z : z.replace(/^\[( |x|X)\]/, (a, x) => x === ' ' ? '[x]' : '[ ]')).join('\n');
+    KG.notizText = text => String(text || '').replace(/==(.+?)==/g, '$1').replace(/^\[( |x|X)\] ?/gm, (a, x) => x === ' ' ? '☐ ' : '☑ ');
+    document.addEventListener('click', e => { const b = e.target.closest('.kg-nz-box.klick'); if(!b || b.closest('[contenteditable="true"]')) return; e.preventDefault(); e.stopPropagation();
+      b.dispatchEvent(new CustomEvent('kg-haken', { bubbles: true, detail: { zeile: +b.dataset.kgzeile } })); }, true);
+    // Eingabefeld: contenteditable, Zeilen = <div>; markiert = <mark> (auch Hintergrundfarbe vom Browser), Checkliste = div.kg-nz-ck[data-ck]
+    const hell = el => el.tagName === 'MARK' || (el.style && el.style.backgroundColor && !/transparent|rgba\(0, 0, 0, 0\)/.test(el.style.backgroundColor));
+    const lies = ed => { const Z = []; let cur = null;
+      const neu = (ck) => { cur = { t: [], ck }; Z.push(cur); };
+      const geh = (n, hl) => { if(n.nodeType === 3){ if(!cur) neu(null); cur.t.push([n.data.replace(/\u00a0/g, ' '), hl]); return; } if(n.nodeType !== 1) return;
+        if(n.classList.contains('kg-nz-box')) return;
+        if(n.tagName === 'BR'){ if(!cur) neu(null); neu(null); return; }
+        if(/^(DIV|P)$/.test(n.tagName)){ neu(n.classList.contains('kg-nz-ck') ? (n.dataset.ck === '1' ? 'x' : ' ') : null); n.childNodes.forEach(c => geh(c, hl)); if(n.lastChild && n.lastChild.tagName === 'BR' && cur.t.length === 0) Z.pop(); cur = null; return; }
+        n.childNodes.forEach(c => geh(c, hl || hell(n))); };
+      ed.childNodes.forEach(c => geh(c, false));
+      return Z.map(z => { let s = '', h = false, buf = ''; const fl = () => { if(buf) s += h && buf.trim() ? buf.replace(/^(\s*)([\s\S]*?)(\s*)$/, '$1==$2==$3') : buf; buf = ''; };
+        z.t.forEach(([t, hl]) => { if(!!hl !== h){ fl(); h = !!hl; } buf += t; }); fl(); return (z.ck ? `[${z.ck}] ` : '') + s.replace(/====/g, ''); }).join('\n').replace(/\n+$/, ''); };
+    const zeichne = (ed, text) => { ed.innerHTML = String(text || '').split('\n').map(z => { const m = CK.exec(z);
+      return m ? `<div class="kg-nz-ck" data-ck="${m[1] !== ' ' ? 1 : 0}"><span class="kg-nz-box" contenteditable="false"></span>${inl(m[2]) || '<br>'}</div>` : `<div>${inl(z) || '<br>'}</div>`; }).join(''); };
+    const ordne = ed => { // lose Textteile direkt im Feld in eine Zeile packen, Checklisten-Zeilen ohne Kästchen ergänzen
+      let lauf = null; [...ed.childNodes].forEach(n => { if(n.nodeType === 1 && /^(DIV|P)$/.test(n.tagName)){ lauf = null; return; } if(!lauf){ lauf = document.createElement('div'); ed.insertBefore(lauf, n); } lauf.appendChild(n); });
+      ed.querySelectorAll(':scope > .kg-nz-ck').forEach(d => { if(!d.firstChild || !d.firstChild.classList?.contains('kg-nz-box')){ const b = document.createElement('span'); b.className = 'kg-nz-box'; b.contentEditable = 'false'; d.insertBefore(b, d.firstChild); } }); };
+    const zeilen = ed => { const s = getSelection(); if(!s.rangeCount || !ed.contains(s.anchorNode)) return []; const r = s.getRangeAt(0); ordne(ed);
+      return [...ed.children].filter(d => r.intersectsNode(d)); };
+    KG.notizFeld = (el, text, o = {}) => {
+      const w = document.createElement('div'); w.className = 'kg-nz';
+      const ed = document.createElement('div'); ed.className = 'kg-nz-ed'; ed.id = el.id; ed.contentEditable = o.aus ? 'false' : 'true'; ed.dataset.ph = o.placeholder || ''; ed.setAttribute('role', 'textbox'); ed.setAttribute('aria-multiline', 'true');
+      const leiste = document.createElement('div'); leiste.className = 'kg-nz-leiste';
+      leiste.innerHTML = `<button type="button" class="kg-ibtn" data-nz="mark" title="Leuchtstift: markierten Text hervorheben">${KG.icon('leuchtstift', 14)}</button><button type="button" class="kg-ibtn" data-nz="ck" title="Checkliste: Zeile zum Abhaken">${KG.icon('checkliste', 14)}</button>`;
+      w.append(leiste, ed); el.replaceWith(w); zeichne(ed, text);
+      let alt = lies(ed), stand = alt; const leer = () => ed.classList.toggle('leer', !ed.textContent.trim() && !ed.querySelector('.kg-nz-ck'));
+      Object.defineProperty(ed, 'value', { get: () => lies(ed), set: v => { zeichne(ed, v); alt = stand = lies(ed); leer(); } });
+      const geaendert = () => { leer(); const v = lies(ed); if(v === stand) return; stand = v; ed.dispatchEvent(new Event('input', { bubbles: true })); };
+      leer(); if(o.aus){ leiste.remove(); return ed; }
+      ed.addEventListener('input', e => { if(e.isTrusted){ ordne(ed); e.stopImmediatePropagation(); geaendert(); } }, true);
+      ed.addEventListener('focusout', () => { const v = lies(ed); if(v !== alt){ alt = v; ed.dispatchEvent(new Event('change', { bubbles: true })); } });
+      ed.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
+      ed.addEventListener('mousedown', e => { const b = e.target.closest('.kg-nz-box'); if(!b) return; e.preventDefault(); const d = b.parentNode; d.dataset.ck = d.dataset.ck === '1' ? '0' : '1'; geaendert(); });
+      ed.addEventListener('keydown', e => { if(e.key !== 'Enter' || e.shiftKey) return; const z = zeilen(ed)[0]; if(!z || !z.classList.contains('kg-nz-ck')) return;
+        e.preventDefault(); if(!z.textContent.trim()){ z.classList.remove('kg-nz-ck'); delete z.dataset.ck; z.querySelector('.kg-nz-box')?.remove(); if(!z.firstChild) z.innerHTML = '<br>'; geaendert(); return; }
+        const r = getSelection().getRangeAt(0), rest = document.createRange(); rest.setStart(r.endContainer, r.endOffset); rest.setEnd(z, z.childNodes.length);
+        const n = document.createElement('div'); n.className = 'kg-nz-ck'; n.dataset.ck = '0'; n.innerHTML = '<span class="kg-nz-box" contenteditable="false"></span>'; n.appendChild(rest.extractContents()); if(!n.textContent) n.appendChild(document.createElement('br'));
+        z.after(n); const c = document.createRange(); c.setStart(n, 1); c.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(c); geaendert(); });
+      leiste.addEventListener('mousedown', e => e.preventDefault());   // Fokus und Auswahl bleiben im Feld
+      leiste.addEventListener('click', e => { const b = e.target.closest('[data-nz]'); if(!b) return; if(!ed.contains(getSelection().anchorNode)) ed.focus();
+        if(b.dataset.nz === 'mark'){ const s = getSelection(); if(s.isCollapsed) return; const an = s.anchorNode.nodeType === 3 ? s.anchorNode.parentNode : s.anchorNode, schon = !!an.closest('mark') || hell(an);
+          document.execCommand('styleWithCSS', false, true); document.execCommand('hiliteColor', false, schon ? 'transparent' : 'rgba(209, 219, 95, 0.55)'); }
+        else { const Z = zeilen(ed); if(!Z.length) return; const an = !Z.every(z => z.classList.contains('kg-nz-ck'));
+          Z.forEach(z => { if(an && !z.classList.contains('kg-nz-ck')){ z.classList.add('kg-nz-ck'); z.dataset.ck = '0'; const bx = document.createElement('span'); bx.className = 'kg-nz-box'; bx.contentEditable = 'false'; z.insertBefore(bx, z.firstChild); }
+            else if(!an){ z.classList.remove('kg-nz-ck'); delete z.dataset.ck; z.querySelector('.kg-nz-box')?.remove(); if(!z.firstChild) z.innerHTML = '<br>'; } }); }
+        geaendert(); });
+      return ed; };
+    const st = document.createElement('style'); st.textContent = `mark.kg-nz-m,.kg-nz-ed mark{background:rgba(209,219,95,.55);color:inherit;border-radius:2px;padding:0 1px;}
+.kg-nz-ck{display:flex;gap:7px;align-items:flex-start;} .kg-nz-ck.ok>span:last-child,.kg-nz-ed .kg-nz-ck[data-ck="1"]{color:var(--muted,#8B9097);text-decoration:line-through;}
+.kg-nz-box{flex:none;width:14px;height:14px;margin-top:2px;border:1.5px solid var(--muted,#8B9097);border-radius:3px;box-sizing:border-box;background:#fff;cursor:default;display:inline-block;}
+.kg-nz-box.klick,.kg-nz-ed .kg-nz-box{cursor:pointer;} .kg-nz-ck.ok .kg-nz-box,.kg-nz-ed .kg-nz-ck[data-ck="1"] .kg-nz-box{background:#323E4E url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat;border-color:#323E4E;}
+.kg-nz{position:relative;} .kg-nz-ed{min-height:64px;border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;background:#fff;font:inherit;font-size:12.5px;line-height:1.45;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;}
+.kg-nz-ed:focus{border-color:var(--primary,#323E4E);} .kg-nz-ed[contenteditable="false"]{background:#F5F7F9;} .kg-nz-ed.leer:before{content:attr(data-ph);color:var(--muted,#8B9097);position:absolute;pointer-events:none;}
+.kg-nz-leiste{position:absolute;top:-28px;right:0;display:none;gap:4px;} .kg-nz:focus-within .kg-nz-leiste{display:flex;}`; document.head.appendChild(st); }
   // Kalenderwoche und Uhrzeit: eintippen oder aus der Liste wählen (statt langem Dropdown, 2026-12-18).
   // KG.kwFeld(wert, 'data-act="…"') → Wert 1–53 über .value; KG.zeitFeld('07:30', 'id="…"') → «HH:MM» über .value, KG.zeitMin('07:30') = 450.
   // Zeitfeld: Viertelstunden, Bereich über data-von/data-bis in Minuten (Standard 06:00–18:00)
