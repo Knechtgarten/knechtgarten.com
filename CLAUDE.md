@@ -3,6 +3,7 @@
 Alle Tools liegen als einzelne HTML-Dateien in `app/` (Supabase, Deploy über GitHub auf Hostinger).
 Vorlage für Aussehen und Bedienung ist das **Offerten-Tool** (Tool A–D, v. a. `app/tool-c-live-v1.html`).
 Jedes neue Tool übernimmt diesen Stil – nichts neu erfinden.
+Gesamtüberblick (Tools, Anbindungen, Datenbank, Neustart auf neuem PC): `docs/KNECHT-TOOL-AUFBAU.md` – bei grösseren Änderungen nachführen.
 
 ## Pflicht in jeder Seite (`<head>`, direkt nach `<meta charset>`)
 ```html
