@@ -2,7 +2,9 @@
 // Genutzt von Pendenzen (Fenster) und Einstellungen › Mailvorlagen. Gespeichert in app_einstellung:
 //   preisanfrage_mail { vorgabe: [{ lieferant_id, titel }], sie: { betreff, text }, du: { … } }
 //   offerte_mail      { sie: { betreff, text }, du: { … } }
-// Platzhalter: Preisanfrage {was} {material} {objekt}; Offerte {die Offerte} {Offerte} {offerte} {objekt}
+//   bestellung_mail   { sie, du, spezial: [{ lieferant_id, du, anrede, termin, betreff, text }] }  (2026-12-19, Pendenzen › Projekt › Material)
+// Platzhalter: Preisanfrage {was} {material} {objekt}; Offerte {die Offerte} {Offerte} {offerte} {objekt};
+//              Bestellung {artikel} {material} {kommission} {termin} {objekt} – Zeilen mit leerem {termin}/{kommission} fallen weg
 window.KGOffertMail = (() => {
   const PA = {
     vorgabe: [],
@@ -15,6 +17,12 @@ window.KGOffertMail = (() => {
       text: 'Gerne sende ich Ihnen im Anhang {die Offerte} zu den besprochenen Gartenarbeiten. Dabei habe ich mich an unserem Austausch und den aktuell gewünschten Arbeiten orientiert.\n\nIch würde mich sehr freuen, diese Arbeiten für Sie ausführen zu können.\n\nSollten sich beim Durchsehen Fragen ergeben oder falls sich Wünsche ändern, sei es inhaltlich oder im Hinblick auf das Budget, passe ich {die Offerte} jederzeit gerne und kostenlos an.\n\nGerne bespreche ich offene Punkte auch telefonisch oder bei einem persönlichen Termin. Ebenso können wir einen Termin bei uns im Geschäft vereinbaren, um verschiedene Muster der Bauteile gemeinsam anzuschauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe Ihnen gerne zur Verfügung.\n\nMeine Kontaktdaten finden Sie unten in der Signatur.\n\nFreundliche Grüsse' },
     du: { betreff: '{Offerte} {offerte}',
       text: 'Gerne sende ich dir im Anhang {die Offerte} zu den besprochenen Gartenarbeiten. Dabei habe ich mich an unserem Austausch und den aktuell gewünschten Arbeiten orientiert.\n\nIch würde mich sehr freuen, diese Arbeiten für dich ausführen zu können.\n\nSollten sich beim Durchsehen Fragen ergeben oder falls sich Wünsche ändern, sei es inhaltlich oder im Hinblick auf das Budget, passe ich {die Offerte} jederzeit gerne und kostenlos an.\n\nGerne bespreche ich offene Punkte auch telefonisch oder bei einem persönlichen Termin. Ebenso können wir einen Termin bei uns im Geschäft vereinbaren, um verschiedene Muster der Bauteile gemeinsam anzuschauen.\n\nIch freue mich auf deine Rückmeldung.\n\nMeine Kontaktdaten findest du unten in der Signatur.\n\nHerzliche Grüsse aus Heimenschwand' } };
+  const BS = {
+    spezial: [],
+    sie: { betreff: 'Bestellung {material} – Objekt {objekt}',
+      text: 'Gerne bestelle ich folgende Artikel:\n\n{artikel}\n\nKommission: {kommission}\nLieferung bitte {termin}\n\nBei Fragen erreichen Sie mich gerne telefonisch oder per Mail.\n\nDie Rechnung senden Sie bitte an buchhaltung@knechtgarten.ch\n\nBesten Dank.\n\nFreundliche Grüsse' },
+    du: { betreff: 'Bestellung {material} – Objekt {objekt}',
+      text: 'Hier eine Bestellung:\n\n{artikel}\n\nKommission: {kommission}\nLieferung gerne {termin}\n\nDie Rechnung bitte an buchhaltung@knechtgarten.ch\n\nBesten Dank.\n\nFreundliche Grüsse' } };
   const json = w => { try { return JSON.parse(w || '{}') || {}; } catch(_){ return {}; } };
   const lies = (wert, STD) => { const w = json(wert); return { ...STD, ...w, sie: { ...STD.sie, ...w.sie }, du: { ...STD.du, ...w.du } }; };
   const sauber = s => s.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -29,5 +37,14 @@ window.KGOffertMail = (() => {
       offerte: (o.titel || []).filter(Boolean).join(' / ') || o.objekt || 'Gartenarbeiten', objekt: o.objekt || '' };
     const z = o.du && o.paar && window.KGNachfassen?.mehrzahl ? KGNachfassen.mehrzahl : s => s;
     return { betreff: z(fuellen(t.betreff, v)), text: z(fuellen(t.text, v)) }; }
-  return { PA, OZ, lies, preisanfrage, offerte };
+  // Eigener Text für diesen Lieferanten (z. B. Baumschule Däpp) oder null
+  const bsSpezial = (T, lfId) => (T.spezial || []).find(x => x.lieferant_id && x.lieferant_id === lfId) || null;
+  // o: { du, lieferant_id, artikel: ['Text', …], kommission, termin, objekt } → { betreff, text }
+  function bestellung(T, o){ const sp = bsSpezial(T, o.lieferant_id), t = sp && sp.text ? sp : T[o.du ? 'du' : 'sie'];
+    const art = (o.artikel || []).map(a => String(a).trim()).filter(Boolean);
+    const v = { artikel: art.map(a => '– ' + a.replace(/^[-–•\s]+/, '')).join('\n'), material: art.length === 1 ? art[0].replace(/\s*\([^)]*\)\s*$/, '').slice(0, 60) : 'Material',
+      kommission: String(o.kommission || '').trim(), termin: String(o.termin || '').trim(), objekt: o.objekt || '' };
+    const weg = s => String(s || '').split('\n').filter(z => !(/\{termin\}/.test(z) && !v.termin) && !(/\{kommission\}/.test(z) && !v.kommission)).join('\n');
+    return { betreff: fuellen(t.betreff || T.sie.betreff, v).replace(/\s+–\s+Objekt\s*$/, ''), text: fuellen(weg(t.text), v) }; }
+  return { PA, OZ, BS, lies, preisanfrage, offerte, bestellung, bsSpezial };
 })();
