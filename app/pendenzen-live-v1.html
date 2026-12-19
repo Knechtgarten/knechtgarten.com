@@ -1031,13 +1031,6 @@ async function ladeBoard(){ const nrB = ++ladeNrB;
   zeichne();
 }
 // eigene Offerten, die fällig sind → erscheinen in «Heute» (nur Hinweis; verschoben wird im Offerten-Board)
-async function ladeErinnerungen(){
-  const ob = ofBoard(); if(!ob) return [];
-  const { data: ol } = await sb.from('pendenz_liste').select('id,art_id,titel,farbe').eq('board_id', ob.id); if(!ol?.length) return [];
-  const { data: op } = await sb.from('pendenz').select('id,titel,liste_id,liste_seit,erstellt_am,wieder_am,offerte_von,erstellt_von,nachgefasst_am').in('liste_id', ol.map(l => l.id)).eq('erledigt', false);
-  return (op || []).filter(p => ofVon(p) === WER()).map(p => ({ p, l: ol.find(l => l.id === p.liste_id) })).filter(x => faellig(x.p, x.l))
-    .sort((a, b) => a.p.liste_seit.localeCompare(b.p.liste_seit));
-}
 let rzTimer = null;
 window.addEventListener('resize', () => { clearTimeout(rzTimer); rzTimer = setTimeout(() => { if(S.board && !ld && !sd) zeichne(); }, 150); });
 document.addEventListener('visibilitychange', () => { if(!document.hidden && S.board && !S.sel && !ld && !dc) ladeBoard(); });
@@ -2491,22 +2484,6 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   const jetzt = new Date().toISOString(), { error } = await sb.from('pendenz').update({ erledigt: true, erledigt_am: jetzt, erledigt_von: ME }).in('id', offen.map(p => p.id)); if(error) return fehler(error, 'Abhaken');
   offen.forEach(p => Object.assign(p, { erledigt: true, erledigt_am: jetzt, erledigt_von: ME })); S.pop = null; zeichne(); toast(`${offen.length} Punkte abgehakt`); pjFertigFrage(l); }, true);
 // Offertentool: Offerte auf «Zugesagt» gesetzt → Offerten-Board öffnen, Karte des Kunden zusagen (fehlt sie: anlegen), Offerte im Vorrat-Fenster schon angehakt
-async function zusageAusOffertentool(offId){
-  const ob = ofBoard(); if(!ob || MA) return toast('Offerten-Board nicht gefunden – bitte von Hand zusagen.', null, true);
-  const { data: off, error: eo } = await sb.from('offerte').select('id,titel,kunde_id,erstellt_von').eq('id', offId).maybeSingle();
-  if(eo) return fehler(eo, 'Offerte'); if(!off) return toast('Offerte nicht gefunden.', null, true);
-  if(S.board?.id !== ob.id || S.ofMeine){ S.board = ob; S.ofMeine = false; await ladeBoard(); }
-  const vorher = S.pz.find(p => p.offerte_status === 'zugesagt' && (p.vorrat_offerte_ids || []).includes(off.id));
-  if(vorher){ toast('Diese Offerte ist schon zugesagt.'); return vorratPopup(vorher); }
-  const offen = S.pz.filter(p => p.kunde_id && p.kunde_id === off.kunde_id && p.offerte_status !== 'zugesagt' && OF(listeById(p.liste_id)?.art_id))
-    .sort((a, b) => String(b.liste_seit || '').localeCompare(String(a.liste_seit || '')));
-  let p = offen[0];
-  if(!p){ const li = S.listen.find(l => l.art_id === 'of_zugestellt'); if(!li) return toast('Liste «Zugestellt» nicht gefunden.', null, true);
-    const { data, error } = await sb.from('pendenz').insert({ liste_id: li.id, titel: off.titel || 'Offerte', kunde_id: off.kunde_id, zeit: 0, sortierung: Date.now() / 1000, erstellt_von: ME, offerte_von: off.erstellt_von || ME }).select().single();
-    if(error) return fehler(error, 'Pendenz'); p = data; S.pz.push(p); }
-  p.vorrat_offerte_ids = [...new Set([...(p.vorrat_offerte_ids || []), off.id])]; // im Vorrat-Fenster angehakt
-  await zusagen(p);
-}
 const isoTag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const naechsterWerktag = () => { const d = new Date(); d.setDate(d.getDate() + 1); while(d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return isoTag(d); };
 const datumCH = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('de-CH', { weekday:'short', day:'numeric', month:'numeric' }); };
@@ -2571,12 +2548,6 @@ async function sendePick(){
     S.pz = S.pz.filter(x => x !== p); if(S.sel === p.id) S.sel = null; S.pick = null; zeichne();
     toast(`Gesendet an ${namen.filter(Boolean).join(', ')}`);
   } catch(e){ fehler(e, 'Senden'); }
-}
-async function verschiebeInListe(p, listeId, label){
-  const alt = { liste_id: p.liste_id, gruppe_id: p.gruppe_id, zeit_sortierung: p.zeit_sortierung };
-  if(!(await upd('pendenz', p.id, { liste_id: listeId, gruppe_id: null, zeit_sortierung: null }))) return;
-  S.pz = S.pz.filter(x => x !== p); S.pick = null; if(S.sel === p.id) S.sel = null; zeichne();
-  toast(`Verschoben nach ${label}`, async () => { if(await upd('pendenz', p.id, alt)){ Object.assign(p, alt); S.pz.push(p); zeichne(); } });
 }
 // Pendenz -> offener (nicht abgemachter) Auftrag im Einsatzplaner, ganzer Tag 06–18 Uhr; Pendenz bleibt mit Planer-Zeichen
 // in den allgemeinen Vorrat eines Bereichs (Gartenbau / Pflege / Pool) – im Planer unter der Gruppe als «Vorrat», 1 Tag geschätzt
