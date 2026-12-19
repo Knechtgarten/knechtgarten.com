@@ -863,22 +863,6 @@ async function ladeEasybillDokumente(kundeId){
   (data || []).filter(d => d.typ === 'ORDER').forEach(ab => { const ang = (ab.angebot_nummern || []).map(nr => (data || []).find(x => x.typ === 'OFFER' && x.nummer === nr)).filter(Boolean);
     const t = ang.reduce((s, a) => s + angTage(a), 0); ab.dauer = t > 0 ? Math.ceil(t * 2 - 1e-9) / 2 : null; ab.dauerUnvollst = ang.length < (ab.angebot_nummern || []).length; });
 }
-function renderEasybillDokumente(k){
-  const liste = EB_PRO_KUNDE[k.id];
-  const knopf = k.easybill_id ? `<button type="button" class="btn eb-kunde" data-id="${k.id}" style="padding:2px 8px;font-size:10.5px;line-height:1.6;">Jetzt aus Easybill holen</button>` : '';
-  const kopf = `<div class="ebkopf"><span>Aus Easybill · Auftragsbestätigungen und Angebote</span>${knopf}</div>`;
-  if(!k.easybill_id) return kopf + '<div class="leer">Nicht mit Easybill verknüpft.</div>';
-  if(!liste) return kopf + '<div class="leer">Lädt …</div>';
-  if(!liste.length) return kopf + '<div class="leer">Noch nichts geholt. Ältere Auftragsbestätigungen holst du mit «Jetzt aus Easybill holen».</div>';
-  const titel = d => d.titel && !/^Auftragsbest/i.test(d.titel) ? d.titel
-    : ((d.positionen || []).find(p => p.typ === 'POSITION' && p.text) || {}).text?.split('\n')[0] || '';
-  return kopf + `<table><tbody>${liste.map(d => `<tr>
-      <td style="width:60px;padding-right:0;"><span class="ebtyp${d.typ === 'ORDER' ? ' ab' : ''}">${d.typ === 'ORDER' ? 'AB' : 'Angebot'}</span></td>
-      <td style="white-space:nowrap">${d.nummer || ''}</td>
-      <td>${escHtml(titel(d))}${d.typ === 'ORDER' && d.angebot_nummern?.length ? ` <span style="color:var(--muted)">· Angebote ${d.angebot_nummern.join(', ')}</span>` : ''}${d.offerte_id ? ` <span style="color:var(--muted)">· aus dem Offertentool</span>` : ''}${d.typ === 'ORDER' && d.dauer ? ` <span class="abdauer" title="Baustellendauer laut AB: Teilschritt-Tage aus dem Offertentool, sonst Easybill-Stunden ÷ (2 Personen × 8,5 h)${d.dauerUnvollst ? ' – nicht alle Angebote gefunden' : ''}">≈ ${String(d.dauer).replace('.', ',')} Arbeitstage${d.dauerUnvollst ? ' (unvollständig)' : ''}</span>` : ''}</td>
-      <td style="white-space:nowrap">${d.datum ? d.datum.split('-').reverse().join('.') : ''}</td>
-      <td style="white-space:nowrap;text-align:right">${fmtCHF(d.betrag_netto)}</td></tr>`).join('')}</tbody></table>`;
-}
 const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 async function easybillAbgleich(body, btn){
   const alt = btn.textContent; btn.disabled = true; btn.textContent = 'Hole aus Easybill …';
@@ -1172,17 +1156,6 @@ function pfZeile(k){
       <td class="kurz" title="${escHtml(z.join(', '))}">${escHtml(z.join(', ')) || '<span style="color:var(--muted)">–</span>'}</td></tr>
     ${geoeffneterKunde === k.id ? `<tr class="offertenrow"><td colspan="8"><div class="offertenwrap">${kundeDetail(k)}</div></td></tr>` : ''}`;
 }
-function pfDetail(k){
-  const pk = PF.kunden.get(k.id);
-  if(!pk) return MIT_PF && PF.reg.length ? '<section><h4>Pflege &amp; Service</h4><span style="color:var(--muted)">Kein Pflegekunde.</span></section>' : '';
-  const a = ABO.find(x => x.id === pk.abo_typ) || ABO[2], kan = (pk.voranmeldung_kanaele || []).map(c => (KANAELE.find(x => x.id === c) || {}).n).filter(Boolean);
-  return `<section style="border-color:#9CC98A;box-shadow:inset 3px 0 0 #3F7D3F"><h4>Pflege &amp; Service</h4>
-    <div class="z"><span>Abo</span>${a.n}${kan.length ? ' (' + kan.join(', ') + ')' : ''}</div>
-    <div class="z"><span>Kategorien</span>${escHtml(pfKats(k.id).map(c => c.name).join(', ') || '–')}</div>
-    <div class="z"><span>Region</span>${escHtml(pfRegion(k)?.name || '–')}</div>
-    <div class="z"><span>Zuständig</span>${escHtml(pfZustIds(k.id).map(zustName).join(', ') || '–')}</div>
-    <a href="pflege-kunden-live-v1.html#k=${k.id}">Pflegekarte öffnen</a></section>`;
-}
 
 const kontaktText = kd => { if(!kd) return ''; if(typeof kd === 'string') return kd;
   return [...KG.telefone(kd).flatMap(t => [t.nummer, t.wer]), ...(Array.isArray(kd.emails) ? kd.emails : [])].filter(Boolean).join(' '); };
@@ -1229,29 +1202,6 @@ function sortiereKunden(liste){
   });
 }
 
-function renderOffertenTabelle(kundeId){
-  if(!OFFERTEN_PRO_KUNDE[kundeId]) return `<div class="leer">Lädt …</div>`;
-  const liste = OFFERTEN_PRO_KUNDE[kundeId];
-  if(!liste.length) return `<div class="leer">Noch keine Offerten für diesen Kunden.</div>`;
-  return `<table>
-    <tbody>
-      ${liste.map(o => {
-        const statusKlasse = o.status === 'bestaetigt' || o.status === 'zugesagt' ? 'bestaetigt' : (o.status === 'abgelehnt' ? 'abgelehnt' : 'offen');
-        const statusLabel = o.status === 'zugesagt' ? 'Zugesagt' : o.status === 'bestaetigt' ? 'Bestätigt' : (o.status === 'abgelehnt' ? 'Abgelehnt' : 'Offen');
-        const modell = o.offertentyp?.berechnungsmodell;
-        const ziel = modell === 'tagessatz' ? 'tool-a-live-v1.html' : (modell === 'artikel' ? 'tool-a3-artikel-live-v1.html' : 'tool-a-live-v1.html');
-        return `<tr>
-          <td style="width:60px;padding-right:0;"><a class="btn" href="${ziel}?offerte=${o.id}" style="display:inline-block;padding:2px 8px;font-size:10.5px;line-height:1.6;text-decoration:none;">Öffnen</a></td>
-          <td>${o.titel}</td>
-          <td>${o.offertentyp?.name || ''}</td>
-          <td>${o.datum || ''}</td>
-          <td><span class="statuspill ${statusKlasse}">${statusLabel}</span>${o.auftrag_nummer ? ` <span style="color:var(--muted);font-size:11px;white-space:nowrap">AB ${escHtml(o.auftrag_nummer)}</span>` : ''}</td>
-          <td>${fmtCHF(o.betrag_total)}</td>
-        </tr>`;
-      }).join('')}
-    </tbody>
-  </table>`;
-}
 
 // Eine Leiste: Alle · Kunden · Pflege · Projekte · Lieferanten (Pflege/Projekte = Ansicht der Kunden)
 function bereicheZeigen(){
@@ -2097,13 +2047,6 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-etik
   const k = KUNDEN.find(x => x.id === b.dataset.etikette); if(!k) return;
   KGE.drucken({ an: [[anzeigename(k), k.vorname].filter(Boolean).join(' '), k.strasse, [k.plz, k.ort].filter(Boolean).join(' ')] }); }, true);
 // Easybill: Auftragsbestätigungen und Angebote, kurz
-function easybillKachel(k){
-  const liste = EB_PRO_KUNDE[k.id];
-  if(!k.easybill_id) return leerT('Nicht mit Easybill verknüpft.');
-  if(!liste) return leerT('Lädt …');
-  if(!liste.length) return leerT('Keine Auftragsbestätigungen oder Angebote. Neue kommen jede Nacht aus Easybill, ältere holst du mit «Ältere holen».');
-  return liste.map(d => `<div class="kkz"><span class="ebtyp${d.typ === 'ORDER' ? ' ab' : ''}">${d.typ === 'ORDER' ? 'AB' : 'Ang.'}</span><span class="t">${escHtml(d.nummer || '')}${d.typ === 'ORDER' && d.dauer ? ` <span class="abdauer" title="Baustellendauer laut AB">≈ ${String(d.dauer).replace('.', ',')} T</span>` : ''}</span><span class="d">${kDat(d.datum)}</span><span class="b">${kBetrag(d.betrag_netto)}</span></div>`).join('');
-}
 
 document.addEventListener('click', e => { const d = $('pfReg'); if(d?.open && !e.target.closest('#pfReg')) d.open = false; });
 
