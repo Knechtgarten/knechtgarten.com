@@ -1,0 +1,44 @@
+-- Aufräumen Stufe 1 (2026-12-19): alte Strukturen und Sicherungskopien, nirgends mehr verwendet.
+-- Vorher exportiert nach Drive: 15_KI-EDV/Datenbank-Archiv/2026-12-19 alte Tabellen (eine JSON-Datei pro Tabelle).
+-- cascade: nur Fremdschlüssel innerhalb dieser Liste (geprüft: keine Abhängigkeit von aussen).
+drop table if exists public.doku_person cascade;
+drop table if exists public.kieswerk_beton cascade;
+drop table if exists public.kieswerk_kies cascade;
+drop table if exists public.planer_auftrag cascade;
+drop table if exists public.planer_serie cascade;
+drop table if exists public.tagessatz_personal_konfiguration cascade;
+drop table if exists public.pflege_objekt_alt cascade;
+drop table if exists public.planer_person_farbe_alt cascade;
+drop table if exists public.wissen_exemplar_steckbrief_alt cascade;
+drop table if exists public.wissen_exemplar_steckbrief_alt2 cascade;
+drop table if exists public.testdaten cascade;
+drop table if exists public.mailassistent_distanz_projekttyp cascade;
+drop table if exists public.mailassistent_distanz_stufe cascade;
+drop table if exists public.mailassistent_distanzlogik_meta cascade;
+drop table if exists public.mailassistent_faelle_meta cascade;
+drop table if exists public.mailassistent_grundlogik_meta cascade;
+drop table if exists public.mailassistent_schreibstil cascade;
+drop table if exists public.mailassistent_sonderfall cascade;
+drop table if exists public.recht_eintrag_20261217 cascade;
+drop table if exists public.kunde_kontaktdaten_sich_20261218 cascade;
+drop table if exists public.kunde_telefone_sicherung_20261218b cascade;
+drop table if exists public.pflege_arbeit_sich_20261206 cascade;
+drop table if exists public.pflege_kunde_arbeit_sich_20261205c cascade;
+drop table if exists public.pflege_kunde_arbeit_sich_20261206 cascade;
+drop table if exists public.pflege_kunde_arbeit_sich_20261206_allein cascade;
+drop table if exists public.pflege_kunde_arbeit_sicherung_20261205b cascade;
+drop table if exists public.pflege_kunde_kategorie_sich_20261206_keinabo cascade;
+drop table if exists public.pflege_kunde_sich_20261206_keinabo cascade;
+drop table if exists public.planer_einsatz_sich_20261112 cascade;
+drop table if exists public.planer_einsatz_sich_gp_20261112 cascade;
+drop table if exists public.planer_einsatz_sicherung_20261205 cascade;
+drop table if exists public.sich_pflege_arbeit_20261215 cascade;
+drop table if exists public.sich_pflege_arbeit_planwert_20261208 cascade;
+drop table if exists public.sich_pflege_beschrieb_20261215 cascade;
+drop table if exists public.sich_pflege_einzel_tage_20261215 cascade;
+drop table if exists public.sich_pflege_kunde_arbeit_20261215 cascade;
+drop table if exists public.sich_pflege_kunde_arbeit_planwert_20261208 cascade;
+drop table if exists public.sich_pflege_pool_einwintern_20261215 cascade;
+drop table if exists public.sich_pflege_std_einzel_20261215_a cascade;
+drop table if exists public.sich_pflege_std_einzel_20261215_ka cascade;
+drop table if exists public.sich_wissen_sicherheit_20261215 cascade;

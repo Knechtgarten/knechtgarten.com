@@ -95,7 +95,7 @@ Geheimnisse (API-Schlüssel, Passwörter) liegen **nur** in Supabase › Edge Fu
 
 ---
 
-## 4. Datenbank – wichtigste Bereiche (307 Tabellen in `public`)
+## 4. Datenbank – wichtigste Bereiche (249 Tabellen in `public`)
 
 - **Benutzer & Rechte:** `benutzer`, Gruppen/Rechte (`kg-rechte.js`), `benutzer_google`, `app_einstellung` (firmenweite Einstellungen als JSON, z. B. Mailvorlagen).
 - **Kunden:** `kunde` (Adresse, `kontaktdaten` mit `telefone`/`emails`), `kunde_objekt`, `kunde_beziehung`, `kunde_anlage`, `kunde_adresse_verlauf`, `lieferant`.
@@ -106,6 +106,8 @@ Geheimnisse (API-Schlüssel, Passwörter) liegen **nur** in Supabase › Edge Fu
 - **Zeit:** Zeiteinträge, Zeitkonto, Monatsabschluss.
 - **Pendenzen:** `pendenz_board`, `pendenz_liste`, `pendenz`, `pendenz_punkt` (Checklisten, Preisanfragen mit `lieferant_id`/`angefragt_am`).
 - **Wissen/Maschinen:** Kategorien, Einträge, `wissen_exemplar`, Service.
+
+Alte, gelöschte Tabellen (Aufräumen 19.12.2026) liegen als JSON-Export im Drive unter `15_KI-EDV/Datenbank-Archiv/`. Alte Dateien (Erweiterungs-Zips usw.) im Unterordner `Archiv/` (nicht im Git).
 
 Regeln: Sicherungstabellen (`create table … as`) sofort mit RLS. Personendaten (AHV usw.) nur in der Datenbank, nie im Git.
 
