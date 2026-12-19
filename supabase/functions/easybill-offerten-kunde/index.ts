@@ -6,7 +6,8 @@
 // Positionen (Einheit h/Std, Text mit «Vorarbeiter» oder «Polier»). So lassen
 // sich auch Offerten einplanen, die direkt in Easybill geschrieben wurden.
 //
-// Aufruf: sb.functions.invoke('easybill-offerten-kunde', { body: { easybill_id, jahre } })
+// Aufruf: sb.functions.invoke('easybill-offerten-kunde', { body: { easybill_id, jahre, typ? } })
+//   typ: 'OFFER' (Standard) oder 'ORDER' = Auftragsbestätigungen (2026-12-19, Pendenzen › Projekt › AB versendet)
 // ============================================================================
 
 const EASYBILL_BASE_URL = 'https://api.easybill.de/rest/v1';
@@ -19,7 +20,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const { easybill_id, jahre } = await req.json().catch(() => ({}));
+    const { easybill_id, jahre, typ } = await req.json().catch(() => ({}));
     if (!easybill_id) return json({ offerten: [] });
     const apiKey = Deno.env.get('EASYBILL_API_KEY'), email = Deno.env.get('EASYBILL_EMAIL');
     if (!apiKey || !email) return json({ error: 'Easybill ist noch nicht konfiguriert.' }, 500);
@@ -29,7 +30,7 @@ Deno.serve(async (req) => {
     const d = (x: Date) => x.toISOString().slice(0, 10);
     const alle: any[] = [];
     for (let page = 1; page <= 5; page++) {
-      const res = await fetch(`${EASYBILL_BASE_URL}/documents?type=OFFER&customer_id=${encodeURIComponent(String(easybill_id))}&document_date=${d(von)},${d(bis)}&limit=100&page=${page}`, { headers: { Authorization: auth } });
+      const res = await fetch(`${EASYBILL_BASE_URL}/documents?type=${typ === 'ORDER' ? 'ORDER' : 'OFFER'}&customer_id=${encodeURIComponent(String(easybill_id))}&document_date=${d(von)},${d(bis)}&limit=100&page=${page}`, { headers: { Authorization: auth } });
       if (!res.ok) return json({ error: `Easybill (${res.status})` }, 502);
       const r = await res.json();
       alle.push(...(r.items || []));
