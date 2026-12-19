@@ -3,6 +3,7 @@
 //   preisanfrage_mail { vorgabe: [{ lieferant_id, titel }], sie: { betreff, text }, du: { … } }
 //   offerte_mail      { sie: { betreff, text }, du: { … } }
 //   ab_mail           { sie: { betreff, text }, du: { … } }  (2026-12-19, Pendenzen › Projekt › AB versendet; {nummer} {datum} {objekt})
+//   termin_mail       { sie: { betreff, text }, du: { … } }  (2026-12-19, Pendenzen › Projekt › Vorarbeitertermin; {termine} {vorarbeiter} {objekt})
 //   bestellung_mail   { sie, du, spezial: [{ lieferant_id, du, anrede, termin, betreff, text }] }  (2026-12-19, Pendenzen › Projekt › Material)
 // Platzhalter: Preisanfrage {was} {material} {objekt}; Offerte {die Offerte} {Offerte} {offerte} {objekt};
 //              Bestellung {artikel} {material} {kommission} {termin} {objekt} – Zeilen mit leerem {termin}/{kommission} fallen weg
@@ -23,6 +24,14 @@ window.KGOffertMail = (() => {
       text: 'Besten Dank für den Auftrag und das Vertrauen in unser Team.\n\nDer Form halber sende ich Ihnen die offizielle Auftragsbestätigung zu, damit alles klar geregelt und sauber dokumentiert ist und auch wir beide die entsprechende Sicherheit haben.\n\nBitte bestätigen Sie mir per E-Mail Ihr Einverständnis mit dem Auftrag gemäss beiliegender Auftragsbestätigung.\n\nDie Bestätigung kann anhand dieser Textvorlage erfolgen:\n\nGerne erteile ich den Auftrag gemäss Auftragsbestätigung Nr. {nummer} vom {datum} und bin mit den vereinbarten Leistungen und Bedingungen einverstanden.\n\nWenn etwas unklar ist oder Sie noch eine Frage haben, bin ich gerne per Mail oder Telefon erreichbar. Meine Kontaktangaben finden Sie unten in der Signatur.\n\nIch freue mich auf die Zusammenarbeit.\n\nFreundliche Grüsse' },
     du: { betreff: 'Auftragsbestätigung {nummer}',
       text: 'Besten Dank für den Auftrag und das Vertrauen in unser Team.\n\nDer Form halber sende ich dir die offizielle Auftragsbestätigung zu, damit alles klar geregelt und sauber dokumentiert ist und auch wir beide die entsprechende Sicherheit haben.\n\nBitte bestätige mir per E-Mail dein Einverständnis mit dem Auftrag gemäss beiliegender Auftragsbestätigung.\n\nDie Bestätigung kann anhand dieser Textvorlage erfolgen:\n\nGerne erteile ich den Auftrag gemäss Auftragsbestätigung Nr. {nummer} vom {datum} und bin mit den vereinbarten Leistungen und Bedingungen einverstanden.\n\nWenn etwas unklar ist oder noch Fragen offen sind, bin ich gerne per Mail oder Telefon erreichbar. Meine Kontaktangaben stehen unten in der Signatur.\n\nIch freue mich auf die Zusammenarbeit.\n\nHerzliche Grüsse aus Heimenschwand' } };
+  const TV = {
+    sie: { betreff: 'Terminvorschlag Besprechung vor Ort',
+      text: 'Bald starten wir mit den Arbeiten in Ihrem Garten. Vorher möchte ich die Details gerne gemeinsam mit Ihnen vor Ort besprechen.\nMit dabei ist auch {vorarbeiter}, unser Vorarbeiter auf Ihrer Baustelle.\n\nVon meiner Seite sind folgende Termine möglich:\n\n{termine}\n\nTeilen Sie mir gerne mit, welcher Termin für Sie am besten passt. Sollte keiner der Vorschläge möglich sein, können Sie mir gerne einen Alternativtermin vorschlagen.\n\nIch freue mich auf Ihre Rückmeldung.\n\nHerzliche Grüsse aus Heimenschwand' },
+    du: { betreff: 'Terminvorschlag Besprechung vor Ort',
+      text: 'Bald starten wir mit den Arbeiten in deinem Garten. Vorher möchte ich die Details gerne gemeinsam mit dir vor Ort besprechen.\nMit dabei ist auch {vorarbeiter}, unser Vorarbeiter auf deiner Baustelle.\n\nVon meiner Seite sind folgende Termine möglich:\n\n{termine}\n\nSag mir gerne, welcher Termin für dich am besten passt. Sollte keiner der Vorschläge möglich sein, kannst du mir gerne einen anderen Termin vorschlagen.\n\nIch freue mich auf deine Rückmeldung.\n\nHerzliche Grüsse aus Heimenschwand' } };
+  // '2027-01-05T08:00' → «Dienstag, 5. Januar 2027, 08:00 Uhr»
+  const terminText = x => { const [d, z] = String(x || '').split('T'); if(!d) return ''; const t = new Date(d + 'T12:00:00');
+    return t.toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (z ? ', ' + z.slice(0, 5) + ' Uhr' : ''); };
   const BS = {
     spezial: [],
     sie: { betreff: 'Bestellung {material} – Objekt {objekt}',
@@ -58,5 +67,10 @@ window.KGOffertMail = (() => {
     const z = o.du && o.paar && window.KGNachfassen?.mehrzahl ? s => KGNachfassen.mehrzahl(s).replace(/\bbestätige\b/g, 'bestätigt') : s => s;
     const pz = s => o.paar ? s.replace(/\bauch wir beide\b/g, 'auch wir alle').replace(/Gerne erteile ich den Auftrag(.*?) und bin mit/g, 'Gerne erteilen wir den Auftrag$1 und sind mit') : s;
     return { betreff: z(fuellen(t.betreff, v)), text: pz(z(fuellen(t.text, v))) }; }
-  return { PA, OZ, BS, AB, ab, lies, preisanfrage, offerte, bestellung, bsSpezial };
+  // o: { du, paar, termine: ['2027-01-05T08:00', …], vorarbeiter, objekt } → { betreff, text }; Zeilen mit leerem {vorarbeiter} fallen weg
+  function termin(T, o){ const t = T[o.du ? 'du' : 'sie'], v = { termine: (o.termine || []).map(terminText).filter(Boolean).map(x => '– ' + x).join('\n'), vorarbeiter: String(o.vorarbeiter || '').trim(), objekt: o.objekt || '' };
+    const weg = s => String(s || '').split('\n').filter(z => !(/\{vorarbeiter\}/.test(z) && !v.vorarbeiter)).join('\n');
+    const z = o.du && o.paar && window.KGNachfassen?.mehrzahl ? s => KGNachfassen.mehrzahl(s).replace(/\bSag mir\b/g, 'Sagt mir').replace(/\bkannst du\b/g, 'könnt ihr').replace(/\bdeinem Garten\b/g, 'eurem Garten').replace(/\bdeiner Baustelle\b/g, 'eurer Baustelle').replace(/\bdeine Rückmeldung\b/g, 'eure Rückmeldung') : s => s;
+    return { betreff: z(fuellen(t.betreff, v)), text: z(fuellen(weg(t.text), v)) }; }
+  return { PA, OZ, BS, AB, TV, ab, termin, terminText, lies, preisanfrage, offerte, bestellung, bsSpezial };
 })();
