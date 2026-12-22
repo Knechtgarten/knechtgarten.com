@@ -122,6 +122,13 @@
       return { ordner: o, dateien: erg };
     },
     async dateien(ordnerId){ return kinder(ordnerId, false); },
+    // alle Dateien eines Kundenordners mit Unterordnern (pfad, gruppe, size) – für «Unterlagen senden» (2026-12-22)
+    alleDateien: (ordnerId, jahr) => einlesen(ordnerId, jahr ? String(jahr) : ''),
+    // Datei als Blob; Google-Dokumente, -Tabellen und -Folien als PDF
+    async holen(f){ const g = /^application\/vnd\.google-apps\./.test(f.mimeType), t = await KGD.googleToken(); if(!t) throw new Error('Nicht mit Google verbunden.');
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}${g ? '/export?mimeType=application/pdf' : '?alt=media&supportsAllDrives=true'}`, { headers: { Authorization: 'Bearer ' + t } });
+      if(!r.ok) throw new Error(`«${f.name}» konnte nicht aus dem Drive geladen werden (${r.status}).`);
+      return { name: g ? f.name.replace(/\.pdf$/i, '') + '.pdf' : f.name, typ: g ? 'application/pdf' : f.mimeType, blob: await r.blob() }; },
     ROOT, async unterordner(id){ return kinder(id, true); },
     ablage: o => ablageFenster(o)
   };
