@@ -140,4 +140,4 @@ Regeln: Sicherungstabellen (`create table … as`) sofort mit RLS. Personendaten
 6. **Täglichen Abgleich wieder einrichten** (Windows-Aufgabe «Claude-Wissen sichern», kopiert die Notizen täglich ins Drive). Claude kann das auf Zuruf wieder anlegen.
 7. In Claude Code den Projektordner öffnen und sagen: «Lies `docs/KNECHT-TOOL-AUFBAU.md` und deine Notizen.» Danach ist das Wissen wieder da.
 
-Was **nicht** verloren geht, auch ohne diese Schritte: Code (GitHub + Drive), Datenbank und Funktionen (Supabase), Webseite (Hostinger). Was nur auf dem PC liegt: Claudes Notizen (darum die tägliche Sicherung) und die Chatverläufe (nicht nötig).
+Was **nicht** verloren geht, auch ohne diese Schritte: Code (GitHub + Drive), Datenbank und Funktionen (Supabase), Webseite (Hostinger). Was nur auf dem PC liegt: Claudes Notizen (darum die tägliche Sicherung) und die Chatverläufe (Sicherung vom 27.12.2026 unter `Claude-Wissen/Chatverlaeufe/`, Zurückspielen siehe `LIESMICH.md` dort).
