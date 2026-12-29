@@ -1,7 +1,7 @@
 /* Prüfplan, räumliche Ansicht: das Modell wird immer frisch aus dem Plan gerechnet (Flächen, Höhen, Mauern), nichts davon wird gespeichert.
    Achsen: x = Plan x, z = Plan y, y = Höhe in Metern über ±0. Jede Fläche ist ein Block vom Sockel bis zu ihrer Höhe. */
 'use strict';
-const EB = { modell: 1, haus: 1, pflanz: 1, luft: 0, namen: 0, wolke: 1, fotos: 1 };
+const EB = { modell: 1, haus: 1, pflanz: 1, ob: 1, luft: 0, namen: 0, wolke: 1, fotos: 1 };
 const R3 = { bereit: null, da: false, basis: -1, masse: { a: null, b: null }, schnitt: { an: false, w: 0, pos: 0 }, punkt: null };
 let sicht = 'oben';
 const skript3 = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Ein 3D-Baustein konnte nicht geladen werden.')); document.head.appendChild(s); });
@@ -26,7 +26,7 @@ function muster(art){ const px = 256, m = { holz: 1.12, platten: 1.2, kies: 1, r
   if(art === 'mauer'){ g.strokeStyle = '#6E7F93'; g.lineWidth = 1.6; g.globalAlpha = .7; for(let y = 0; y < 4; y++){ g.beginPath(); g.moveTo(0, y * 64); g.lineTo(px, y * 64); g.stroke(); for(let x = (y % 2) * 48 + 16; x < px; x += 96){ g.beginPath(); g.moveTo(x, y * 64); g.lineTo(x, y * 64 + 64); g.stroke(); } } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / m, 1 / m); t.anisotropy = 8; return t; }
 function mat(k){ if(MAT[k]) return MAT[k]; const kl = [R3.ebene], L = (o) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, clippingPlanes: R3.schnitt.an ? kl : [], ...o }); let m;
-  if(k === 'erde') m = L({ color: '#D9CBBB' }); else if(k === 'corten') m = L({ color: '#94704F' }); else if(k === 'wasser') m = new THREE.MeshPhongMaterial({ color: '#8CB0DE', specular: '#FFFFFF', shininess: 90, side: THREE.DoubleSide }); else if(k === 'bau') m = L({ color: '#FFFFFF' }); else if(k === 'grund') m = L({ color: '#DCE2E8' }); else if(k === 'busch') m = L({ color: '#FFFFFF' });
+  if(k === 'erde') m = L({ color: '#D9CBBB' }); else if(k === 'corten') m = L({ color: '#94704F' }); else if(k === 'wasser') m = new THREE.MeshPhongMaterial({ color: '#8CB0DE', specular: '#FFFFFF', shininess: 90, side: THREE.DoubleSide }); else if(k === 'bau') m = L({ color: '#FFFFFF' }); else if(k === 'grund') m = L({ color: '#DCE2E8' }); else if(k === 'busch') m = L({ color: '#FFFFFF' }); else if(k === 'hecke') m = L({ map: muster('pflanz'), color: '#9CC98A' }); else if(k === 'licht') m = new THREE.MeshBasicMaterial({ color: OBFARBE.licht }); else if(OBFARBE[k]) m = L({ color: OBFARBE[k] });
   else if(k === 'luft'){ const t = new THREE.TextureLoader().setCrossOrigin('anonymous').load(G.luft.url, bitte); t.anisotropy = 8; m = L({ map: t }); } else if(k === 'linie') m = new THREE.LineBasicMaterial({ color: '#4C5C70', transparent: true, opacity: .55 }); else m = L({ map: muster(k) });
   m.clippingPlanes = R3.schnitt.an ? kl : []; m.clipShadows = true; return MAT[k] = m; }
 
@@ -73,7 +73,7 @@ function modell(){ if(!R3.da || !Z) return; leeren(R3.modell); wandHoehen(); con
   if(!Number.isFinite(tief)) tief = hoch = 0; R3.basis = Math.floor(tief * 2) / 2 - .8; R3.hoch = hoch; spaeter.forEach(x => x());
   if(linien.length){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(linien, 3)); R3.modell.add(new THREE.LineSegments(g, mat('linie'))); }
   if(buesche.length){ const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat('busch'), buesche.length), M4 = new THREE.Matrix4(), F = ['#62A055', '#9CC98A', '#3F7D3F', '#A3AE3A'].map(x => new THREE.Color(x)); buesche.forEach((b, i) => { M4.makeScale(b[3], b[3] * .85, b[3]); M4.setPosition(b[0], b[1] + b[3] * .5, b[2]); m.setMatrixAt(i, M4); m.setColorAt(i, F[b[4]]); }); m.castShadow = true; R3.modell.add(m); }
-  pfModell(); boden(); schnittBauen(); bitte(); }
+  pfModell(); obModell(); boden(); schnittBauen(); bitte(); }
 // Dreieck in Kacheln schneiden, damit das Gelände der Höhe folgen kann
 function kacheln(p, z){ const teil = (l, a, von, bis) => { const halb = (l, g, s) => { const o = []; l.forEach((q, i) => { const r = l[(i + 1) % l.length], x = (q[a] - g) * s, y = (r[a] - g) * s; if(x >= 0) o.push(q); if((x > 0 && y < 0) || (x < 0 && y > 0)){ const t = x / (x - y), n = [q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t]; n[a] = g; o.push(n); } }); return o; }; const x = halb(l, von, 1); return x.length < 3 ? [] : halb(x, bis, -1); }, out = [], n = a => [Math.floor(Math.min(...p.map(q => q[a])) / z), Math.ceil(Math.max(...p.map(q => q[a])) / z)];
   const [x0, x1] = n(0); for(let i = x0; i < x1; i++){ const s = teil(p, 0, i * z, (i + 1) * z); if(s.length < 3) continue; const y0 = Math.floor(Math.min(...s.map(q => q[1])) / z), y1 = Math.ceil(Math.max(...s.map(q => q[1])) / z); for(let j = y0; j < y1; j++){ const c = teil(s, 1, j * z, (j + 1) * z); if(c.length > 2) out.push(c); } } return out; }
@@ -111,7 +111,7 @@ const zug3 = (l, zu) => { l = l.filter(Boolean); return l.length > 1 ? 'M' + l.m
 function beschriften(){ let s = ''; const w = wahl && fl(wahl);
   if(w){ const p = poly(w), fein = p.flatMap((a, i) => { const b = p[(i + 1) % p.length], n = w.a === 'rasen' ? Math.ceil(dist(a, b)) : 1; return Array.from({ length: n }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }), d = zug3(fein.map(q => proj(q, w.a === 'rasen' ? hoeheFl(w, q) : obenBei(w, w.tritte || NEI[w.id] ? q : w.t || q))), true); s += `<path d="${d}" fill="none" stroke="#D1DB5F" stroke-width="4.5" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#323E4E" stroke-width="1.1" stroke-linejoin="round"/>`; }
   if(EB.namen) Z.F.forEach(f => { if(!f.t || f.a === 'bau' && !EB.haus) return; const q = proj(f.t, obenBei(f, f.t)); if(q) s += txt(q, esc(f.n), 11.5); });
-  s += pfNamen3() + frSvg(true) + schnittSvg() + messSvg((q, h) => proj(q, h)) + (EB.fotos ? fotoSvg((q, h) => proj(q, h)) : ''); $('svg').innerHTML = s; hoehenfeld(); }
+  s += pfNamen3() + obNamen3() + frSvg(true) + schnittSvg() + messSvg((q, h) => proj(q, h)) + (EB.fotos ? fotoSvg((q, h) => proj(q, h)) : ''); $('svg').innerHTML = s; hoehenfeld(); }
 // Zahl bei der angetippten Fläche: überschreiben ändert ihre Höhe
 function hoehenfeld(){ const e = $('h3'), w = sicht === 'raum' && wahl && fl(wahl), pk = R3.punkt, ok = w && !w.lin && w.a !== 'bau' && !w.tritte && (w.a !== 'rasen' || pk); const q = ok && proj(w.a === 'rasen' ? pk : w.hz || w.t || mitte(w), hoeheFl(w, w.a === 'rasen' ? pk : w.t || mitte(w))); e.hidden = !q || $('buehne').classList.contains('wechsel'); if(!q) return; e.style.left = q[0] + 'px'; e.style.top = q[1] + 'px'; if(document.activeElement !== e) e.value = hz(Math.round(hoeheFl(w, w.a === 'rasen' ? pk : w.t || mitte(w)))); }
 $('h3').addEventListener('focus', e => { e.target.dataset.alt = e.target.value; e.target.select(); });
@@ -122,7 +122,7 @@ $('h3').addEventListener('change', e => { const w = wahl && fl(wahl), v = wert(e
 function treffer(p, mitWolke, ohneBaum){ const r = $('buehne').getBoundingClientRect(), c = R3.strahl ||= new THREE.Raycaster(); c.setFromCamera(new THREE.Vector2(p[0] / r.width * 2 - 1, 1 - p[1] / r.height * 2), R3.cam); const da = x => !R3.schnitt.an || R3.ebene.distanceToPoint(x.point) >= -.01; let t = !EB.modell ? null : c.intersectObjects(R3.modell.children.filter(m => m.isMesh && m.userData.f && !(ohneBaum && m.userData.baum))).find(da) || null; if(R3.schnitt.an){ const k = c.intersectObjects(R3.kappe.children)[0]; if(k && (!t || k.distance < t.distance)) t = { ...k, kappe: 1 }; }
   if(mitWolke && EB.wolke && R3.wolken.children.length){ c.params.Points.threshold = Math.max(.02, (t?.distance || 20) * .0025); const w = c.intersectObjects(R3.wolken.children).filter(da).sort((a, b) => a.distance - b.distance)[0]; if(w && (!t || w.distance < t.distance + .3)) t = w; } return t; }
 function tipp3(p){ if(sicht !== 'raum' || !Z) return; if(document.activeElement === $('h3')) $('h3').blur(); const fo = EB.fotos && fotoBei(p); if(fo && tab !== 'messen') return fotoAuf(fo); const t = treffer(p, tab === 'messen'); if(tab === 'messen'){ if(t) messTipp([t.point.x, t.point.z], t.point.y * 100); return; }
-  const f = t?.object?.userData?.f; R3.punkt = t ? [t.point.x, t.point.z] : null; wahl = f || null; if(pf(f)) R3.punkt = null; if(f && fl(f)?.a === 'rasen' && flaecheBei(R3.punkt)?.id !== f) R3.punkt = null; alles(); }
+  const f = t?.object?.userData?.f; R3.punkt = t ? [t.point.x, t.point.z] : null; wahl = f || null; if(pf(f) || ob(f)) R3.punkt = null; if(f && fl(f)?.a === 'rasen' && flaecheBei(R3.punkt)?.id !== f) R3.punkt = null; alles(); }
 
 // ===== Messen =====
 function messTipp(q, h){ const m = R3.masse; if(!m.a || m.b){ m.a = [...q, h]; m.b = null; } else m.b = [...q, h]; alles(); }
