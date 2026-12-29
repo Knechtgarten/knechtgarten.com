@@ -105,10 +105,10 @@ const stand = () => JSON.stringify(Z);
 function merken(s = stand()){ if(FR.vor) frUebernehmen(true); ALT.push(s); if(ALT.length > 80) ALT.shift(); VOR = []; }
 function nach(){ messen(); rechne(); planGeaendert(); alles(); sichernBald(); }
 function schritt(von, zu){ if(FR.vor) return frVerwerfen(); if(!von.length) return; einZu(); zu.push(stand()); Z = JSON.parse(von.pop()); sel = null; if(wahl && !fl(wahl)) wahl = null; einZu(); nach(); wolkenZeigen(); }
-function sichernBald(){ if(FR.vor || stand() === gesichert) return; $('speicher').textContent = 'speichert …'; clearTimeout(spT); spT = setTimeout(sichern, 900); }
-async function sichern(){ clearTimeout(spT); if(!PLAN || FR.vor) return; const s = stand(); if(s === gesichert) return; const { data, error } = await sb.from('pruef_plan').update({ daten: Z, geaendert_am: new Date().toISOString() }).eq('id', PLAN.id).select('id');
+function sichernBald(){ if(FR.vor || stand() === gesichert) return; $('speicher').textContent = 'speichert …'; clearTimeout(spT); spT = setTimeout(() => sichern(), 900); }
+async function sichern(sofort){ clearTimeout(spT); if(!PLAN || FR.vor || stand() === gesichert) return; if(LESEN) return sichernFotos(); const plan = PLAN; if(!sofort){ try { await fotosHolen(); } catch(_){} if(PLAN !== plan || FR.vor) return; } const s = stand(); if(s === gesichert) return; const { data, error } = await sb.from('pruef_plan').update({ daten: Z, geaendert_am: new Date().toISOString() }).eq('id', PLAN.id).select('id');
   if(error || !data?.length){ $('speicher').textContent = 'nicht gespeichert'; return fehler(error || 'Keine Berechtigung', 'Speichern'); } gesichert = s; $('speicher').textContent = stand() === s ? 'gespeichert' : ''; }
-addEventListener('beforeunload', e => { if(PLAN && !FR.vor && stand() !== gesichert){ sichern(); e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if(PLAN && !FR.vor && stand() !== gesichert){ sichern(true); e.preventDefault(); e.returnValue = ''; } });
 
 // ===== Masse =====
 const naechst = (q, a, b) => { const d = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1))); return [a[0] + d[0] * t, a[1] + d[1] * t]; };
