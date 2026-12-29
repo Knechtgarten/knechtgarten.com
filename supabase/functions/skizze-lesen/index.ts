@@ -36,7 +36,7 @@ So liest du:
 - Mehrere parallele kurze Striche sind meist eine Treppe: als Fläche mit 4 Ecken, art platten, tritte zählen. Die ersten zwei Ecken liegen auf derselben Trittkante.
 - Bei cortenstahl true mit 4 Ecken beginnst du mit der offenen, bergseitigen Kante.
 - Neue Fläche, die von Mauern, Haus und Strichen eingeschlossen, aber nicht angeschrieben ist: auch angeben, wenn sie offensichtlich zum Entwurf gehört (z. B. rund ums Becken, zwischen zwei Mauern), mit sicher false und einer Frage.
-- Restlichen Garten nicht angeben, der ist schon da. Ist ein bestehender Belag (Vorplatz) oder ein Gebäude klar im Luftbild und fehlt in den Gebäuden, gib es mit bestand true an (gebaeude nur für wirklich fehlende Bauten).
+- Restlichen Garten nicht angeben, der ist schon da. Prüfe aber jedes Mal das Luftbild innerhalb der Parzelle: Steht neben den bekannten Gebäuden noch ein Anbau, eine Garage oder ein anderer Bau (Dach, Terrasse auf einem Anbau), der in der Liste fehlt, gib ihn als gebaeude mit bestand true an. Ebenso bestehende Beläge wie Vorplatz oder Zufahrt, mit bestand true.
 - art: rasen, pflanz (Bepflanzung), holz (Holzdeck), kies, platten (Platten/Naturstein), wasser (Pool, Biopool, Teich, Warmbecken), belag (anderer oder unbekannter Belag).
 - Gestrichelt heisst: verdeckt oder darunter. Fläche nur bis zum Haus zeichnen und danach fragen; bei der Antwort «ja» den grösseren Umriss bis zur gestrichelten Linie mitgeben.
 - Zahlen mit cm, + oder − an einem Pfeil sind Höhenunterschiede. Nichts erfinden: keine Höhe, keine Dicke, wenn nichts steht.
