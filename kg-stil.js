@@ -52,6 +52,17 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     minus: '<path d="M5 12h14"/>',
     tausch: '<path d="M4 8h15M15 4l4 4-4 4"/><path d="M20 16H5M9 12l-4 4 4 4"/>',   // Richtung umkehren (Höhenpfeile im Prüfplan)
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.5 3.4-6 7-6s6.4 2.5 7 6"/>',   // Kunde / Person (Vorschläge in Suchen)
+    zeiger: '<path d="M5 4l13 6.5-5.6 1.9L10 18z"/>',   // Auswählen (Prüfplan)
+    hoehen: '<path d="M3.5 19h8v-9h9"/><path d="M16 14v6M14 18l2 2 2-2"/>',   // Höhenunterschied
+    masskette: '<path d="M4 6v12M20 6v12M4 12h16"/><path d="M2.5 13.500l3-3M18.500 13.500l3-3"/>',   // Vermassung
+    messen: '<path d="M3.500 15.500l12-12 5 5-12 12z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',   // Massstab
+    wuerfel: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>',   // räumlich
+    vonvorne: '<path d="M3 19h18"/><path d="M5 19v-5h6v5M11 14V8h8v11"/>',   // Ansicht von vorne
+    grundriss: '<rect x="4" y="4" width="16" height="16"/><path d="M4 11h8M12 4v10M12 18v2"/>',   // von oben
+    schnitt: '<path d="M3 9l6 2 4 4 8 1v4H3z"/><path d="M4 4h3M10.500 4h3M17 4h3"/>',   // Schnitt durchs Gelände
+    ebenen: '<path d="M12 4l8.500 4.500L12 13 3.500 8.500z"/><path d="M3.500 12.500L12 17l8.500-4.500M3.500 16.500L12 21l8.500-4.500"/>',   // Ebenen ein/aus
+    pfeilRechts: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+    drehen: '<path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20.500 3.500v4.500H16"/>',
     einpassen: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',   // Plan einpassen (alles zeigen)
     stern: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
     griff: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
