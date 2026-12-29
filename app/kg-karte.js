@@ -53,10 +53,10 @@
   }
 
   // Höhenmodell swissALTI3D (0.5 m) für ein Rechteck in LV95; neueste Befliegung je Kachel
-  async function hoehenGitter(x0, y0, x1, y1){
+  async function hoehenGitter(x0, y0, x1, y1, daten = 'swissalti3d'){   // 'swisssurface3d-raster' = Oberfläche mit Dächern und Bäumen
     await skript('https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js');
     const [l0, p0] = zuWgs(x0, y0), [l1, p1] = zuWgs(x1, y1);
-    const stac = await (await fetch(`https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissalti3d/items?bbox=${l0},${p0},${l1},${p1}&limit=100`)).json();
+    const stac = await (await fetch(`https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.${daten}/items?bbox=${l0},${p0},${l1},${p1}&limit=100`)).json();
     const RES = 0.5, nc = Math.ceil((x1 - x0) / RES) + 1, nr = Math.ceil((y1 - y0) / RES) + 1, roh = new Float32Array(nc * nr).fill(NaN);
     let jahr = '';
     for(let kx = Math.floor(x0 / 1000); kx <= Math.floor(x1 / 1000); kx++) for(let ky = Math.floor(y0 / 1000); ky <= Math.floor(y1 / 1000); ky++){
