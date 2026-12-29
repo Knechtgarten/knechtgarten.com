@@ -71,6 +71,7 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     raster: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     archiv:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     drucken:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    radierer: '<path d="M13.5 5.500l5.500 5.500-8 8H7.500L4 15.500a1 1 0 0 1 0-1.400z"/><path d="M8.800 10.200l5.500 5.500M11 19h9"/>',   // Zeichnen im Prüfplan
     lasso: '<path d="M12 5c5 0 8.500 2.300 8.500 5.500S17 16 12 16s-8.500-2.300-8.500-5.500S7 5 12 5z" stroke-dasharray="2.600 2.400"/><path d="M8 15.600c-.2 2.200-1.200 3.600-3 4.400"/>',
     sprung: '<path d="M4 17h8V8h8"/>',   // Höhenpfeile im Prüfplan
     gefaelle: '<path d="M4 17.500h16V8z"/>',
