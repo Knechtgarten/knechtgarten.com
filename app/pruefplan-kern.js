@@ -67,8 +67,8 @@ function rechne(){
   HL = Z.L.map((_, i) => [E[2 * i], E[2 * i + 1]]); HP = lok; HN = kE.map(e => e.n); RANDH = {};
   // Gefälle auf Rasen: Stützpunkte dem Pfeil entlang
   LART.forEach((t, i) => { if(!t.g) return; const S = E[2 * i + t.s], T = E[2 * i + 1 - t.s]; if(eben(S.a) || !(S.n in HK) || !(T.n in HK)) return; const h0 = HK[S.n], h1 = HK[T.n] + (T.lok ? 0 : neigH(T.a, t.e)), n = Math.min(200, Math.ceil(t.len / .3)); for(let j = 0; j <= n; j++){ if(t.gleich && j === n) break; const q = [t.q[0] + (t.e[0] - t.q[0]) * j / n, t.q[1] + (t.e[1] - t.q[1]) * j / n], k = 'V' + i + '_' + j; if(flaecheBei(q) !== S.a) continue; HK[k] = h0 + (h1 - h0) * j / n; lok.push({ q, a: S.a, n: k, lok: true }); } });
-  // Lage des amtlichen Geländes zu ±0: Mittelwert über alle bekannten Höhen, Bestand zählt vor Neuem
-  if(GEL){ const r = E.filter(e => e.n in HK).map(e => ({ b: !e.a || e.a.best, v: GEL.m(e.q) * 100 - HK[e.n] - e.o })).filter(e => Number.isFinite(e.v)), n = (r.some(e => e.b) ? r.filter(e => e.b) : r).map(e => e.v).sort((a, b) => a - b); GEL.off = n.length ? n[n.length >> 1] : null; }
+  // Lage des amtlichen Geländes zu ±0: mittlerer Wert über alle bekannten Höhen, Bestand im Freien zählt doppelt (unter Gebäuden ist das Gelände nur geschätzt)
+  if(GEL){ const r = E.filter(e => e.n in HK).map(e => ({ b: !e.a || (e.a.best && e.a.a !== 'bau'), v: GEL.m(e.q) * 100 - HK[e.n] - e.o })).filter(e => Number.isFinite(e.v)), n = r.flatMap(e => e.b ? [e.v, e.v] : [e.v]).sort((a, b) => a - b); GEL.off = n.length ? n[n.length >> 1] : null; }
 }
 // Gelände: amtliches Höhenmodell (swissALTI3D), korrigiert um die eingetragenen Höhen; an ebene Flächen läuft es als Böschung an
 let GEL = null, RANDH = {}, HN = [];
