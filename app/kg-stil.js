@@ -71,6 +71,7 @@ try { sessionStorage.removeItem("kg-test"); } catch(e){}   // Rest der früheren
     raster: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     archiv:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     drucken:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    lasso: '<path d="M12 5c5 0 8.500 2.300 8.500 5.500S17 16 12 16s-8.500-2.300-8.500-5.500S7 5 12 5z" stroke-dasharray="2.600 2.400"/><path d="M8 15.600c-.2 2.200-1.200 3.600-3 4.400"/>',
     senden: '<path d="M4 12h13M12 6l6 6-6 6"/>',
     klammer: '<path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
     datei: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
