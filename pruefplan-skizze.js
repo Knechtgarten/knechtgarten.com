@@ -48,7 +48,7 @@ async function skLesen(S){ S.los.disabled = true; S.o.querySelector('svg').style
     if(SK !== S) return; clearInterval(uhr); if(PLAN?.id !== S.plan) throw new Error('Der Plan wurde inzwischen gewechselt.'); S.st('Kanten werden nachgemessen …'); const d = { ...await skPlan(r, E), ...(Z.wolken ? { wolken: Z.wolken } : {}), ...(Z.fotos ? { fotos: Z.fotos } : {}) }, sk = E.c.toDataURL('image/jpeg', .72); await sichern();
     const voll = Z.F.some(f => !f.best), nm = 'Skizze ' + new Date().toLocaleDateString('de-CH'); let id = PLAN.id;
     if(voll){ const { data, error } = await sb.from('pruef_plan').insert({ kunde_id: PLAN.kunde_id, name: nm, grundlage: G, daten: d, skizze: sk }).select('id').single(); if(error) throw error; id = data.id; } else { const { data, error } = await sb.from('pruef_plan').update({ daten: d, skizze: sk, geaendert_am: new Date().toISOString() }).eq('id', id).select('id'); if(error || !data?.length) throw error || new Error('Keine Berechtigung'); gesichert = stand(); }
-    S.zu(); await oeffnen(id, 'oben'); feld = 'teile'; alles(); toast(voll ? `Als neuer Plan «${nm}» gespeichert, der bisherige bleibt.` : 'Skizze gelesen. Bitte Flächen und Rückfragen prüfen.');
+    S.zu(); await oeffnen(id, 'oben'); alles(); toast(voll ? `Als neuer Plan «${nm}» gespeichert, der bisherige bleibt.` : 'Skizze gelesen. Bitte Flächen und Rückfragen prüfen.');
   } catch(e){ clearInterval(uhr); if(SK !== S) return; S.st(e.message || String(e)); S.los.disabled = false; S.o.querySelector('svg').style.pointerEvents = ''; } finally { clearInterval(uhr); } }
 
 // ---- Antwort der KI → Plandaten in Metern, Kanten an den Strichen nachgemessen ----
