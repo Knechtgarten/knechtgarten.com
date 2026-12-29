@@ -46,7 +46,7 @@ Hostinger-Cache zeigt manchmal noch die alte Version → Versionsnummer im Scrip
 | Pool-Konfigurator | `pool-konfigurator-live-v1.html` | Becken planen, Kundenblatt, Elektriker-Blatt |
 | Pläne & Bewilligungen | `bewilligungen-live-v1.html` | Geodaten, Baugesuch, eBau via Erweiterung |
 | CAD | `cad-live-v1.html` | Gartenpläne aus Bauteilen (im Aufbau) |
-| Prüfplan | `pruefplan-live-v1.html`, `pruefplan.js`, `pruefplan-masse.js` | Skizze prüfen vor 3D und Offerte: Flächen, Vermassung (Kunde/Bau), relative Höhen (im Aufbau, nur Administrator; Tabelle `pruef_plan`) |
+| Prüfplan | `pruefplan-live-v1.html`, `pruefplan.js`, `pruefplan-masse.js`, `pruefplan-skizze.js` | Skizze hochladen, KI liest sie (Edge Function `skizze-lesen`, Claude), prüfen vor 3D und Offerte: Flächen, Vermassung (Kunde/Bau), relative Höhen (im Aufbau, nur Administrator; Tabelle `pruef_plan`) |
 | Doku-Tools | `doku-live-v1.html` | Dokumente aus Vorlagen, Listen (Foto-, Geburtstags-, Fahrzeugliste) |
 | Umfragen | `umfragen-live-v1.html` | Kleider, Essen, Ausflug, Bildungsbericht |
 | Sicherheit | `sicherheit-live-v1.html` | Notfall, Unfall melden, Kurse, Maschinen-QR |
