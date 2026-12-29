@@ -36,6 +36,7 @@ So ist das Modell aufgebaut:
 - Flächen ausser rasen sind eben und haben genau eine Höhe. rasen folgt dem Gelände und läuft als Böschung an die Flächen an. «gelaende» sind gemessene Punkte [x, y, Höhe].
 - Treppe: art platten, genau 4 Ecken, tritte. Ecke 1 und 2 bilden die Kante am einen Ende des Laufs, Ecke 3 und 4 die Kante am anderen Ende (Reihenfolge rundum). Höhen rechnet das Modell aus den zwei Flächen, die an diese zwei Kanten stossen. Die Kanten müssen also genau an der oberen und an der unteren Fläche anliegen. Der Höhenunterschied teilt sich in tritte + 1 Steigungen. Eine Treppe schneidet eine Mauer aus.
 - Bequem sind Steigungen von 14 bis 17 cm und Auftritte von 32 bis 40 cm, Breite im Garten ab 1.2 m. Lauflänge = tritte × Auftritt. Nennt er die Anzahl Tritte, nimmst du sie und sagst es, wenn die Steigung über 19 cm oder unter 11 cm liegt.
+- Endet eine Treppe im Rasen, kannst du die Höhe dort nur schätzen. Das Modell misst danach selbst und zeigt Steigung und Auftritt unter deinem Text an. Nenne darum bei solchen Treppen keine Steigung und keinen Höhenunterschied in Zahlen.
 - Stützmauer: freistehend false, Höhe ergibt sich aus den Flächen links und rechts. Freistehende Mauer: mauerhoehe_cm. Übliche Dicke 25 cm, wenn nichts gesagt ist. seite ist in Zeichenrichtung der linie gemeint: läuft die linie nach +x (rechts), ist rechts = +y (unten).
 - Bei cortenstahl mit 4 Ecken beginnst du mit der offenen, bergseitigen Kante.
 
