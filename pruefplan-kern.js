@@ -1,6 +1,6 @@
 /* Prüfplan, Rechenkern zu pruefplan-live-v1.html: Geometrie, Höhen, Schritte, Masse. Koordinaten in Metern, y nach unten.
    daten = { F: Flächen und Mauern, L: Höhenunterschiede (Pfeile), K: einzelne Höhen, Q: Rückfragen, antw, fest: sichtbare Masse, linien, vm: Vermassung, wolken, fotos }
-   Weitere Teile: -masse (Vermassung), -skizze (KI liest), -plan (von oben), -3d (räumlich), -bestand (Punktwolken, Fotos), pruefplan.js (Bedienung).
+   Weitere Teile: -masse (Vermassung), -skizze (KI liest), -plan (von oben), -3d (räumlich), -frage (Frag Claude), -bestand (Punktwolken, Fotos), pruefplan.js (Bedienung).
    Höhen: Ein Ende auf Deck, Platz, Becken … gilt für die ganze Fläche. Auf Wiese/Böschung (oder mit b.nur) gilt es nur für Punkt bzw. Bereich. */
 'use strict';
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,20 +69,21 @@ function hoeheBei(q, a = flaecheBei(q)){ const l = HP.filter(e => e.a === a && e
 async function amtlich(...qs){ const t = G?.zuLv; if(!t) return null; try { const h = await Promise.all(qs.map(async q => Number((await (await fetch(`https://api3.geo.admin.ch/rest/services/height?easting=${(t[0] * q[0] + t[1] * q[1] + t[2]).toFixed(2)}&northing=${(t[3] * q[0] + t[4] * q[1] + t[5]).toFixed(2)}&sr=2056`)).json()).height))); return h.every(Number.isFinite) ? h : null; } catch(_){ return null; } }
 
 // Höhe einer Fläche direkt setzen (im 3D oder rechts): die Unterschiede zu den Nachbarn passen sich an, alle anderen Flächen bleiben, wo sie sind
-function setzeHoehe(f, h, q){ merken(); const n = 'F' + f.id, alt = f.a === 'rasen' ? undefined : HK[n]; if(alt === undefined){ const p = q && flaecheBei(q) === f ? q : platzAuf(f); if(!p){ toast('Diese Fläche ist ganz verdeckt.'); return; } if(f.a === 'rasen'){ const k = Z.K.find(k => dist(k.p, p) < .4 && flaecheBei(k.p) === f); if(k){ k.h = h; k.eigen = 1; return nach(); } } Z.K.push({ id: Date.now().toString(36), p: [...p], b: null, h, eigen: 1 }); return nach(); }
-  const dv = h - alt; if(!dv) return; HL.forEach(([a, b], i) => { if((a.n === n) === (b.n === n)) return; Z.L[i].d += b.n === n ? dv : -dv; Z.L[i].eigen = 1; }); Z.K.forEach((k, i) => { if(HN[i] === n){ k.h += dv; k.eigen = 1; } }); nach(); }
+function setzeHoehe(f, h, q){ const vor = stand(); if(!hoeheSetzen(f, h, q)){ toast('Diese Fläche ist ganz verdeckt.'); return; } if(stand() !== vor){ merken(vor); nach(); } }
+function hoeheSetzen(f, h, q){ const n = 'F' + f.id, alt = f.a === 'rasen' ? undefined : HK[n]; if(alt === undefined){ const p = q && flaecheBei(q) === f ? q : platzAuf(f); if(!p) return false; if(f.a === 'rasen'){ const k = Z.K.find(k => dist(k.p, p) < .4 && flaecheBei(k.p) === f); if(k){ k.h = h; k.eigen = 1; return true; } } Z.K.push({ id: Date.now().toString(36), p: [...p], b: null, h, eigen: 1 }); return true; }
+  const dv = h - alt; if(!dv) return true; HL.forEach(([a, b], i) => { if((a.n === n) === (b.n === n)) return; Z.L[i].d += b.n === n ? dv : -dv; Z.L[i].eigen = 1; }); Z.K.forEach((k, i) => { if(HN[i] === n){ k.h += dv; k.eigen = 1; } }); return true; }
 function platzAuf(f){ if(f.t && flaecheBei(f.t) === f) return f.t; const b = bb(poly(f)); for(let i = 1; i < 20; i++) for(let j = 1; j < 20; j++){ const q = [b.x0 + (b.x1 - b.x0) * j / 20, b.y0 + (b.y1 - b.y0) * i / 20]; if(flaecheBei(q) === f) return q; } return null; }
 
 // ===== Schritte und Speichern =====
 let ALT = [], VOR = [], gesichert = '', spT = null;
 const stand = () => JSON.stringify(Z);
-function merken(s = stand()){ ALT.push(s); if(ALT.length > 80) ALT.shift(); VOR = []; }
+function merken(s = stand()){ if(FR.vor) frUebernehmen(true); ALT.push(s); if(ALT.length > 80) ALT.shift(); VOR = []; }
 function nach(){ messen(); rechne(); planGeaendert(); alles(); sichernBald(); }
-function schritt(von, zu){ if(!von.length) return; einZu(); zu.push(stand()); Z = JSON.parse(von.pop()); sel = null; if(wahl && !fl(wahl)) wahl = null; einZu(); nach(); wolkenZeigen(); }
-function sichernBald(){ if(stand() === gesichert) return; $('speicher').textContent = 'speichert …'; clearTimeout(spT); spT = setTimeout(sichern, 900); }
-async function sichern(){ clearTimeout(spT); if(!PLAN) return; const s = stand(); if(s === gesichert) return; const { data, error } = await sb.from('pruef_plan').update({ daten: Z, geaendert_am: new Date().toISOString() }).eq('id', PLAN.id).select('id');
+function schritt(von, zu){ if(FR.vor) return frVerwerfen(); if(!von.length) return; einZu(); zu.push(stand()); Z = JSON.parse(von.pop()); sel = null; if(wahl && !fl(wahl)) wahl = null; einZu(); nach(); wolkenZeigen(); }
+function sichernBald(){ if(FR.vor || stand() === gesichert) return; $('speicher').textContent = 'speichert …'; clearTimeout(spT); spT = setTimeout(sichern, 900); }
+async function sichern(){ clearTimeout(spT); if(!PLAN || FR.vor) return; const s = stand(); if(s === gesichert) return; const { data, error } = await sb.from('pruef_plan').update({ daten: Z, geaendert_am: new Date().toISOString() }).eq('id', PLAN.id).select('id');
   if(error || !data?.length){ $('speicher').textContent = 'nicht gespeichert'; return fehler(error || 'Keine Berechtigung', 'Speichern'); } gesichert = s; $('speicher').textContent = stand() === s ? 'gespeichert' : ''; }
-addEventListener('beforeunload', e => { if(PLAN && stand() !== gesichert){ sichern(); e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if(PLAN && !FR.vor && stand() !== gesichert){ sichern(); e.preventDefault(); e.returnValue = ''; } });
 
 // ===== Masse =====
 const naechst = (q, a, b) => { const d = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1))); return [a[0] + d[0] * t, a[1] + d[1] * t]; };
