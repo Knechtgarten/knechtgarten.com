@@ -26,6 +26,7 @@ const TOOL: any = { name: 'antwort', description: 'Antwort an den Projektleiter,
     dicke_cm: { type: 'number' }, freistehend: { type: 'boolean', description: 'true = Sichtschutz- oder Zierwand mit eigener Höhe, false = Stützmauer' },
     mauerhoehe_cm: { type: 'number', description: 'nur freistehende Mauern: Höhe ab Boden' } }, required: ['tun'] } },
   antworten: { type: 'array', items: { type: 'string' }, description: 'nur bei einer Rückfrage: 2 bis 4 kurze Antworten zum Antippen, sonst leer' },
+  rueckfrage_antwort: { type: 'string', description: 'nur wenn die Nachricht die angezeigte Rückfrage beantwortet: seine Antwort in wenigen Worten' },
 }, required: ['text', 'aenderungen', 'antworten'] } };
 
 const SYS = `Du arbeitest im 3D-Gartenmodell von Knechtgarten (Gartenbau, Schweiz) mit einem Projektleiter zusammen. Er beschreibt einen Wunsch oder stellt eine Frage, du antwortest immer mit dem Werkzeug «antwort». Deine Änderungen sieht er als Vorschlag im Modell und übernimmt oder verwirft sie.
@@ -46,6 +47,7 @@ So arbeitest du:
 - Jede neue ebene Fläche bekommt hoehe_cm: gleich wie die Fläche, an die sie anschliesst, ausser er will etwas anderes. Im Rasen ungefähr auf Geländehöhe.
 - Bei aendern nur die Felder angeben, die ändern; ecken und linie immer vollständig. Verschieben heisst alle Ecken mitverschieben. Stossen Nachbarn an, prüfe, ob sie mitgehen müssen.
 - Ändere nur, was er will. Nichts Zusätzliches gestalten. Gebäude und bestehender Rasen (bestand true) bleiben unverändert, neue Flächen kommen einfach darüber. Bleib innerhalb der Parzelle.
+- Steht eine «angezeigte Rückfrage» dabei, kann seine Nachricht die Antwort darauf sein. Dann füllst du rueckfrage_antwort aus und setzt im Modell um, was daraus folgt (Material, Umriss, Name). Folgt nichts daraus, bestätigst du kurz. Redet er von etwas anderem, lässt du rueckfrage_antwort weg und erwähnst die Rückfrage nicht.
 - Ist etwas Wichtiges wirklich unklar, stell EINE Rückfrage mit Antworten zum Antippen und lass aenderungen leer. Sonst triff eine vernünftige Annahme und nenne sie im Text.
 - Ein Gefälle kannst du nicht selbst setzen. Sag ihm dann, dass er es unter «Höhen» mit einem Pfeil einträgt, zum Beispiel «2%».
 - Was das Modell nicht kann (Dachformen, einzelne Pflanzen, Möbel, Geländer, Licht), sagst du offen, statt es mit etwas anderem vorzutäuschen. Keine Preise. Statik und Bewilligung nur als Hinweis, was abzuklären ist.
@@ -65,7 +67,7 @@ Deno.serve(async (req) => {
   const messages: any[] = [];
   for (const v of (Array.isArray(b.verlauf) ? b.verlauf : []).slice(-6)) if (v?.f && v?.a) messages.push({ role: 'user', content: String(v.f).slice(0, 2000) }, { role: 'assistant', content: String(v.a).slice(0, 3000) });
   const z = b.zeichnung && Array.isArray(b.zeichnung.striche) ? b.zeichnung : null, bild = typeof z?.bild === 'string' && z.bild.length < 3_000_000 && /^[A-Za-z0-9+/=]+$/.test(z.bild) ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: z.bild } }] : [];
-  messages.push({ role: 'user', content: [...bild, { type: 'text', text: `Aktueller Stand des Modells (frühere Vorschläge sind darin enthalten, wenn sie nicht verworfen wurden):\n${plan}\n\nZeichnung im Plan: ${z ? JSON.stringify(z.striche).slice(0, 60000) + ` (Bildausschnitt von ${JSON.stringify(z.von)} oben links bis ${JSON.stringify(z.bis)} unten rechts)` : b.bereich ? 'umfahrener Bereich ' + JSON.stringify(b.bereich).slice(0, 4000) : 'keine'}\nGewähltes Teil: ${b.gewaehlt ? String(b.gewaehlt).slice(0, 60) : 'keines'}\n\nNachricht: ${frage}` }] });
+  messages.push({ role: 'user', content: [...bild, { type: 'text', text: `Aktueller Stand des Modells (frühere Vorschläge sind darin enthalten, wenn sie nicht verworfen wurden):\n${plan}\n\nZeichnung im Plan: ${z ? JSON.stringify(z.striche).slice(0, 60000) + ` (Bildausschnitt von ${JSON.stringify(z.von)} oben links bis ${JSON.stringify(z.bis)} unten rechts)` : b.bereich ? 'umfahrener Bereich ' + JSON.stringify(b.bereich).slice(0, 4000) : 'keine'}\nGewähltes Teil: ${b.gewaehlt ? String(b.gewaehlt).slice(0, 60) : 'keines'}\nAngezeigte Rückfrage: ${b.rueckfrage?.frage ? JSON.stringify(b.rueckfrage).slice(0, 1500) : 'keine'}\n\nNachricht: ${frage}` }] });
   const enc = new TextEncoder();
   const strom = new ReadableStream({ async start(c) {
     const takt = setInterval(() => { try { c.enqueue(enc.encode(' ')); } catch { /* geschlossen */ } }, 8000); let aus: any;
