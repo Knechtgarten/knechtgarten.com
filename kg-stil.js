@@ -304,7 +304,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // Werkzeuge = grosser Schraubenschlüssel (grau); Doku-Tools = Dokument mit Zahnrad (Beere, noch ohne Seite / TOOLS-Eintrag)
     werkzeuge: '<path d="M16.8 3.4a5.2 5.2 0 0 0-6.9 6.6L2.8 17.1a2.2 2.2 0 0 0 3.1 3.1l7.1-7.1a5.2 5.2 0 0 0 6.6-6.9l-3.1 3.1-2.8-.6-.6-2.8z"/>',
     pool: '<path d="M3 17c1.5 0 1.5 1 3 1s1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1"/><path d="M7 14V6a2 2 0 0 1 4 0M13 14V6a2 2 0 0 1 4 0M7 9h6M7 12h6"/>',
-    pruef: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/><path d="M5.5 12.5l13-3.2M5.5 11.3v2.4M18.5 8.1v2.4"/>',   // Pläne: gefalteter Plan
+    pruef: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',   // Pläne: gefalteter Plan
     material: '<ellipse cx="12" cy="5.7" rx="3" ry="3.1"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(72 12 12)"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(144 12 12)"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(216 12 12)"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(288 12 12)"/><circle cx="12" cy="12" r="2"/>',   // Pflanzen & Material: Blüte
     bew: '<path d="M9.5 13.5c0-2-1.8-3.4-1.8-5.7a4.3 4.3 0 0 1 8.6 0c0 2.3-1.8 3.7-1.8 5.7"/><path d="M5 13.5h14v4H5z"/><path d="M5 20.5h14"/>',   // Bewilligung: Stempel
     doku: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M13 3v5h5v3"/><path d="M8 12h4M8 16h2"/><circle cx="18" cy="17.5" r="2"/><path d="M18 13.5v1.2M18 20.3v1.2M14 17.5h1.2M20.8 17.5H22M15.2 14.7l.8.8M20 19.5l.8.8M15.2 20.3l.8-.8M20 15.5l.8-.8"/>'
