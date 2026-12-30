@@ -1,6 +1,6 @@
 /* Prüfplan, Rechenkern zu pruefplan-live-v1.html: Geometrie, Höhen, Schritte, Masse. Koordinaten in Metern, y nach unten.
    daten = { F: Flächen und Mauern, L: Höhenunterschiede (Pfeile), K: einzelne Höhen, Q: Rückfragen, antw, fest: sichtbare Masse, linien, vm: Vermassung, wolken, fotos, B: Bäume und Sträucher }
-   Weitere Teile: -masse (Vermassung), -skizze (KI liest), -plan (von oben), -3d (räumlich), -frage (Frag Claude), -pflanzen (Bäume, Sträucher), -zeichnen (Elemente), -bestand (Punktwolken, Fotos), pruefplan.js (Bedienung).
+   Weitere Teile: -masse (Vermassung), -skizze (KI liest), -plan (von oben), -3d (räumlich), -frage (Frag Claude), -pflanzen (Bäume, Sträucher), -zeichnen (Elemente), -material (Material und Grösse: f.m, f.mg), -bestand (Punktwolken, Fotos), pruefplan.js (Bedienung).
    Höhen: Ein Ende auf Deck, Platz, Becken … gilt für die ganze Fläche. Auf Wiese/Böschung (oder mit b.nur) gilt es nur für Punkt bzw. Bereich.
    Pfeil L: d = cm, pr = Prozent (dann rechnet d mit), g = 1 Gefälle / 0 Sprung (fehlt: gleiche Fläche = Gefälle, sonst Sprung), n = welches Ende geneigt wird, fix = Punkt wandert nicht mit dem Bereich mit.
    Gefälle neigt eine ebene Fläche als Ganzes (NEI, HK gilt dann am Bezugspunkt); auf Rasen läuft das Gelände dem Pfeil entlang gleichmässig. */
