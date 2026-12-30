@@ -304,10 +304,9 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // Werkzeuge = grosser Schraubenschlüssel (grau); Doku-Tools = Dokument mit Zahnrad (Beere, noch ohne Seite / TOOLS-Eintrag)
     werkzeuge: '<path d="M16.8 3.4a5.2 5.2 0 0 0-6.9 6.6L2.8 17.1a2.2 2.2 0 0 0 3.1 3.1l7.1-7.1a5.2 5.2 0 0 0 6.6-6.9l-3.1 3.1-2.8-.6-.6-2.8z"/>',
     pool: '<path d="M3 17c1.5 0 1.5 1 3 1s1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1"/><path d="M7 14V6a2 2 0 0 1 4 0M13 14V6a2 2 0 0 1 4 0M7 9h6M7 12h6"/>',
-    pruef: '<path d="M12 3.5l8 4.2v8.6l-8 4.2-8-4.2V7.7z"/><path d="M4 7.7l8 4.3 8-4.3M12 12v8.5"/>',   // Gartenplan 3D (früher Prüfplan): Würfel
-    material: '<path d="M4 5h7v5H4zM14 5h6v5h-6zM4 13h4.5v6H4zM11.5 13H20v6h-8.5z"/>',   // Pflanzen & Material: Mauersteine im Verband
-    cad: '<path d="M4 20V5l15 15z"/><path d="M8 16v-3.5l3.5 3.5z"/><path d="M4 9h2M4 13h2M8 20v-2M12 20v-2"/><path d="M15 4l5 5-2 2-5-5z"/>',   // CAD: Zeichendreieck + Stift
-    bew: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/><path d="M5.5 12.5l13-3.2M5.5 11.3v2.4M18.5 8.1v2.4"/>',
+    pruef: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/><path d="M5.5 12.5l13-3.2M5.5 11.3v2.4M18.5 8.1v2.4"/>',   // Pläne: gefalteter Plan
+    material: '<ellipse cx="12" cy="5.7" rx="3" ry="3.1"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(72 12 12)"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(144 12 12)"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(216 12 12)"/><ellipse cx="12" cy="5.7" rx="3" ry="3.1" transform="rotate(288 12 12)"/><circle cx="12" cy="12" r="2"/>',   // Pflanzen & Material: Blüte
+    bew: '<path d="M9.5 13.5c0-2-1.8-3.4-1.8-5.7a4.3 4.3 0 0 1 8.6 0c0 2.3-1.8 3.7-1.8 5.7"/><path d="M5 13.5h14v4H5z"/><path d="M5 20.5h14"/>',   // Bewilligung: Stempel
     doku: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M13 3v5h5v3"/><path d="M8 12h4M8 16h2"/><circle cx="18" cy="17.5" r="2"/><path d="M18 13.5v1.2M18 20.3v1.2M14 17.5h1.2M20.8 17.5H22M15.2 14.7l.8.8M20 19.5l.8.8M15.2 20.3l.8-.8M20 15.5l.8-.8"/>'
   };
   // Haupttools: Schlüssel, Name, Einstiegsseite, Icon, Farbe, Modul in modul_sichtbarkeit, zugehörige Seiten
@@ -334,14 +333,12 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     { k: 'werkzeuge', n: 'Werkzeuge', url: 'werkzeuge-live-v1.html', farbe: PAL.grau[1], akzent: PAL.grau[3],
       seiten: ['werkzeuge-live-v1', 'werkzeug-pool-chlor-live-v1', 'werkzeug-pool-salz-live-v1', 'werkzeug-pool-alk-live-v1', 'werkzeug-pool-afm-live-v1',
         'werkzeug-pool-volumen-live-v1', 'werkzeug-bau-diagonale-live-v1', 'werkzeug-bau-kies-live-v1', 'werkzeug-bau-stahl-live-v1', 'werkzeug-bau-schalit-live-v1', 'werkzeug-pflege-spritz-live-v1', 'werkzeug-allg-gefaelle-live-v1'] },
-    // Pläne & Bewilligungen: Grundstückskarte, Baugesuche vorbereiten (Geodaten, Näherbaurecht, Zustimmung Nachbarn, eBau)
+    // Bewilligung (früher «Pläne & Bewill.»): Grundstückskarte, Baugesuche vorbereiten (Geodaten, Näherbaurecht, Zustimmung Nachbarn, eBau)
     // Pool-Konfigurator: Rechteckbecken planen (Grundriss, Schnitt, 3D), Kundenblatt, Preisanfrage, Elektriker-Blatt
     { k: 'pool', buero: true, pc: true, n: 'Pool-Konfigurator', url: 'pool-konfigurator-live-v1.html', farbe: PAL.blau[2], akzent: PAL.blau[4], seiten: ['pool-konfigurator-live-v1'] },
-    { k: 'bew', buero: true, n: 'Pläne & Bewill.', url: 'bewilligungen-live-v1.html', farbe: PAL.grau[2], akzent: PAL.grau[4], seiten: ['bewilligungen-live-v1'] },
-    // CAD: Gartenpläne zeichnen (Grundlage aus der Vermessung, Bauteile, automatische Vermassung); Pläne & Bewill. holt später Grundriss/Schnitt daraus
-    { k: 'cad', buero: true, pc: true, n: 'CAD', url: 'cad-live-v1.html', farbe: PAL.gruen[1], akzent: PAL.gruen[3], modul: 'cad', seiten: ['cad-live-v1'] },
-    // Gartenplan 3D (bis 2026-12-30 «Prüfplan», Dateien und Tabellen heissen weiter pruefplan/pruef_plan): Skizze → Flächen, Masse, Höhen prüfen, danach 3D und Offerte; nur Rolle admin (RLS ist_admin)
-    { k: 'pruef', nurAdmin: true, pc: true, n: 'Gartenplan 3D', url: 'pruefplan-live-v1.html', farbe: PAL.oliv[0], akzent: PAL.oliv[3], seiten: ['pruefplan-live-v1'] },
+    { k: 'bew', buero: true, n: 'Bewilligung', url: 'bewilligungen-live-v1.html', farbe: PAL.grau[2], akzent: PAL.grau[4], seiten: ['bewilligungen-live-v1'] },
+    // Pläne (2026-12-30, vorher «Prüfplan», Dateien und Tabellen heissen weiter pruefplan/pruef_plan): Skizze → Flächen, Masse, Höhen prüfen, danach 3D und Offerte; nur Rolle admin (RLS ist_admin)
+    { k: 'pruef', nurAdmin: true, pc: true, n: 'Pläne', url: 'pruefplan-live-v1.html', farbe: PAL.oliv[0], akzent: PAL.oliv[3], seiten: ['pruefplan-live-v1'] },
     // Pflanzen & Material (2026-12-30, im Aufbau): Materialien mit Grössen und Fotos, Konzept als PDF für Kunden; Daten für Büro und Administrator (RLS)
     { k: 'material', nurAdmin: true, pc: true, n: 'Pflanzen & Material', url: 'material-live-v1.html', farbe: PAL.gruen[0], akzent: PAL.gruen[3], seiten: ['material-live-v1'] },
     { k: 'doku', n: 'Doku-Tools', url: 'doku-live-v1.html', farbe: PAL.beere[1], akzent: PAL.beere[3],
@@ -598,9 +595,9 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     if(r.admin) return jn ? 'J' : 'A';
     return r.werte.get(tool + '|' + bereich + '|' + aktion) || (jn ? 'N' : 'K');
   };
-  // Schalter «Am Handy» pro Gruppe (Einstellungen › Gruppen & Rechte › Handy): offerten, kontakte, wissen (ändern) · pool, cad (öffnen). Gilt auch für Admins.
+  // Schalter «Am Handy» pro Gruppe (Einstellungen › Gruppen & Rechte › Handy): offerten, kontakte, wissen (ändern) · pool (öffnen). Gilt auch für Admins.
   KG.handyDarf = was => !!(sicht && sicht.rechte && sicht.rechte.werte.get('handy|' + was + '|an') === 'J');
-  // Darf diese Person das Tool öffnen? (Seitenschutz in Tools ohne Bereiche: pool, cad, bew)
+  // Darf diese Person das Tool öffnen? (Seitenschutz in Tools ohne Bereiche: pool, bew)
   KG.toolErlaubt = async (tool, rolle) => { await ladeSichtbarkeit(); const w = KG.darf(tool, '_tool', 'sichtbar'); return w === null ? ['admin', 'buero_team'].includes(rolle) : w === 'J'; };
   // Welche Seite gehört zu welchem Tool/Bereich (für Menü, Reiter und Seitenschutz)
   const SEITENRECHT = {
@@ -612,7 +609,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     'fotos-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'qr-bestellung-live-v1': ['best', '_tool'],
     'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'zeit-personal-live-v1': ['zeit', '_tool'], 'zeit-kalender': ['zeit', 'verwalten'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', 'reservieren'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
     'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'projekte'],
-    'pool-konfigurator-live-v1': ['pool', '_tool'], 'cad-live-v1': ['cad', '_tool'], 'bewilligungen-live-v1': ['bew', '_tool'],
+    'pool-konfigurator-live-v1': ['pool', '_tool'], 'bewilligungen-live-v1': ['bew', '_tool'],
     'pflege-handy-live-v1': ['pflege', 'jahresplan'], 'wissen-live-v1': ['wissen', '_tool'], 'maschinen-live-v1': ['wissen', '_tool'],
     'mailassistent-verwaltung-live-v1': ['mail', '_tool'],
     'werkzeuge-live-v1': ['werkzeuge', '_tool'], 'werkzeug-pool-chlor-live-v1': ['werkzeuge', 'pool_chlor'],
@@ -623,7 +620,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   };
   const TOOLRECHT = { offerten: ['offerten', 'offerten'], artikel: ['offerten', 'artikel'], kunden: [['offerten', 'kunden'], ['pflege', 'kunden']], projekte: ['offerten', 'kunden'],
     pend: ['pend', '_tool'], plan: ['plan', '_tool'], pflege: ['pflege', '_tool'], wissen: ['wissen', '_tool'], masch: ['wissen', '_tool'],
-    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'], zeit: ['zeit', '_tool'], qrbest: ['best', '_tool'], pool: ['pool', '_tool'], cad: ['cad', '_tool'], bew: ['bew', '_tool'] };
+    werkzeuge: ['werkzeuge', '_tool'], doku: ['doku', '_tool'], zeit: ['zeit', '_tool'], qrbest: ['best', '_tool'], pool: ['pool', '_tool'], bew: ['bew', '_tool'] };
   const erlaubt = ziel => { // ziel = [tool, bereich] oder Liste davon (eine genügt); true/false, null = ohne Gruppe
     if(!ziel || !sicht || !sicht.rechte) return null;
     if(Array.isArray(ziel[0])) return ziel.some(z => erlaubt(z) === true);
@@ -883,7 +880,7 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
     if(t.k === 'home' || (aktuell && t.k === aktuell.k)) return true;
     if(t.nurAdmin) return s.rolle === 'admin';   // im Aufbau (Prüfplan)
     if(t.admin) return !!s.rolle && KG.darf('verw', '_tool', 'sichtbar') !== 'N';   // Einstellungen: eigene Tool-Auswahl, Inhalt je nach Rechten; Temporäre gar nicht
-    if(t.pc && istHandy() && !KG.handyDarf(t.k)) return false;   // Pool-Konfigurator, CAD: am Handy nur mit Schalter
+    if(t.pc && istHandy() && !KG.handyDarf(t.k)) return false;   // Pool-Konfigurator: am Handy nur mit Schalter
     const neu = erlaubt(TOOLRECHT[t.k]);
     if(neu !== null) return neu;
     if(t.buero && s.rolle && !(s.vorBuero !== undefined ? s.vorBuero : ['admin', 'buero_team'].includes(s.rolle))) return false;   // ohne eigenes Recht: nur fürs Büro (Umfragen)
