@@ -28,7 +28,8 @@ async function splat(pfad: string, method = 'GET', body?: unknown, kopf: Record<
   if (r.status === 204) return null;
   const a = await r.json().catch(() => ({}));
   if (!r.ok) { const c = a?.error?.code || ''; console.error('splat3d', method, r.status, JSON.stringify(a).slice(0, 800)); throw Object.assign(new Error(FEHLER[c] ? FEHLER[c] + (c === 'source_unusable' && a.error.message ? ` (${String(a.error.message).slice(0, 200)})` : '') : `Splat3D meldet: ${String(a?.error?.message || r.status).slice(0, 200)}`), { status: r.status }); }
-  return a?.data ?? a;
+  // Je nach Stand der Schnittstelle heissen die Felder scene_id oder sceneId: immer als scene_id weitergeben
+  const d = a?.data ?? a; return d && typeof d === 'object' && !Array.isArray(d) ? Object.fromEntries(Object.entries(d).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase()), v])) as any : d;
 }
 const setze = async (id: string, w: Record<string, unknown>) => { const { data, error } = await db.from('garten_scan').update({ ...w, geaendert_am: new Date().toISOString() }).eq('id', id).select('*').maybeSingle(); if (error) throw error; return data; };
 
@@ -69,6 +70,7 @@ Deno.serve(async (req) => {
       const { data: z, error } = await db.from('garten_scan').insert({ kunde_id: b.kunde_id, objekt_id: b.objekt_id || null, name: String(b.name || 'Garten').slice(0, 80), erstellt_von: user.id }).select('*').single(); if (error) throw error;
       try {
         const s = await splat('/scenes', 'POST', { title: 'Scan ' + z.id.slice(0, 8), content_type: b.typ, file_size: b.groesse, preset: STUFEN.includes(b.qualitaet) ? b.qualitaet : 'quality', webhook_url: `${URL_SB}/functions/v1/gartenscan?hook=${z.id}`, webhook_secret: await geheim(z.id) });
+        s.scene_id ||= s.id; if (!s.scene_id || !s.upload_url) throw new Error('Splat3D hat unerwartet geantwortet.');
         await setze(z.id, { dienst_id: s.scene_id }); await splat(`/scenes/${s.scene_id}`, "PATCH", { visibility: "private" }); return json({ id: z.id, upload_url: s.upload_url, typ: b.typ });
       } catch (e) { await db.from('garten_scan').delete().eq('id', z.id); throw e; }
     }
