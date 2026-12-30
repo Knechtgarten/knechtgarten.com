@@ -40,13 +40,13 @@ Deno.serve(async (req) => {
 
 GEOMETRY, must stay identical to image 1: camera position, lens, framing, every edge and outline, position, height and size of all surfaces, walls, steps, buildings, plants and furniture. If you laid the photo over image 1, all edges would match.
 
-${farbplan ? 'Image 2 is a colour key from the same camera. The colours only tell you which material belongs where. None of these colours may appear in the photo.\n\n' : ''}MATERIALS. The material photos show real products. Take only the material itself from them, never their furniture, buildings, plants or surroundings:
+${farbplan ? 'Image 2 is a colour key from the same camera. The colours only tell you which material belongs where. None of these colours may appear in the photo. Every coloured area of image 2 must be there in the photo with its own material, at exactly this place and size. A wall in image 2 stays a vertical wall of full height; never replace it with lawn or a slope, never leave it out.\n\n' : ''}MATERIALS. The material photos show real products. Take only the material itself from them, never their furniture, buildings, plants or surroundings:
 ${zeilen.join('\n') || '- none defined'}
 
 TRUE SIZES, use them to get the scale of textures right:
 ${masse || '- see image 1'}
 
-Plain areas in image 1 are placeholders without texture. Give them real surfaces at the right scale. Green ground is dense mown lawn with natural variation. Grey or white building blocks are a plain house with light render, without inventing windows or doors. Brown vertical faces at the outer border of the model are only the cut edge of the terrain: let the ground continue there naturally into the meadow, following the slope. Brown vertical sides directly under raised surfaces next to a wall are a continuation of that wall in the same stone; without a wall nearby they are simple plain edges. Low-poly trees and shrubs become real ones with the same height, crown width and trunk position.
+Plain areas in image 1 are placeholders without texture. Give them real surfaces at the right scale. Green ground is dense mown lawn with natural variation. Grey or white building blocks are a plain house with light render, without inventing windows or doors. Where the green ground ends in the picture, let it continue naturally into the meadow, following the slope. Plain grey vertical sides directly under raised surfaces next to a wall are a continuation of that wall in the same stone; without a wall nearby they are simple plain edges. Low-poly trees and shrubs become real ones with the same height, crown width and trunk position.
 
 DO NOT ADD anything that is not in image 1: no edging or kerbs, no extra plants or shrubs, no paths, no decoration, no lit fire, no people, no text, no dimension lines. The empty background becomes a calm, slightly blurred meadow and sky, nothing else.
 

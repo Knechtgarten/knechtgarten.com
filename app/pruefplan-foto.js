@@ -22,7 +22,7 @@ function foBild(art, gr){ const q = foRahmen(), cam = R3.cam.clone(), t = tafelB
   try { R3.modell.traverse(o => { if(o.isLineSegments) return setz(o, 'visible', false); if(!o.material) return; const k = key.get(o.material) || '', f = Z.F.find(x => x.id === o.userData.f); let m = null;
       if(art === 'farbe'){ const g = f && !['erde', 'corten'].includes(k) ? gr.get(foGruppe(f)) : null; m = new THREE.MeshBasicMaterial({ color: g?.farbe?.[1] || '#D0D0D0', side: THREE.DoubleSide }); }
       else if(k.startsWith('m:')){ const x = maVon(f); m = x.gruppe === 'belag' ? fuge(x, f.mg) : flach(maFarben(x)[2]); }
-      else if(k === 'rasen' || k === 'luft') m = flach(!f || f.a === 'rasen' ? '#8DB870' : ART[f.a][1]); else if(k === 'pflanz') m = flach('#6FA05A'); else if(['kies', 'belag', 'mauer'].includes(k)) m = flach(ART[k][1]);
+      else if(k === 'erde') m = flach(!f || f.a === 'rasen' ? '#8DB870' : '#B9B5AC'); else if(k === 'rasen' || k === 'luft') m = flach(!f || f.a === 'rasen' ? '#8DB870' : ART[f.a][1]); else if(k === 'pflanz') m = flach('#6FA05A'); else if(['kies', 'belag', 'mauer'].includes(k)) m = flach(ART[k][1]);
       if(m){ neu.push(m); setz(o, 'material', m); } });
     R3.boden.children.forEach(o => { if(o.isLineSegments || art === 'farbe') setz(o, 'visible', false); }); setz(R3.kappe, 'visible', false); setz(R3.wolken, 'visible', false); setz(R3.modell, 'visible', true); setz(R3.s, 'background', new THREE.Color('#FFFFFF'));
     R.setPixelRatio(1); R.setSize(W, H, false); R.render(R3.s, cam); const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(R.domElement, 0, 0); return c;
