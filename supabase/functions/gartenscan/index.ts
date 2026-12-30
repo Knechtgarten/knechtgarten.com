@@ -1,4 +1,6 @@
 // Gartenscan (2026-12-30): Film vom Garten an Splat3D schicken und das fertige 3D (SOG) in den Speicher «garten-scan» holen. Büro und Administrator.
+// { aktion: 'liste' } → Scans bei Splat3D ohne Kunde · 'holen' { kunde_id, objekt_id?, name, dienst_id } → Zeile. So arbeitet die Seite: Splat3D nimmt Filme nur von der eigenen Webseite an (CORS, geprüft 2026-12-30).
+// 'neu' und 'start' (Film direkt hochladen) funktionieren, sobald der Film nicht aus dem Browser kommt oder Splat3D knechtgarten.com freigibt.
 // { aktion: 'bereit' } → { ok } · 'neu' { kunde_id, objekt_id?, name, typ, groesse, qualitaet? } → { id, upload_url, typ } (der Browser lädt den Film direkt dorthin)
 // 'start' { id } · 'stand' { id } → Zeile · 'weg' { id }. Splat3D meldet sich zudem selber (Webhook ?hook=<id>, signiert), darum ohne JWT-Prüfung am Eingang.
 // An Splat3D gehen nur der Film und eine Nummer, nie Kundenname oder Adresse. Schlüssel: Secret SPLAT3D_API_KEY.
@@ -29,7 +31,8 @@ async function splat(pfad: string, method = 'GET', body?: unknown, kopf: Record<
   const a = await r.json().catch(() => ({}));
   if (!r.ok) { const c = a?.error?.code || ''; console.error('splat3d', method, r.status, JSON.stringify(a).slice(0, 800)); throw Object.assign(new Error(FEHLER[c] ? FEHLER[c] + (c === 'source_unusable' && a.error.message ? ` (${String(a.error.message).slice(0, 200)})` : '') : `Splat3D meldet: ${String(a?.error?.message || r.status).slice(0, 200)}`), { status: r.status }); }
   // Je nach Stand der Schnittstelle heissen die Felder scene_id oder sceneId: immer als scene_id weitergeben
-  const d = a?.data ?? a; return d && typeof d === 'object' && !Array.isArray(d) ? Object.fromEntries(Object.entries(d).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase()), v])) as any : d;
+  const d = a?.data ?? a, klein = (o: any) => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase()), v])) as any : o;
+  return Array.isArray(d) ? d.map(klein) : klein(d);
 }
 const setze = async (id: string, w: Record<string, unknown>) => { const { data, error } = await db.from('garten_scan').update({ ...w, geaendert_am: new Date().toISOString() }).eq('id', id).select('*').maybeSingle(); if (error) throw error; return data; };
 
@@ -63,6 +66,19 @@ Deno.serve(async (req) => {
   let b: any; try { b = await req.json(); } catch { return json({ error: 'Ungültige Anfrage.' }, 400); }
   try {
     if (b.aktion === 'bereit') return json({ ok: !!Deno.env.get('SPLAT3D_API_KEY') });
+    // Scans, die auf der Seite von Splat3D hochgeladen wurden und noch bei keinem Kunden liegen
+    if (b.aktion === 'liste') {
+      const s = await splat('/scenes?limit=50'), { data: da, error } = await db.from('garten_scan').select('dienst_id').not('dienst_id', 'is', null); if (error) throw error;
+      const weg = new Set((da || []).map((x: any) => x.dienst_id));
+      return json((Array.isArray(s) ? s : []).map((x: any) => ({ id: x.scene_id || x.id, titel: x.title || '', status: x.status, prozent: x.processing_pct ?? null, am: x.created_at || null })).filter((x: any) => x.id && !weg.has(x.id)));
+    }
+    if (b.aktion === 'holen') {
+      const did = String(b.dienst_id || ''); if (!/^[\w-]{4,80}$/.test(did)) return json({ error: 'Diesen Scan gibt es nicht.' }, 400);
+      const s = await splat(`/scenes/${did}`); if (['uploading', 'failed', 'cancelled'].includes(s.status)) return json({ error: 'Dieser Scan wird bei Splat3D nicht gerechnet. Bitte dort nachsehen.' }, 400);
+      await splat(`/scenes/${did}`, 'PATCH', { visibility: 'private' });
+      const { data: z, error } = await db.from('garten_scan').insert({ kunde_id: b.kunde_id, objekt_id: b.objekt_id || null, name: String(b.name || 'Garten').slice(0, 80), dienst_id: did, status: 'rechnet', erstellt_von: user.id }).select('*').single(); if (error) throw error;
+      return json(z);
+    }
     if (b.aktion === 'neu') {
       if (!TYPEN.includes(b.typ)) return json({ error: 'Diese Art Film geht nicht. Möglich sind INSV, OSV, MP4 und MOV.' }, 400);
       if (!(b.groesse > 0) || b.groesse > 5e9) return json({ error: FEHLER.payload_too_large }, 400);
