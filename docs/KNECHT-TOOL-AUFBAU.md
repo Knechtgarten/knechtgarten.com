@@ -36,7 +36,7 @@ Hostinger-Cache zeigt manchmal noch die alte Version → Versionsnummer im Scrip
 | Startseite | `index.html` | Kacheln «Meine/Weitere Tools», Handy-Start |
 | Offertentool | `tool-start-live-v1.html` | Offerten erfassen (Tool A, Typen Allgemein/Formel/Easy/KI), Vorlagen & Berechnung (Tool B), Export nach Easybill |
 | Artikelstamm | `tool-c-live-v1.html` | Artikel, Preise, Lieferanten, KI-Import, Preisabgleich |
-| Kontakte | `tool-d-kunden-live-v1.html` | Kunden, Lieferanten, Mitarbeitende, Pflegekarte, Objekte, Anlagen, Fotos, Dokumente. Kundenkachel «Pläne» = Gartenpläne aus dem Tool Pläne + PDF aus «03-Pläne», «Bewilligung» = Baugesuche; «Neu» öffnet das Tool mit `?neu=<Kunde>`. Notiz am Kontakt: `kunde.notiz` (nicht in Easybill) |
+| Kontakte | `tool-d-kunden-live-v1.html` | Kunden, Lieferanten, Mitarbeitende, Pflegekarte, Objekte, Anlagen, Fotos, Dokumente. Kundenkachel «Pläne» = Gartenpläne aus dem Tool Pläne + PDF aus «03-Pläne», «Bewilligung» = Baugesuche; «Neu» öffnet das Tool mit `?neu=<Kunde>`. Notiz am Kontakt: `kunde.notiz`, bei Lieferanten `easybill_lieferant.notiz` bzw. `lieferant.notiz` über `lieferant_notiz_setzen` (nicht in Easybill) |
 | Zeit | Handy `zeit-live-v1.html`, PC Planer `?zeit=1` + `zeit-personal-live-v1.html` | Zeiterfassung, Monatsabschluss, Zeitkonto |
 | Pendenzen | `pendenzen-live-v1.html` (Handy `pendenzen-app.html`) | Boards/Listen/Pendenzen, Offerten-Board, Projekte, Mails (Nachfassen, Preisanfrage, Offerte zustellen) |
 | Einsatzplaner | `einsatzplaner-live-v1.html` | Planer (Ersatz Tom's Planner), Bauprogramm, Platz reservieren (Pflege), Handy-Kalender `kalender-live-v1.html`, «Heute» `heute-live-v1.html` |

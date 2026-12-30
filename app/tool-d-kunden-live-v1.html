@@ -998,7 +998,7 @@ async function ladeKontaktDaten(){
     ladeAlleZeilen(() => sb.from('pflege_kunde').select('kunde_id').neq('abo_typ', 'kein_abo')),
     ladeAlleZeilen(() => sb.from('bauprogramm').select('id,kunde_id,start')),
     ladeAlleZeilen(() => sb.from('easybill_lieferant').select('*').order('name')),
-    ladeAlleZeilen(() => sb.from('lieferant').select('id,name,kuerzel,logo_url,firma,strasse,plz,ort,kontaktdaten,easybill_id,lieferantennummer,sync_typ,archiviert_am,lieferant_datenabgleich(*)')),
+    ladeAlleZeilen(() => sb.from('lieferant').select('id,name,kuerzel,logo_url,firma,strasse,plz,ort,kontaktdaten,easybill_id,lieferantennummer,sync_typ,archiviert_am,notiz,lieferant_datenabgleich(*)')),
     sb.rpc('ist_admin'),
     sb.rpc('ist_buero_oder_admin')
   ]);
@@ -1008,10 +1008,10 @@ async function ladeKontaktDaten(){
   const liefVon = new Map(li.map(l => [l.id, l])), verbunden = new Set(el.map(e => e.lieferant_id).filter(Boolean));
   LIEF = el.map(e => ({ art: 'lief', id: 'eb' + e.easybill_id, eb: e, liste: e.lieferant_id ? liefVon.get(e.lieferant_id) : null,
       name: e.firma || e.nachname || e.name || '(unbenannt)', vorname: e.firma ? '' : (e.vorname || ''), strasse: e.strasse, plz: e.plz, ort: e.ort,
-      nummer: e.nummer, kontaktdaten: e.kontaktdaten, archiviert: e.archiviert }))
+      nummer: e.nummer, kontaktdaten: e.kontaktdaten, archiviert: e.archiviert, notiz: e.notiz ?? (e.lieferant_id ? liefVon.get(e.lieferant_id)?.notiz : null) }))
     // Lieferanten aus unserer Liste ohne Easybill-Adresse (z. B. Deponiegebühren) erscheinen als «nur bei uns»
     .concat(li.filter(l => !verbunden.has(l.id) && !l.archiviert_am).map(l => ({ art: 'lief', id: 'li' + l.id, eb: null, liste: l,
-      name: l.firma || l.name, vorname: '', strasse: l.strasse, plz: l.plz, ort: l.ort, nummer: l.lieferantennummer, kontaktdaten: l.kontaktdaten })));
+      name: l.firma || l.name, vorname: '', strasse: l.strasse, plz: l.plz, ort: l.ort, nummer: l.lieferantennummer, kontaktdaten: l.kontaktdaten, notiz: l.notiz })));
   LIEF.forEach(l => { l._name_sort = l.name; l.offerten_count = 0; if(l.liste){ const d = l.liste.lieferant_datenabgleich; l.liste.da = (Array.isArray(d) ? d[0] : d) || {}; } });
 }
 // ---------------------------------------------------------------------------
@@ -1487,7 +1487,7 @@ function liefDetail(k){
   const imOt = l && (!k.eb || z === 'verbunden' || z === 'bestaetigt');
   const links = imOt ? `<a class="kklink" href="tool-c-live-v1.html?lieferant=${l.id}">Artikel</a>${IST_ADMIN ? `<a class="kklink" href="tool-c-live-v1.html?lieferant=${l.id}&amp;preisabgleich=1">Preisabgleich</a><button type="button" class="kklink" data-lfedit="${k.id}">Bearbeiten</button>` : ''}`
     : z !== 'vorschlag' && IST_ADMIN ? `<button type="button" class="kklink" data-lfedit="${k.id}">Aufnehmen</button>` : '';
-  return `<div class="det">${kachel('Adresse &amp; Kontakt', '', adresseHtml(k.name + (k.vorname ? ' ' + k.vorname : ''), k) + (k.liste ? auchHtml('lieferant', k.liste.id) : ''))}
+  return `<div class="det">${kachel('Adresse &amp; Kontakt', '', adresseHtml(k.name + (k.vorname ? ' ' + k.vorname : ''), k) + notizHtml(k) + (k.liste ? auchHtml('lieferant', k.liste.id) : ''))}
     ${kachel('Offertentool', links, imOt ? liefOtKachel(k) : `<div style="padding:4px 0;font-size:12.5px;">${z === 'vorschlag' ? liste : leerT('Noch nicht im Offertentool. Mit «Aufnehmen» bekommt er Kürzel und Marge, dann kannst du Artikel anlegen.')}</div>`)}
     ${k.eb ? kachel('Easybill', '', `<div class="z"><span>Lieferantennummer</span>${escHtml(k.nummer || '–')}</div><div class="z"><span>Zuletzt geholt</span>${new Date(k.eb.abgeglichen_am).toLocaleDateString('de-CH')}</div>`) : ''}</div>`;
 }
@@ -1719,11 +1719,13 @@ async function toolkLaden(id){ const alt = TOOLK[id]; if(alt && (alt.laedt || Da
 const planZeilen = k => (TOOLK[k.id]?.plan || []).map(p => `<a class="kkz" href="pruefplan-live-v1.html?plan=${p.id}" title="Im Tool Pläne öffnen"><span class="t"><b>${escHtml(p.name || 'Gartenplan')}</b></span><span class="d">${kDat(p.geaendert_am)}</span></a>`).join('');
 const bewKachel = k => { const o = TOOLK[k.id]; return !o || !o.bew ? leerT('Lädt …') : o.fehler ? leerT('Die Gesuche konnten nicht geladen werden.') : o.bew.map(b => `<a class="kkz" href="bewilligungen-live-v1.html?gesuch=${b.id}" title="${escHtml(b.bauvorhaben || 'Baugesuch')}"><span class="t">${escHtml(b.bauvorhaben || 'Baugesuch')}</span><span class="d">${BEW_STAND[b.status] || ''}</span></a>`).join('') || leerT('Kein Baugesuch.'); };
 // Notiz am Kontakt: speichert beim Tippen; beim Neuzeichnen (Kacheln laden nach) bleiben Text und Schreibmarke
-const NOTIZ_T = {}, notizDarf = () => MIT_ADR && KG.darf('offerten', 'kunden', 'bearbeiten') !== 'K';
-const notizHtml = k => notizDarf() ? `<textarea class="knotiz" data-knotiz="${k.id}" rows="1" maxlength="4000" placeholder="Notiz" aria-label="Notiz zum Kontakt" ${MA_PW}>${escHtml(k.notiz || '')}</textarea>` : k.notiz ? `<div class="knotiz" style="white-space:pre-wrap">${escHtml(k.notiz)}</div>` : '';
-async function notizSpeichern(id){ clearTimeout(NOTIZ_T[id]); delete NOTIZ_T[id]; const k = KUNDEN.find(x => x.id === id); if(!k) return; const w = (k.notiz || '').trim() || null;
-  const { data, error } = await sb.from('kunde').update({ notiz: w }).eq('id', id).select('id'); if(error || !data?.length) showToast('Notiz nicht gespeichert: ' + (error ? friendlyError(error) : 'keine Berechtigung'), true); }
-document.addEventListener('input', e => { const id = e.target.dataset?.knotiz; if(!id) return; const k = KUNDEN.find(x => x.id === id); if(!k) return; k.notiz = e.target.value; clearTimeout(NOTIZ_T[id]); NOTIZ_T[id] = setTimeout(() => notizSpeichern(id), 900); });
+const NOTIZ_T = {}, notizVon = id => KUNDEN.find(x => x.id === id) || LIEF.find(x => x.id === id), notizDarf = k => k.art === 'lief' ? IST_BUERO : MIT_ADR && KG.darf('offerten', 'kunden', 'bearbeiten') !== 'K';
+const notizHtml = k => notizDarf(k) ? `<textarea class="knotiz" data-knotiz="${k.id}" rows="1" maxlength="4000" placeholder="Notiz" aria-label="Notiz zum Kontakt" ${MA_PW}>${escHtml(k.notiz || '')}</textarea>` : k.notiz ? `<div class="knotiz" style="white-space:pre-wrap">${escHtml(k.notiz)}</div>` : '';
+async function notizSpeichern(id){ clearTimeout(NOTIZ_T[id]); delete NOTIZ_T[id]; const k = notizVon(id); if(!k) return; const w = (k.notiz || '').trim();
+  // Lieferant: leer bleibt '' (nicht null), sonst käme die ältere Notiz aus unserer Lieferantenliste wieder
+  const { data, error } = k.art === 'lief' ? await sb.rpc('lieferant_notiz_setzen', { p_easybill: k.eb?.easybill_id ?? null, p_lieferant: k.liste?.id ?? null, p_notiz: w }).then(r => ({ data: r.data ? [1] : [], error: r.error }))
+    : await sb.from('kunde').update({ notiz: w || null }).eq('id', id).select('id'); if(error || !data?.length) showToast('Notiz nicht gespeichert: ' + (error ? friendlyError(error) : 'keine Berechtigung'), true); }
+document.addEventListener('input', e => { const id = e.target.dataset?.knotiz; if(!id) return; const k = notizVon(id); if(!k) return; k.notiz = e.target.value; clearTimeout(NOTIZ_T[id]); NOTIZ_T[id] = setTimeout(() => notizSpeichern(id), 900); });
 document.addEventListener('focusout', e => { const id = e.target.dataset?.knotiz; if(id && NOTIZ_T[id]) notizSpeichern(id); });
 addEventListener('pagehide', () => Object.keys(NOTIZ_T).forEach(notizSpeichern));
 { const zeichne = renderKundenTable; renderKundenTable = function(){ const a = document.activeElement, id = a?.dataset?.knotiz, von = a?.selectionStart, bis = a?.selectionEnd; zeichne();
