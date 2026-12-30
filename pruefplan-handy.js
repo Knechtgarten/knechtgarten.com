@@ -19,7 +19,7 @@ function leseRuecken(p){ const e = $('seite'); if(e.hidden || !wahl || innerWidt
 function leseTeil(w){ const n = netto[w.id], h = Math.round(hoeheFl(w, w.t || mitte(w))), g = NEI[w.id] ? Math.hypot(...NEI[w.id].g) : 0, z = (t, v) => `<div class="zeile"><span>${esc(t)}</span><em>${v}</em></div>`;
   let s = `<h2>${esc(w.n)}</h2><p>${w.lin ? `${laenge(w.lin).toFixed(1)} m lang, ${w.d} cm dick, ${mauerText(w)}` : ART[w.a][0] === w.n || w.a === 'bau' ? m2(n) : `${esc(ART[w.a][0])}, ${m2(n)}`}</p>`;
   if(w.tritte) s += z('Anzahl Tritte', w.tritte) + trText(w); else if(!w.lin && w.a !== 'bau' && w.a !== 'rasen') s += z('Höhe über ±0' + (g > .05 ? ', in der Mitte' : ''), hz(h) + ' m') + (g > .05 ? z('Gefälle', g.toFixed(1) + ' %') : ''); else if(w.a === 'rasen' && sicht === 'raum' && R3.punkt) s += z('Höhe an dieser Stelle', hz(Math.round(hoeheFl(w, R3.punkt))) + ' m');
-  const M = masse(w); return s + (M.length ? '<h3>Masse in Metern</h3>' + M.map(m => z(m.n, mm(m.v))).join('') : ''); }
+  if(maVon(w)) s += `<p>${esc(maText(w))}</p>`; const M = masse(w); return s + (M.length ? '<h3>Masse in Metern</h3>' + M.map(m => z(m.n, mm(m.v))).join('') : ''); }
 
 // ===== Fotos zwischen Handy und PC abgleichen =====
 const fotoIn = (l, f) => { const i = l.findIndex(x => x.id === f.id); if(i < 0) l.push(f); else l[i] = f; };
