@@ -1,5 +1,5 @@
-// Pläne «Kundenbild» (Versuch, 2026-12-30): 3D-Ansicht + Materialfotos → fotorealistisches Bild mit Google (Nano Banana 3). Nur Administrator.
-// { bild: JPEG base64 der 3D-Ansicht, farbplan?: gleiche Ansicht mit einer Farbe pro Material, teile: [{ material_id, groesse, wo, farbe?, mass? }], masse?: [Text], hinweis?, format?, modell? } → { bild: JPEG base64 }
+// Pläne «Kundenbild» (Knopf «Foto», seit 2026-12-30): 3D-Ansicht + Materialfotos → fotorealistisches Bild mit Google (Nano Banana 3). Nur Administrator.
+// { bild: JPEG base64 der 3D-Ansicht, farbplan?: gleiche Ansicht mit einer Farbe pro Material, teile: [{ material_id, groesse, wo, farbe?, mass? }], masse?: [Text], hinweis?, format?, modell? } oder { bild, foto, korrektur, format? } → { bild: JPEG base64 }
 // An Google gehen nur die 3D-Ansicht, die Hauptfotos der Materialien und der Text. Keine Kundennamen, keine Adressen; Fotos «Nur intern» nie.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { encodeBase64 } from 'jsr:@std/encoding/base64';
@@ -19,8 +19,10 @@ Deno.serve(async (req) => {
   let b: any; try { b = await req.json(); } catch { return json({ error: 'Ungültige Anfrage.' }, 400); }
   if (typeof b?.bild !== 'string' || b.bild.length > 6_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b.bild)) return json({ error: 'Die 3D-Ansicht fehlt.' }, 400);
 
+  const b64 = (v: unknown, n: number) => typeof v === 'string' && v.length > 0 && v.length < n && /^[A-Za-z0-9+/=]+$/.test(v) ? v : null;
+
   try {
-    const teile = (Array.isArray(b.teile) ? b.teile : []).slice(0, 40), ids = [...new Set(teile.map((t: any) => String(t.material_id)))].slice(0, 8), text = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').slice(0, n);
+    const teile = (Array.isArray(b.teile) ? b.teile : []).slice(0, 40), ids = [...new Set(teile.filter((t: any) => t.material_id).map((t: any) => String(t.material_id)))].slice(0, 8), text = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').slice(0, n);
     const { data: mats, error } = ids.length ? await sb.from('material').select('id,name,gruppe,details,fotos').in('id', ids) : { data: [], error: null }; if (error) throw error;
     const farbplan = typeof b.farbplan === 'string' && b.farbplan.length < 6_000_000 && /^[A-Za-z0-9+/=]+$/.test(b.farbplan) ? b.farbplan : null;
     const input: any[] = [{ type: 'image', mime_type: 'image/jpeg', data: b.bild }], zeilen: string[] = []; if (farbplan) input.push({ type: 'image', mime_type: 'image/jpeg', data: farbplan });
@@ -30,8 +32,11 @@ Deno.serve(async (req) => {
       const art = m.gruppe === 'mauer' ? 'WALL. Natural stones of clearly different lengths and heights, laid by hand, irregular courses, uneven faces, joints and edges like in the photo. Never a regular brick grid.' : m.gruppe === 'kies' ? 'GRAVEL. Loose fine stones. One continuous, completely irregular surface with subtle natural variation in tone. No tiling, no repeating patches, no bands. From this distance single stones are barely visible.' : `PAVING. ${m.details?.muster ? 'Laying pattern: ' + text(m.details.muster, 60) + '. ' : ''}Keep every joint line of image 1 exactly where it is: each outlined rectangle is one slab. Do not merge, enlarge or add slabs. Narrow joints.`;
       zeilen.push(`- «${text(m.name, 80).replace(/^TEST\s+/, '')}»: ${art}${nr ? ` Colour, surface and character from the photo in image ${nr}.` : ''}\n${teile.filter((t: any) => t.material_id === m.id).map((t: any) => `  · ${farbplan && t.farbe ? `the ${text(t.farbe, 20)} area in image 2: ` : ''}${text(t.wo, 200)}${t.groesse ? `, stone size ${text(t.groesse, 40)}` : ''}${t.mass ? `, ${text(t.mass, 200)}` : ''}`).join('\n')}`);
     }
+    for (const t of teile) if (!t.material_id) zeilen.push(`- ${farbplan && t.farbe ? `the ${text(t.farbe, 20)} area in image 2: ` : ''}${text(t.wo, 200)}${t.mass ? `, ${text(t.mass, 200)}` : ''}`);
     const masse = (Array.isArray(b.masse) ? b.masse : []).slice(0, 40).map((x: unknown) => '- ' + text(x, 200)).join('\n');
-    input.push({ type: 'text', text: `Turn image 1 into a photograph of the finished garden, as a professional garden photographer would take it in Switzerland. Image 1 is a true-to-scale 3D model of the design. It is the only source for geometry.
+    const korrektur = text(b.korrektur, 600), foto = korrektur ? b64(b.foto, 12_000_000) : null; if (korrektur && !foto) return json({ error: 'Das Foto für die Änderung fehlt.' }, 400);
+    if (korrektur) input.splice(0, input.length, { type: 'image', mime_type: 'image/jpeg', data: foto }, { type: 'image', mime_type: 'image/jpeg', data: b.bild }, { type: 'text', text: `Image 1 is a photo of a garden. Image 2 is the true-to-scale 3D model it was made from; it defines geometry, position and size of everything. Edit image 1 and change only this (wish in German): "${korrektur}"\n\nEverything else in image 1 stays exactly the same: framing, light, materials, plants and objects. If the wish concerns shape, position or size, follow image 2. The result is a realistic photo without text or lines.` });
+    else input.push({ type: 'text', text: `Turn image 1 into a photograph of the finished garden, as a professional garden photographer would take it in Switzerland. Image 1 is a true-to-scale 3D model of the design. It is the only source for geometry.
 
 GEOMETRY, must stay identical to image 1: camera position, lens, framing, every edge and outline, position, height and size of all surfaces, walls, steps, buildings, plants and furniture. If you laid the photo over image 1, all edges would match.
 
@@ -41,7 +46,7 @@ ${zeilen.join('\n') || '- none defined'}
 TRUE SIZES, use them to get the scale of textures right:
 ${masse || '- see image 1'}
 
-Plain areas in image 1 are placeholders without texture. Give them real surfaces at the right scale. Green ground is dense mown lawn with natural variation. Grey or white building blocks are a plain house with light render, without inventing windows or doors. Low-poly trees and shrubs become real ones with the same height, crown width and trunk position.
+Plain areas in image 1 are placeholders without texture. Give them real surfaces at the right scale. Green ground is dense mown lawn with natural variation. Grey or white building blocks are a plain house with light render, without inventing windows or doors. Brown vertical faces at the outer border of the model are only the cut edge of the terrain: let the ground continue there naturally into the meadow, following the slope. Brown vertical sides directly under raised surfaces are simple plain edges. Low-poly trees and shrubs become real ones with the same height, crown width and trunk position.
 
 DO NOT ADD anything that is not in image 1: no edging or kerbs, no extra plants or shrubs, no paths, no decoration, no lit fire, no people, no text, no dimension lines. The empty background becomes a calm, slightly blurred meadow and sky, nothing else.
 
@@ -54,6 +59,6 @@ LIGHT: soft natural daylight, shadows in the same direction as in image 1, reali
     if (!r.ok) { console.error('kundenbild', r.status, JSON.stringify(a).slice(0, 1500)); return json({ error: `Google hat das Bild abgelehnt (${r.status}): ${String(a?.error?.message || '').slice(0, 300)}` }, 502); }
     const aus = (a.steps || []).flatMap((s: any) => s.content || []).filter((c: any) => c.type === 'image' && c.data).pop() || a.output_image;
     if (!aus?.data) { console.error('kundenbild ohne Bild', JSON.stringify(a).slice(0, 1500)); return json({ error: 'Google hat kein Bild zurückgegeben.' }, 502); }
-    return json({ bild: aus.data, mime: aus.mime_type || 'image/jpeg', verbrauch: a.usage || null, fotos: input.length - 2 - (farbplan ? 1 : 0) });
+    return json({ bild: aus.data, mime: aus.mime_type || 'image/jpeg', fotos: Math.max(0, input.length - 2 - (farbplan ? 1 : 0)) });
   } catch (e) { console.error('kundenbild', e); return json({ error: e instanceof Error && e.name === 'TimeoutError' ? 'Google hat zu lange gebraucht.' : 'Das Bild konnte nicht erstellt werden.' }, 500); }
 });

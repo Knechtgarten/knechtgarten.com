@@ -7,9 +7,9 @@ const TOPF = 'pruef-plan', DATEI = new Map(), ZIELN = 900000;
 const lager = { async rein(n, b){ if(!window.PRUEF_TEST){ const { error } = await sb.storage.from(TOPF).upload(n, b, { contentType: b.type || 'application/octet-stream' }); if(error) throw error; } DATEI.set(n, b); },
   async raus(n){ if(DATEI.has(n)) return DATEI.get(n); const { data, error } = await sb.storage.from(TOPF).download(n); if(error) throw error; DATEI.set(n, data); return data; },
   async weg(l){ l.forEach(n => DATEI.delete(n)); if(!window.PRUEF_TEST && l.length){ const { error } = await sb.storage.from(TOPF).remove(l); if(error) throw error; } } };
-const dateienVon = z => [...(z.wolken || []).map(w => w.datei), ...(z.fotos || []).flatMap(f => [f.datei, f.datei.replace('.jpg', '-k.jpg')])];
+const dateienVon = z => [...(z.wolken || []).map(w => w.datei), ...(z.fotos || []).flatMap(f => [f.datei, f.datei.replace('.jpg', '-k.jpg')]), ...(z.bilder || []).flatMap(b => ['.jpg', '-k.jpg', '-3d.jpg'].map(e => b.datei.replace('.jpg', e)))];
 // Dateien, die kein anderer Plan mehr braucht (ein neuer Plan aus einer Skizze übernimmt den Bestand)
-async function dateienWeg(l, ohne){ if(!l.length) return; const { data, error } = window.PRUEF_TEST ? { data: [] } : await sb.from('pruef_plan').select('id,wolken:daten->wolken,fotos:daten->fotos'); if(error) throw error; const noch = new Set((data || []).filter(p => p.id !== ohne).flatMap(dateienVon)); await lager.weg(l.filter(n => !noch.has(n))); }
+async function dateienWeg(l, ohne){ if(!l.length) return; const { data, error } = window.PRUEF_TEST ? { data: [] } : await sb.from('pruef_plan').select('id,wolken:daten->wolken,fotos:daten->fotos,bilder:daten->bilder'); if(error) throw error; const noch = new Set((data || []).filter(p => p.id !== ohne).flatMap(dateienVon)); await lager.weg(l.filter(n => !noch.has(n))); }
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const vonLv = (e, n) => { const [a, b, c, d, f, g] = G.zuLv, k = a * f - b * d, x = e - c, y = n - g; return [(x * f - y * b) / k, (a * y - d * x) / k]; };
 function dateiWahl(arten, mehrere, fn, kamera){ const i = document.createElement('input'); i.type = 'file'; if(kamera) i.capture = 'environment'; i.accept = arten; i.multiple = !!mehrere; i.onchange = () => i.files.length && fn([...i.files]); i.click(); }
