@@ -8,7 +8,7 @@ Gesamtüberblick (Tools, Anbindungen, Datenbank, Neustart auf neuem PC): `docs/K
 ## Pflicht in jeder Seite (`<head>`, direkt nach `<meta charset>`)
 ```html
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=184"></script>
+<script src="/kg-stil.js?v=185"></script>
 ```
 - `kg-pw-schutz.js`: hält Passwort-Manager (Dashlane …) von allen Feldern ausser dem Login fern.
 - `kg-stil.js`: gemeinsame Icons und Knopfstil (siehe unten).
