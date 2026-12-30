@@ -1,6 +1,6 @@
 /* ============================================================================
    kg-plan.js – gemeinsamer Zeichen-Baustein für Pläne (SVG, Meter)
-   Zuerst für den Pool-Konfigurator (Grundriss, Schnitt), später Grundlage fürs CAD
+   Zuerst für den Pool-Konfigurator (Grundriss, Schnitt)
    (Situationsplan, Masskette, Schnitt). Alles in Metern, gezeichnet wird in SVG-Einheiten.
      const m = KGP.massstab(breiteM, hoeheM, W, H, { rand: 60, oben: 10 })  → { s, ox, oy, X(m), Y(m) }
      KGP.text(x, y, 'Länge', { fs, c, a, w, rot })      Text (rot = senkrecht)

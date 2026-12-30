@@ -264,20 +264,6 @@
     },
     // Tool meldet: andere Offerte geöffnet usw.
     async neu(){ ST = {}; REDO = []; schritte = []; grenze = 0; START = new Date(Date.now() - 1000).toISOString(); sel = null; await eigeneLaden(); if(offen) await listeLaden(); },
-    // Nur Zurück/Vorwärts im Speicher des Tools (z. B. CAD): opt = { zurueck(), vor(), stand: () => ({ z: Text|null, v: Text|null }) }
-    lokal(opt){
-      if(!document.getElementById('kgv-css')){ const st = document.createElement('style'); st.id = 'kgv-css'; st.textContent = css; document.head.appendChild(st); }
-      let b = null;
-      const zeichne = () => { if(!b) return; const s = opt.stand() || {}; const z = b.querySelector('[data-v="z"]'), v = b.querySelector('[data-v="v"]');
-        z.disabled = !s.z; z.title = s.z ? 'Rückgängig: ' + s.z + ' (Ctrl+Z)' : 'Nichts rückgängig zu machen'; v.disabled = !s.v; v.title = s.v ? 'Wiederholen: ' + s.v + ' (Ctrl+Y)' : 'Nichts zu wiederholen'; };
-      const bau = () => { const tw = document.querySelector('header.app .kg-tw'); if(!tw) return false;
-        b = document.createElement('div'); b.className = 'kgv-knoepfe';
-        b.innerHTML = `<button type="button" data-v="z" aria-label="Rückgängig">${ic('schrittZurueck', 18)}</button><button type="button" data-v="v" aria-label="Wiederholen">${ic('schrittVor', 18)}</button>`;
-        b.addEventListener('click', e => { const x = e.target.closest('button'); if(!x) return; x.dataset.v === 'z' ? opt.zurueck() : opt.vor(); zeichne(); });
-        tw.parentNode.insertBefore(b, tw); zeichne(); return true; };
-      let n = 0; const warte = () => { if(!bau() && n++ < 40) setTimeout(warte, 250); }; warte();
-      return { aktualisieren: zeichne };
-    },
     aktualisieren: () => eigeneLaden(),
     offen: () => offen
   };

@@ -23,8 +23,7 @@
       S('easybill', 'Export nach Easybill', 'Offerte als Angebot übertragen'),
       S('projekte', 'Projekte führen', 'Projekte anlegen, ändern, abschliessen, dazu Projekt-Einstellungen') ] },
     { k: 'pool', n: 'Pool-Konfigurator', icon: 'pool', bereiche: [] },
-    { k: 'bew', n: 'Pläne & Bewilligungen', icon: 'bew', bereiche: [] },
-    { k: 'cad', n: 'CAD', icon: 'cad', bereiche: [] },
+    { k: 'bew', n: 'Bewilligung', icon: 'bew', bereiche: [] },
     { k: 'pend', n: 'Pendenzen', icon: 'pend', bereiche: [
       J('buero', 'Gemeinsame Boards', 'Büro-Board, Poolboard … (wer Mitglied ist)', ['anzeigen']),
       B('offerten', 'Offerten-Board', 'Eigene = nur «Meine Offerten»', ['anzeigen']),
@@ -75,6 +74,6 @@
   ];
   // Was am Handy mehr als Ansehen erlaubt ist (zusätzlich braucht es das normale Recht); gilt auch für Administratoren
   KG.rechteHandy = [['offerten', 'Offerten ändern', 'Aus = am Handy nur ansehen'], ['kontakte', 'Kontakte ändern', 'Knopf «Kontakt bearbeiten» in den Handy-Kontakten'],
-    ['wissen', 'Nachschlagewerk ändern', 'Aus = am Handy nur ansehen'], ['pool', 'Pool-Konfigurator öffnen', 'Braucht auch «Tool sichtbar»'], ['cad', 'CAD öffnen', 'Braucht auch «Tool sichtbar»']];
+    ['wissen', 'Nachschlagewerk ändern', 'Aus = am Handy nur ansehen'], ['pool', 'Pool-Konfigurator öffnen', 'Braucht auch «Tool sichtbar»']];
   KG.rechteStufen = [['K', 'Keine'], ['E', 'Eigene'], ['G', 'Gruppe'], ['A', 'Alle']];
 })();
