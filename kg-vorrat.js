@@ -34,9 +34,9 @@
 .kgv-bar .btn.pr{background:#fff;color:#323E4E;} .kgv-bar .btn.gh{border:1px solid rgba(255,255,255,.4);color:#fff;}
 .kgv-bar .btn.lade{opacity:.6;pointer-events:none;}
 .kgv-bar .x{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:rgba(255,255,255,.8);} .kgv-bar .x:hover{background:rgba(255,255,255,.14);color:#fff;}
-.kgv-bar .hint{font-size:11.5px;color:rgba(255,255,255,.65);}
+.kgv-bar .hint{font-size:12px;color:rgba(255,255,255,.65);}
 .kgv-bar .frage{font-weight:600;}
-.kgv-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#323E4E;color:#fff;padding:10px 16px;border-radius:8px;font-size:13.5px;z-index:10060;box-shadow:0 8px 24px rgba(0,0,0,.2);font-family:-apple-system,"Segoe UI",Arial,sans-serif;}
+.kgv-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#323E4E;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;z-index:10060;box-shadow:0 8px 24px rgba(0,0,0,.2);font-family:-apple-system,"Segoe UI",Arial,sans-serif;}
 .kgv-toast.f{background:#B4655F;}`;
     document.head.appendChild(st);
   }

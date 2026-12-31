@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   const KG = window.KG = window.KG || {};
-  const ZEIT_JS = '/kg-zeit.js?v=27';
+  const ZEIT_JS = '/kg-zeit.js?v=28';
   let S = null;
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ic = (n, s) => (KG.icon ? KG.icon(n, s || 14) : '');
@@ -37,29 +37,29 @@
 #kgZk .zk-lk{all:unset;cursor:pointer;font-size:13px;color:#323E4E}
 #kgZk .zk-lk:hover{text-decoration:underline}
 #kgZk .zk-lk[disabled]{color:#B6BDC6;cursor:default;text-decoration:none}
-#kgZk .zk-muted{color:#6B7280}
+#kgZk .zk-muted{color:#5F6670}
 #kgZk table{border-collapse:collapse;width:100%;table-layout:fixed}
-#kgZk th{font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:5px 8px;border-bottom:1px solid #DDE2E8;background:#F5F7F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#kgZk th{font-size:11px;font-weight:600;color:#5F6670;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:5px 8px;border-bottom:1px solid #DDE2E8;background:#F5F7F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #kgZk td{font-size:12px;padding:1px 8px;border-bottom:1px solid #EEF1F4;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:18px;line-height:16px}
 #kgZk td.ak{padding:0 4px;text-overflow:clip;text-align:right}
 #kgZk .r{text-align:right;font-variant-numeric:tabular-nums}
-#kgZk tr.we td{background:#F5F7F9;color:#8B9097}
+#kgZk tr.we td{background:#F5F7F9;color:#5F6670}
 #kgZk tr.fehlt td{background:#FBEDEA}
 #kgZk tr.pruef td{background:#FBF6E4}
 #kgZk tr.ed td{background:#EEF5FB}
-#kgZk tr.sec td{background:#F5F7F9;font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em}
-#kgZk td input,#kgZk td select,#kgZk .zk-box input,#kgZk .zk-box select{font:inherit;font-size:12.5px;border:1px solid #C5CCD5;border-radius:5px;padding:2px 5px;box-sizing:border-box;color:#323E4E;background:#fff}
+#kgZk tr.sec td{background:#F5F7F9;font-size:11px;font-weight:600;color:#5F6670;text-transform:uppercase;letter-spacing:.04em}
+#kgZk td input,#kgZk td select,#kgZk .zk-box input,#kgZk .zk-box select{font:inherit;font-size:13px;border:1px solid #C5CCD5;border-radius:5px;padding:2px 5px;box-sizing:border-box;color:#323E4E;background:#fff}
 #kgZk .zk-akt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #kgZk .zk-auf{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;background:#F5F7F9;border:1px solid #DDE2E8;border-radius:8px;padding:8px 12px;font-size:13px}
 #kgZk tr.tf td,#kgZk tr.kf td{overflow:visible;white-space:normal;padding:10px 8px;border-top:1px solid #C3D7E8;border-bottom:1px solid #C3D7E8}
-#kgZk .tfz{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap} #kgZk .tfz label,#kgZk .tfs{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#6B7280}
-#kgZk .tfz input,#kgZk .tfz select{height:30px;font-size:13px;padding:2px 7px} #kgZk .tft{font-size:13px;min-width:74px;align-self:center} #kgZk .tft small{display:block;font-weight:400;color:#6B7280;max-width:150px}
+#kgZk .tfz{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap} #kgZk .tfz label,#kgZk .tfs{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#5F6670}
+#kgZk .tfz input,#kgZk .tfz select{height:30px;font-size:13px;padding:2px 7px} #kgZk .tft{font-size:13px;min-width:74px;align-self:center} #kgZk .tft small{display:block;font-weight:400;color:#5F6670;max-width:150px}
 #kgZk .tfn{flex:1 1 160px} #kgZk .tfn input{width:100%} #kgZk .tfs b{font-size:14px;color:#323E4E;height:30px;line-height:30px;min-width:96px;font-variant-numeric:tabular-nums} #kgZk .tfk{display:flex;gap:8px;align-items:center;height:30px}
 #kgZk .flag{font-size:11px;font-weight:600}
-#kgZk .zk-ib{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;border:1px solid #DDE2E8;display:inline-flex;align-items:center;justify-content:center;color:#8B9097;box-sizing:border-box;background:#fff}
+#kgZk .zk-ib{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;border:1px solid #DDE2E8;display:inline-flex;align-items:center;justify-content:center;color:#5F6670;box-sizing:border-box;background:#fff}
 #kgZk .zk-ib:hover{color:#323E4E;border-color:#8B9097}
 #kgZk .zk-ib.danger:hover{color:#C0392B;border-color:#C0392B}
-#kgZk .zk-ib.hell{color:#C3CAD1;border-color:#E8EBEF} #kgZk tr:hover .zk-ib.hell{color:#8B9097;border-color:#DDE2E8} #kgZk .zk-ib.hell:hover{color:#323E4E;border-color:#8B9097} #kgZk .zk-ib.voll{color:#323E4E;border-color:#8B9097}
+#kgZk .zk-ib.hell{color:#C3CAD1;border-color:#E8EBEF} #kgZk tr:hover .zk-ib.hell{color:#5F6670;border-color:#DDE2E8} #kgZk .zk-ib.hell:hover{color:#323E4E;border-color:#8B9097} #kgZk .zk-ib.voll{color:#323E4E;border-color:#8B9097}
 #kgZk tr .zk-hov{visibility:hidden}
 #kgZk tr:hover .zk-hov,#kgZk tr.ed .zk-hov{visibility:visible}
 @media (hover:none){#kgZk tr .zk-hov{visibility:visible}}
@@ -68,23 +68,23 @@
 #kgZk .zk-btn.add{background:#fff;color:#323E4E;border:1px dashed #8B9097;font-weight:600;padding:5px 12px}
 #kgZk .zk-btn.add:hover{border-style:solid;background:#F5F7F9}
 #kgZk .zk-btn[disabled]{opacity:.5;cursor:default}
-#kgZk .zk-fuss{margin-top:auto;position:sticky;bottom:-16px;background:#fff;padding-bottom:12px;z-index:2;border-top:1px solid #DDE2E8;padding-top:10px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:#6B7280}
+#kgZk .zk-fuss{margin-top:auto;position:sticky;bottom:-16px;background:#fff;padding-bottom:12px;z-index:2;border-top:1px solid #DDE2E8;padding-top:10px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:#5F6670}
 #kgZk .zk-fuss b{color:#323E4E}
 #kgZk .chip{font-size:12px;border-radius:999px;padding:2px 10px;font-weight:600;white-space:nowrap}
-#kgZk .chip.ok{background:#E4F1E7;color:#2F6B3E} #kgZk .chip.blau{background:#D6E7F4;color:#323E4E} #kgZk .chip.rot{background:#FBEDEA;color:#B0452F} #kgZk .chip.grau{background:#F5F7F9;color:#8B9097}
+#kgZk .chip.ok{background:#E4F1E7;color:#2F6B3E} #kgZk .chip.blau{background:#D6E7F4;color:#323E4E} #kgZk .chip.rot{background:#FBEDEA;color:#B0452F} #kgZk .chip.grau{background:#F5F7F9;color:#5F6670}
 #kgZk .zk-box{border:1px solid #DDE2E8;border-radius:10px;overflow:hidden}
 #kgZk .zk-bk{display:flex;align-items:center;gap:14px;background:#D6E7F4;padding:9px 14px;border-bottom:1px solid #C3D7E8;flex-wrap:wrap}
 #kgZk .zk-sw{display:inline-flex;align-items:center;gap:7px}#kgZk .zk-sel,#kgZk .zk-dat{font:inherit;font-size:13px;padding:3px 6px;border:1px solid #C3D7E8;border-radius:6px;background:#fff;color:#323E4E}#kgZk .zk-fix{display:inline-flex;align-items:center;gap:5px;color:#323E4E;font-size:14px}
-#kgZk .zk-bk h3{margin:0;font-size:15px;font-weight:700}
+#kgZk .zk-bk h3{margin:0;font-size:16px;font-weight:700}
 #kgZk .zk-bf{padding:8px 14px}
 #kgZk .vn{display:inline-flex;border:1px solid #DDE2E8;border-radius:5px;overflow:hidden;vertical-align:middle}
-#kgZk .vn button{all:unset;cursor:pointer;font-size:10.5px;padding:1px 5px;color:#C5CCD5;background:#fff}
+#kgZk .vn button{all:unset;cursor:pointer;font-size:11px;padding:1px 5px;color:#C5CCD5;background:#fff}
 #kgZk .vn button.on{background:#EEF1F4;color:#323E4E;font-weight:500}
 #kgZk .vn button:hover{color:#323E4E}
 #kgZk .fw{display:inline-block;width:58px;text-align:left}
-#kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:14px;gap:5px;font-size:11.5px;color:#6B7280}
+#kgZk .tg{display:inline-flex;align-items:center;gap:3px;margin-right:14px;gap:5px;font-size:12px;color:#5F6670}
 #kgZk tr.kl{cursor:pointer} #kgZk tr.kl td{height:26px} #kgZk tr.kl:hover td,#kgZk tr.kl:focus-visible td{background:#EEF5FB} #kgZk tr.kl:focus{outline:none}
-#kgZk .jahr{display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #EEF1F4;font-size:13.5px;cursor:pointer}
+#kgZk .jahr{display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #EEF1F4;font-size:14px;cursor:pointer}
 #kgZk .jahr:hover{background:#FAFBFC}
 #kgZk .zk-mod{position:fixed;inset:0;background:rgba(35,43,53,.35);display:flex;align-items:center;justify-content:center;z-index:5}
 #kgZk .zk-modin{background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(35,43,53,.3);padding:18px 22px;width:min(520px,94vw)}
@@ -150,7 +150,7 @@
   async function jahrDialog(y){ const Z = window.KGZeit, { D } = await jahrDaten(y), P = jahrPruef(D, S.id, y), d = document.getElementById('kgZk'); if(!d) return;
     const m = document.createElement('div'); m.className = 'zk-mod';
     m.innerHTML = `<div class="zk-modin"><h3 style="margin:0 0 10px;font-size:16px">${y} abschliessen · ${esc(S.namen.get(S.id) || '')}</h3>
-      <div style="display:grid;grid-template-columns:auto auto;gap:4px 18px;font-size:13.5px;margin-bottom:10px"><span class="zk-muted">Saldo 31.12.</span><b>${hh(P.saldo, true) || '0 Std.'}</b>
+      <div style="display:grid;grid-template-columns:auto auto;gap:4px 18px;font-size:14px;margin-bottom:10px"><span class="zk-muted">Saldo 31.12.</span><b>${hh(P.saldo, true) || '0 Std.'}</b>
         <span class="zk-muted">Ferien-Rest</span><b style="${P.ferienHoch ? 'color:#B0452F' : ''}">${Z.tg(P.ferien)} T${P.ferienHoch ? ` <span style="font-weight:500">(über ${Z.tg(P.gF)} T – Ferien einplanen)</span>` : ''}</b></div>
       ${P.offen.length ? `<div style="color:#B0452F;font-size:13px;margin-bottom:10px">Noch nicht visiert: <b>${monKurz(P.offen)}</b>. Zuerst alle Monate visieren lassen, dann abschliessen.</div>` : ''}
       ${!P.offen.length && P.fehlt ? `<div style="color:#9A6B00;font-size:13px;margin-bottom:10px">${P.fehlt} Arbeitstag${P.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
@@ -185,7 +185,7 @@
     const m = document.createElement('div'); m.className = 'zk-mod';
     m.innerHTML = `<div class="zk-modin" style="width:min(560px,94vw)"><h3 style="margin:0 0 10px;font-size:16px">Austritt ${Z.datum(aus)} abschliessen · ${esc(S.namen.get(S.id) || '')}</h3>${(S.schl || []).length ? `<div class="chip rot" style="display:inline-block;margin-bottom:10px">Schlüssel noch nicht zurück: ${esc(S.schl.join(', '))}</div>` : ''}
       ${P.offen.length ? `<div style="color:#B0452F;font-size:13px;margin-bottom:12px">Noch nicht visiert: <b>${monKurz(P.offen)}</b>. Zuerst alle Monate bis zum Austritt visieren lassen (der Austrittsmonat geht ab dem Tag nach dem Austritt).</div>`
-      : `<div style="display:grid;grid-template-columns:150px 110px 1fr;gap:8px 12px;align-items:center;font-size:13.5px;margin-bottom:12px">
+      : `<div style="display:grid;grid-template-columns:150px 110px 1fr;gap:8px 12px;align-items:center;font-size:14px;margin-bottom:12px">
         <span class="zk-muted">Überzeit am Austritt</span><b>${hh(P.saldo, true) || '0 Std.'}</b><span>${wahl('a_ueber', P.saldo)}</span>
         <span class="zk-muted">Ferien am Austritt</span><b>${P.ferien > 0 ? '+' : ''}${Z.tg(P.ferien)} T</b><span>${wahl('a_fer', P.ferien)}</span></div>
       <div class="zk-muted" style="font-size:12px;margin-bottom:12px">Gebucht wird je eine Korrektur, danach stehen beide auf 0. Auszahlung oder Abzug in der Lohnabrechnung machst du wie gewohnt. Das Austrittsdatum ist danach fest; ${esc(vorname())} bestätigt im Tool mit «Stimmt so».</div>`}
@@ -206,7 +206,7 @@
     const rows = ms.map(m => { const M = Z.monat(D, S.id, V, +m.slice(0, 4), +m.slice(5, 7) - 1); return `<tr><td>${Z.MON[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}</td><td>${hh(M.soll)}</td><td>${hh(M.ist)}</td><td>${M.gut ? hh(M.gut) : ''}</td><td>${M.korr ? hh(M.korr, true) : ''}</td><td>${hh(M.diff + M.korr, true) || '0 Std.'}</td><td>${hh(M.saldo1, true) || '0 Std.'}</td><td>${Z.tg(M.ferien1)} T</td></tr>`; }).join('');
     const w = t => ART[t] || '–';
     return `<!DOCTYPE html><html lang="de-CH"><head><meta charset="UTF-8"><title>Austritt – ${esc(Z.name(b))}</title><style>@page{size:A4 portrait;margin:16mm 14mm}body{font:10.5pt/1.4 Arial,Helvetica,sans-serif;color:#323E4E;margin:0}h1{font-size:16pt;font-weight:600;margin:0 0 2px}
-.kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #323E4E;padding-bottom:6px;margin-bottom:12px}.kopf small{color:#8B9097}table{width:100%;border-collapse:collapse;font-size:9.5pt}th{text-align:right;font-weight:600;color:#8B9097;border-bottom:1px solid #C9CED4;padding:4px}
+.kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #323E4E;padding-bottom:6px;margin-bottom:12px}.kopf small{color:#5F6670}table{width:100%;border-collapse:collapse;font-size:9.5pt}th{text-align:right;font-weight:600;color:#5F6670;border-bottom:1px solid #C9CED4;padding:4px}
 th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px solid #EEF1F4;text-align:right}.box{margin-top:16px;background:#F5F7F9;border-radius:6px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:4px 28px}.box div{display:flex;justify-content:space-between}
 .unt{margin-top:28px;display:grid;grid-template-columns:1fr 1fr;gap:30px;font-size:9.5pt}.unt div{border-top:1px solid #323E4E;padding-top:4px}</style></head><body>
 <div class="kopf"><div><h1>Austritt ${Z.datum(aus)}</h1><b>${esc(b.name_dokumente || Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
@@ -227,9 +227,9 @@ th:first-child,td:first-child{text-align:left}td{padding:4px;border-bottom:1px s
 
   // ---------- Kopf ----------
   function kopf(){ const Z = window.KGZeit, i = S.liste.indexOf(S.id), st = S.V ? Z.stand(S.V, Z.heute()) : null;
-    const mon = !S.V ? '' : S.tab === 'monat' ? `<div style="display:flex;align-items:center;gap:6px"><button type="button" class="zk-rund" data-zkm="-1" aria-label="Vormonat">‹</button><b style="font-size:15px;min-width:130px;text-align:center">${Z.MON[+S.monat.slice(5, 7) - 1]} ${S.monat.slice(0, 4)}</b><button type="button" class="zk-rund" data-zkm="1" aria-label="Nächster Monat">›</button><button type="button" class="zk-rund" data-zka="druck" title="Monatskarte drucken / PDF" aria-label="Monatskarte drucken" style="margin-left:6px">${ic('drucken', 14)}</button></div>`
+    const mon = !S.V ? '' : S.tab === 'monat' ? `<div style="display:flex;align-items:center;gap:6px"><button type="button" class="zk-rund" data-zkm="-1" aria-label="Vormonat">‹</button><b style="font-size:16px;min-width:130px;text-align:center">${Z.MON[+S.monat.slice(5, 7) - 1]} ${S.monat.slice(0, 4)}</b><button type="button" class="zk-rund" data-zkm="1" aria-label="Nächster Monat">›</button><button type="button" class="zk-rund" data-zka="druck" title="Monatskarte drucken / PDF" aria-label="Monatskarte drucken" style="margin-left:6px">${ic('drucken', 14)}</button></div>`
       : `<span style="font-size:13px" class="zk-muted">Saldo heute <b style="color:#323E4E">${S.V.anker.datum ? hh(st.saldo, true) || '0 Std.' : '–'}</b> · Ferien <b style="color:#323E4E">${Z.tg(st.ferien)} T</b></span>`;
-    return `<div class="zk-k">${S.tab === 'monat' ? `<button type="button" class="zk-btn gh" style="padding:5px 12px" data-zkt="konto" title="Übersicht mit allen Monaten">‹ Zeitkonto</button>` : ''}<h2>${esc(S.namen.get(S.id) || '')}</h2><span class="zk-muted" style="font-size:15px;margin-left:-6px">${S.tab === 'monat' ? 'Monatskarte' : 'Zeitkonto'}</span>${mon}
+    return `<div class="zk-k">${S.tab === 'monat' ? `<button type="button" class="zk-btn gh" style="padding:5px 12px" data-zkt="konto" title="Übersicht mit allen Monaten">‹ Zeitkonto</button>` : ''}<h2>${esc(S.namen.get(S.id) || '')}</h2><span class="zk-muted" style="font-size:16px;margin-left:-6px">${S.tab === 'monat' ? 'Monatskarte' : 'Zeitkonto'}</span>${mon}
       <div style="flex:1"></div>${S.liste.length > 1 ? `<button type="button" class="zk-lk" data-zkp="-1" ${i <= 0 ? 'disabled' : ''}>‹ Vorherige Person</button><button type="button" class="zk-lk" data-zkp="1" ${i < 0 || i >= S.liste.length - 1 ? 'disabled' : ''}>Nächste Person ›</button>` : ''}
       <button type="button" class="zk-rund" data-zkzu aria-label="Schliessen" title="Schliessen (Esc)">${ic('x', 14)}</button></div>`; }
 

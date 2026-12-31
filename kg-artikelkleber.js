@@ -58,7 +58,7 @@
     if (!document.getElementById('kga-css')) { const st = document.createElement('style'); st.id = 'kga-css'; st.textContent = CSS + `
       .kga-sch{position:fixed;inset:0;background:rgba(35,43,53,.4);z-index:300;display:flex;align-items:flex-start;justify-content:center;padding:60px 16px 16px;overflow:auto;}
       .kga{background:#fff;border-radius:12px;width:min(640px,100%);box-shadow:0 18px 50px rgba(20,28,38,.3);padding:18px;display:flex;flex-direction:column;gap:12px;color:#232B35;font-size:13px;}
-      .kga h3{margin:0;font-size:16px;color:#323E4E;} .kga .hin{color:#6B7079;font-size:12px;}
+      .kga h3{margin:0;font-size:16px;color:#323E4E;} .kga .hin{color:#5F6670;font-size:12px;}
       .kga .reihe{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;} .kga label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#4C5C70;font-weight:600;}
       .kga input,.kga select{height:32px;border:1px solid #D5DBE1;border-radius:7px;padding:0 8px;font:inherit;font-size:13px;}
       .kga .vor{background:#F5F7F9;border-radius:10px;padding:12px;overflow-x:auto;} .kga .vor .ak{box-shadow:0 0 0 1px #D5DBE1;border-radius:1.5mm;}
@@ -85,7 +85,7 @@
         <div class="kg-seg" role="group" aria-label="Grösse">${Object.entries(GR).map(([k, mm]) => `<button type="button" data-g="${k}" class="${k === g ? 'on' : ''}">${k} · ${mm} mm</button>`).join('')}</div>
         <div class="vor">${html(a0, g, liefName)}</div>
         <div class="reihe"><label>Anzahl${artikel.length > 1 ? ' pro Artikel' : ''}<input type="number" min="1" max="50" id="kgaAnz" value="${anzahl}" style="width:90px"></label>
-          ${artikel.length === 1 ? `<label style="flex:1;min-width:220px">Sicherheitsdatenblatt von Produkt <span style="font-weight:400;color:#8B9097">optional</span><select id="kgaSdb"><option value="">– keines –</option>${produkte.map(p => `<option value="${p.id}"${p.id === artikel[0].wissen_eintrag_id ? ' selected' : ''}>${esc(p.titel)}</option>`).join('')}</select></label>` : ''}</div>
+          ${artikel.length === 1 ? `<label style="flex:1;min-width:220px">Sicherheitsdatenblatt von Produkt <span style="font-weight:400;color:#5F6670">optional</span><select id="kgaSdb"><option value="">– keines –</option>${produkte.map(p => `<option value="${p.id}"${p.id === artikel[0].wissen_eintrag_id ? ' selected' : ''}>${esc(p.titel)}</option>`).join('')}</select></label>` : ''}</div>
         <div class="hin">P-touch-Band 36 mm, beim Drucken den P-touch wählen, Grösse 100 %. Der QR öffnet ohne Anmeldung den Artikel${artikel.length === 1 ? ' und, falls gewählt, das Sicherheitsdatenblatt' : ''}.${bestellHin}</div>
         <div class="kn"><button type="button" class="btn kga-ab" data-zu>Abbrechen</button><button type="button" class="btn" data-druck>Drucken${artikel.length > 1 ? ` (${artikel.length * anzahl} Kleber)` : ''}</button></div></div>`;
     };

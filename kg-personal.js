@@ -20,7 +20,7 @@
 #kgPs .ps-kopf{display:flex;align-items:center;gap:12px;border-bottom:1px solid #DDE2E8;padding-bottom:10px}
 #kgPs h2{margin:0;font-size:19px;font-weight:600}
 #kgPs table{border-collapse:collapse;width:100%}
-#kgPs th{font-size:10.5px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.04em;text-align:right;padding:6px 6px;border-bottom:1px solid #DDE2E8;background:#F5F7F9;white-space:nowrap}
+#kgPs th{font-size:11px;font-weight:600;color:#5F6670;text-transform:uppercase;letter-spacing:.04em;text-align:right;padding:6px 6px;border-bottom:1px solid #DDE2E8;background:#F5F7F9;white-space:nowrap}
 #kgPs th:first-child,#kgPs th.l{text-align:left}
 #kgPs td{padding:3px 6px;border-bottom:1px solid #EEF1F4;font-size:13px;text-align:right}
 #kgPs td:first-child,#kgPs td.l{text-align:left}
@@ -29,17 +29,17 @@
 #kgPs input.n{width:56px;text-align:right} #kgPs input.d{width:140px} #kgPs input.t{width:100%}
 #kgPs tr.tot td{font-weight:700;border-top:2px solid #323E4E;border-bottom:none;padding:7px 12px}
 #kgPs tr.tot td:first-child{padding-left:12px}
-#kgPs .ps-leer{color:#8B9097;font-size:13px;padding:14px 4px}
+#kgPs .ps-leer{color:#5F6670;font-size:13px;padding:14px 4px}
 #kgPs .ps-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#323E4E;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;z-index:9}
 #kgPs .ps-toast.err{background:#B0452F}
 .ps-mod{position:fixed;inset:0;background:rgba(35,43,53,.35);display:flex;align-items:center;justify-content:center;z-index:1300}
 .ps-modin{background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(35,43,53,.3);padding:18px 22px;width:min(460px,94vw)}
 .ps-schl{display:flex;flex-direction:column;gap:4px;margin-top:4px}
 .ps-schl .ps-z{display:grid;grid-template-columns:minmax(0,1fr) 118px 118px auto 24px;gap:6px;align-items:center}
-.ps-schl .ps-h{font-size:11px;color:#8B9097}
+.ps-schl .ps-h{font-size:11px;color:#5F6670}
 .ps-schl input{font:inherit;font-size:13px;padding:5px 7px;border:1px solid #DDE2E8;border-radius:6px;min-width:0;box-sizing:border-box;width:100%}
 .ps-chip{font-size:11px;font-weight:600;border-radius:9px;padding:2px 8px;white-space:nowrap}
-.ps-chip.ok{background:#E4F1E7;color:#2F6B3E} .ps-chip.wart{background:#D6E7F4;color:#323E4E} .ps-chip.grau{background:#F5F7F9;color:#8B9097}`;
+.ps-chip.ok{background:#E4F1E7;color:#2F6B3E} .ps-chip.wart{background:#D6E7F4;color:#323E4E} .ps-chip.grau{background:#F5F7F9;color:#5F6670}`;
     document.head.appendChild(st); }
 
   // ---------- Kleider & Material ----------
