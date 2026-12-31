@@ -146,3 +146,8 @@ Regeln: Sicherungstabellen (`create table … as`) sofort mit RLS. Personendaten
 7. In Claude Code den Projektordner öffnen und sagen: «Lies `docs/KNECHT-TOOL-AUFBAU.md` und deine Notizen.» Danach ist das Wissen wieder da.
 
 Was **nicht** verloren geht, auch ohne diese Schritte: Code (GitHub + Drive), Datenbank und Funktionen (Supabase), Webseite (Hostinger). Was nur auf dem PC liegt: Claudes Notizen (darum die tägliche Sicherung) und die Chatverläufe (Sicherung vom 27.12.2026 unter `Claude-Wissen/Chatverlaeufe/`, Zurückspielen siehe `LIESMICH.md` dort).
+
+## Temporäre und Schnupperlernende (Stand 31.12.2026)
+- DB-Funktion `ist_extern()` = Gruppe `temp` oder `schnupper`. Zusätzliche (restriktive) RLS-Regeln `…_nicht_extern` sperren für sie Kunden, Lieferanten, Easybill, Offerten-Nebentabellen, Dokumente, fremde Fotos und Pendenzen. Easybill-Funktionen prüfen es mit `_shared/nicht-extern.ts`.
+- Name und Adresse kommen über `kunde_adressen()` (Schnupperlernende nur eigene Baustellen). Im Code immer `(await KG.kundeLesen(sb)).select(…)`, wenn eine Seite auch für Temporäre ist; `KG.istExtern()` = eingeschränkte Ansicht. Neue Tabelle mit Kundendaten → dieselbe Regel ergänzen.
+- Führerausweis: `benutzer.fahrausweis_b/_be`, Scans im privaten Speicher `ausweise/<benutzer-id>/` (nur Büro und Administrator). PC: Kachel «Adresse & Kontakt», Handy: Kontakte › Mitarbeiter. Übersicht in den Auswertungen der Mitarbeitenden.
