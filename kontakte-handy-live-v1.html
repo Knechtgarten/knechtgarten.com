@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=186"></script>
+<script src="/kg-stil.js?v=187"></script>
 <title>Kontakte – Knechtgarten</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#323E4E">
@@ -91,6 +91,10 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 .gab{all:unset;cursor:pointer;text-align:center;min-height:42px;color:var(--primary);font-weight:600;}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));background:#323E4E;color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;z-index:120;max-width:90%;}
 .toast.err{background:#7A2638;}
+.fah input{width:24px;height:24px;accent-color:var(--primary);flex:none;}
+.fas{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 14px;}
+.fan{all:unset;cursor:pointer;box-sizing:border-box;min-height:96px;border:1.5px dashed #B9C3CD;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:14px;color:var(--primary);text-align:center;} .fan svg.i,.fab svg.i{width:22px;height:22px;}
+.fab img{width:100%;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;} .fab div{display:flex;align-items:center;font-size:13px;} .fab span{flex:1;} .fab button{all:unset;cursor:pointer;width:38px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--primary);}
 </style>
 </head>
 <body>
@@ -101,7 +105,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 <div id="app" class="hidden">
   <div class="kopf" id="kopf"><b>Kontakte</b>
     <label class="such"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" id="q" placeholder="Name, Ort, Telefon …" aria-label="Kontakte durchsuchen" autocomplete="off" data-lpignore="true" data-1p-ignore="true"></label>
-    <div class="seg" role="group" aria-label="Art"><button type="button" class="on" data-art="kunden">Kunden</button><button type="button" data-art="lief">Lieferanten</button></div>
+    <div class="seg" role="group" aria-label="Art"><button type="button" class="on" data-art="kunden">Kunden</button><button type="button" data-art="lief">Lieferanten</button><button type="button" class="hidden" data-art="ma">Mitarbeiter</button></div>
   </div>
   <div class="liste" id="liste"><div class="leer">Lädt …</div></div>
   <div class="az" id="az"></div>
@@ -129,7 +133,7 @@ const IC = {
 };
 const toast = (t, err) => { const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
 
-let KUNDEN = [], LIEF = [], ART = 'kunden', OFFENE = {};
+let KUNDEN = [], LIEF = [], MITARB = [], ART = 'kunden', OFFENE = {};
 const nameVon = k => k.firma || [k.vorname, k.nachname].filter(Boolean).join(' ') || k.name || '(unbenannt)';
 const sortName = k => [k.firma && /^\s*(c\/o|p\.\s?a\.|z\.\s?h\.?)\s/i.test(k.nachname || '') ? '' : k.nachname, k.firma, k.name].map(s => String(s || '').replace(/^[^0-9A-Za-zÄÖÜäöüÉéÈè]+/, '').trim()).find(Boolean) || '';
 const kd = k => (k.kontaktdaten && typeof k.kontaktdaten === 'object') ? k.kontaktdaten : {};
@@ -152,24 +156,38 @@ $('loginBtn').onclick = async () => { $('loginStatus').textContent = 'Melde an �
 
 async function alleZeilen(q){ const out = []; for(let von = 0; ; von += 1000){ const { data, error } = await q().range(von, von + 999); if(error || !data) break; out.push(...data); if(data.length < 1000) break; } return out; }
 async function laden(){
-  const [k, el, li, pz] = await Promise.all([
+  await KG.ladeRechte();
+  if(KG.istExtern()){   // Temporäre: nur Name, Adresse, Navigation
+    document.querySelector('.kopf .seg').remove(); $('q').placeholder = 'Name, Ort …';
+    document.documentElement.style.setProperty('--kopf', $('kopf').offsetHeight + 'px');
+    const ku = await KG.kundeLesen(sb); KUNDEN = (await alleZeilen(() => ku.select('id,name,firma,vorname,nachname,strasse,plz,ort,geo_lat,geo_lon').order('name').order('id'))).map(x => ({ ...x, kontaktdaten: null, notiz: null, art: 'kunde' }));
+    return zeichne(); }
+  const [k, el, li, pz, ma, pp] = await Promise.all([
     alleZeilen(() => sb.from('kunde').select('id,name,firma,vorname,nachname,strasse,plz,ort,kontaktdaten,notiz,geo_lat,geo_lon').order('name')),
     alleZeilen(() => sb.from('easybill_lieferant').select('easybill_id,name,firma,vorname,nachname,strasse,plz,ort,kontaktdaten,archiviert,lieferant_id,notiz')),
     alleZeilen(() => sb.from('lieferant').select('id,name,firma,strasse,plz,ort,kontaktdaten,archiviert_am,notiz')),
-    alleZeilen(() => sb.from('pendenz').select('kunde_id').eq('erledigt', false).not('kunde_id', 'is', null))
+    alleZeilen(() => sb.from('pendenz').select('kunde_id').eq('erledigt', false).not('kunde_id', 'is', null)),
+    // Mitarbeitende: die Datenbank gibt nur Büro und Administrator alle Zeilen, sonst nur die eigene (dann kein Reiter)
+    alleZeilen(() => sb.from('benutzer').select('id,anzeigename,name_dokumente,email,mail_dokumente,strasse,plz_ort,telefon,notfallkontakt,ist_platzhalter,aktiv,archiviert_am,fahrausweis_b,fahrausweis_be')),
+    alleZeilen(() => sb.from('planer_person').select('benutzer_id,aktiv,archiviert_am').not('benutzer_id', 'is', null))
   ]);
   KUNDEN = k.map(x => ({ ...x, art: 'kunde' }));
   const verbunden = new Set(el.map(e => e.lieferant_id).filter(Boolean));
   LIEF = el.filter(e => !e.archiviert).map(e => ({ ...e, notiz: e.notiz ?? li.find(l => l.id === e.lieferant_id)?.notiz, id: 'eb' + e.easybill_id, art: 'lief' }))
     .concat(li.filter(l => !verbunden.has(l.id) && !l.archiviert_am).map(l => ({ ...l, id: 'li' + l.id, art: 'lief' })));
+  const archiv = b => { const l = pp.filter(p => p.benutzer_id === b.id); return l.length ? l.every(p => p.aktiv === false || p.archiviert_am) : !!b.archiviert_am || b.aktiv === false; };
+  MITARB = ma.length > 1 ? ma.filter(b => !archiv(b)).map(b => { const m = b.mail_dokumente || (b.ist_platzhalter ? '' : b.email);
+    return { ...b, id: 'ma' + b.id, uid: b.id, art: 'ma', name: (b.name_dokumente || '').trim() || b.anzeigename || b.email, ort: b.plz_ort, notiz: null, kontaktdaten: { telefone: b.telefon ? [{ art: 'mobil_privat', nummer: b.telefon }] : [], emails: m ? [m] : [] } }; }) : [];
+  if(MITARB.length) document.querySelector('.seg [data-art="ma"]').classList.remove('hidden');
   OFFENE = {}; pz.forEach(p => OFFENE[p.kunde_id] = (OFFENE[p.kunde_id] || 0) + 1);
   zeichne();
 }
 
+const quelleVon = () => ART === 'kunden' ? KUNDEN : ART === 'ma' ? MITARB : LIEF;
 // Liste: gefiltert, alphabetisch mit Buchstaben-Zwischentiteln; rechts A–Z zum Springen
 function zeichne(){
   const q = $('q').value.trim().toLowerCase(), w = q.split(/\s+/).filter(Boolean);
-  const quelle = ART === 'kunden' ? KUNDEN : LIEF;
+  const quelle = quelleVon();
   const l = quelle.filter(k => !w.length || (() => { const t = [nameVon(k), k.name, k.nachname, k.strasse, k.plz, k.ort, ...telVon(k).map(x => x[1]), ...mailVon(k)].join(' ').toLowerCase(); const tk = t.replace(/[\s.\-]/g, ''); return tk.includes(q.replace(/[\s.\-]/g, '')) || w.every(x => t.includes(x) || nur(t).includes(nur(x)) && nur(x).length > 3); })())
     .sort((a, b) => sortName(a).localeCompare(sortName(b), 'de'));
   if(!l.length){ $('liste').innerHTML = `<div class="leer">${q ? 'Nichts gefunden.' : 'Keine Kontakte.'}</div>`; $('az').innerHTML = ''; return; }
@@ -193,9 +211,14 @@ $('liste').addEventListener('click', e => { const b = e.target.closest('[data-id
 // Karte: grosse Knöpfe, darunter Telefonnummern, Mails, Adresse, offene Pendenzen
 async function zeigeKarte(id){
   await KG.ladeRechte(); const aendern = KG.handyDarf('kontakte') && KG.darf('offerten', 'kunden', 'bearbeiten') !== 'K';   // Schalter in Einstellungen › Handy
-  const k = (ART === 'kunden' ? KUNDEN : LIEF).find(x => String(x.id) === String(id)); if(!k) return;
+  const k = quelleVon().find(x => String(x.id) === String(id)); if(!k) return;
   const tel = telVon(k), mails = mailVon(k), adr = adrVon(k), nav = k.geo_lat ? `${k.geo_lat},${k.geo_lon}` : adr;
   const mobil = KG.telHandy(kd(k), k.firma);
+  if(KG.istExtern()){
+    $('karte').innerHTML = `<div class="khead"><button type="button" data-zu>${IC.zurueck}Kontakte</button><h1>${esc(nameVon(k))}</h1></div>
+      <div class="block"><h2>Adresse</h2>${adr ? `<a class="zeile" style="text-decoration:none;color:inherit" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(nav)}" target="_blank" rel="noopener"><div class="w"><span>${esc(adr)}</span></div><span class="r" aria-label="Navigation">${IC.nav}</span></a>` : '<div class="zeile"><div class="w"><small>Keine Adresse erfasst.</small></div></div>'}</div>`;
+    $('karte').classList.remove('hidden'); $('karte').scrollTop = 0; history.pushState({ karte: id }, '');
+    $('karte').querySelector('[data-zu]').onclick = () => history.back(); return; }
   $('karte').innerHTML = `<div class="khead"><button type="button" data-zu>${IC.zurueck}Kontakte</button><h1>${esc(nameVon(k))}</h1>${adr ? `<div class="adr">${esc(adr)}</div>` : ''}</div>
     <div class="aktion${k.art === 'kunde' ? ' f5' : ''}">
       <a href="${tel[0] ? 'tel:' + nur(tel[0][1]) : '#'}" class="${tel.length ? '' : 'aus'}">${IC.tel}Anrufen</a>
@@ -207,6 +230,8 @@ async function zeigeKarte(id){
     ${mails.length ? `<div class="block"><h2>E-Mail</h2>${mails.map(m => `<div class="zeile"><div class="w"><span>${esc(m)}</span></div><a class="r" href="mailto:${esc(m)}" aria-label="Mail schreiben">${IC.mail}</a></div>`).join('')}</div>` : ''}
     ${adr ? `<div class="block"><h2>Adresse</h2><div class="zeile"><div class="w"><span>${esc(adr)}</span></div><a class="r" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(nav)}" target="_blank" rel="noopener" aria-label="Navigation">${IC.nav}</a></div></div>` : ''}
     ${k.notiz ? `<div class="block"><h2>Notiz</h2><div class="zeile"><div class="w"><span style="white-space:pre-wrap">${esc(k.notiz)}</span></div></div></div>` : ''}
+    ${k.art === 'ma' && k.notfallkontakt ? `<div class="block"><h2>Notfallkontakt</h2><div class="zeile"><div class="w"><span>${esc(k.notfallkontakt)}</span></div></div></div>` : ''}
+    ${k.art === 'ma' ? '<div class="block" id="kfa"></div>' : ''}
     ${k.art === 'kunde' && aendern ? `<div class="block"><a class="zeile" style="text-decoration:none;color:var(--primary)" href="tool-d-kunden-live-v1.html?voll=1&kunde=${k.id}"><div class="w"><span>Kontakt bearbeiten</span></div></a></div>` : ''}
     ${k.art === 'kunde' ? `<div class="block" id="kplan"><h2>Pläne</h2><div class="zeile"><div class="w"><small>Lädt …</small></div></div></div>` : ''}
     ${k.art === 'kunde' ? `<div class="block" id="kpend"><h2>Offene Pendenzen${OFFENE[k.id] ? ' · ' + OFFENE[k.id] : ''}</h2>${OFFENE[k.id] ? '<div class="zeile"><div class="w"><small>Lädt …</small></div></div>' : '<div class="zeile"><div class="w"><small>Keine offenen Pendenzen.</small></div></div>'}</div>` : ''}`;
@@ -214,11 +239,37 @@ async function zeigeKarte(id){
   $('karte').querySelector('[data-zu]').onclick = () => history.back();
   const ob = $('karte').querySelector('[data-ordner]'); if(ob) ob.onclick = () => ordner(k);
   const fb = $('karte').querySelector('[data-fotos]'); if(fb) fb.onclick = () => galOeffnen(k);
+  if(k.art === 'ma') ausweis(k);
   if(k.art === 'kunde') plaene(k);
   if(k.art === 'kunde' && OFFENE[k.id]){
     const { data } = await sb.from('pendenz').select('titel,zeit').eq('kunde_id', k.id).eq('erledigt', false).order('zeit').limit(20);
     const el = $('kpend'); if(el) el.innerHTML = `<h2>Offene Pendenzen · ${OFFENE[k.id]}</h2>` + (data || []).map(p => `<div class="zeile"><div class="w"><span>${esc(p.titel)}</span></div></div>`).join('');
   }
+}
+// Führerausweis: Häkchen + Vorder- und Rückseite mit der Handykamera; privater Speicher «ausweise» (nur Büro und Administrator), gleich wie am PC
+const FASEITEN = [['1-vorne.jpg', 'Vorderseite'], ['2-hinten.jpg', 'Rückseite']];
+async function ausweis(k){
+  const el = $('kfa'); if(!el) return; const S = sb.storage.from('ausweise');
+  const { data, error } = await S.list(k.uid, { limit: 20 }); if($('kfa') !== el) return;
+  const l = (data || []).filter(f => f.id), url = {};
+  if(l.length) ((await S.createSignedUrls(l.map(f => `${k.uid}/${f.name}`), 3600)).data || []).forEach((u, i) => url[l[i].name] = u.signedUrl);
+  if($('kfa') !== el) return;
+  const mehr = l.filter(f => !FASEITEN.some(s => s[0] === f.name));   // am PC hochgeladen
+  el.innerHTML = `<h2>Führerausweis</h2>${[['fahrausweis_b', 'Auto bis 3,5 t (B)'], ['fahrausweis_be', 'Anhänger (BE)']].map(([f, t]) => `<label class="zeile fah"><div class="w"><span>${t}</span></div><input type="checkbox" data-fah="${f}"${k[f] ? ' checked' : ''}></label>`).join('')}
+    <div class="fas">${FASEITEN.map(([n, t]) => url[n] ? `<div class="fab"><a href="${esc(url[n])}" target="_blank" rel="noopener"><img src="${esc(url[n])}" alt="${t}"></a><div><span>${t}</span><button type="button" data-fascan="${n}" aria-label="${t} neu scannen">${IC.cam}</button><button type="button" data-faweg="${n}" aria-label="${t} löschen">${IC.trash}</button></div></div>`
+      : `<button type="button" class="fan" data-fascan="${n}">${IC.cam}${t} scannen</button>`).join('')}</div>
+    ${mehr.map(f => `<a class="zeile" style="text-decoration:none;color:inherit" href="${esc(url[f.name] || '#')}" target="_blank" rel="noopener"><div class="w"><span>${/pdf$/.test(f.name) ? 'PDF' : 'Bild'} ansehen</span></div></a>`).join('')}${error ? '<div class="zeile"><div class="w"><small>Scans konnten nicht geladen werden.</small></div></div>' : ''}`;
+  el.querySelectorAll('[data-fah]').forEach(c => c.onchange = async () => { const { error } = await sb.from('benutzer').update({ [c.dataset.fah]: c.checked }).eq('id', k.uid);
+    if(error){ c.checked = !c.checked; return toast(error.message, true); } k[c.dataset.fah] = c.checked; toast('Gespeichert.'); });
+  el.querySelectorAll('[data-fascan]').forEach(b => b.onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'environment';
+    i.onchange = async () => { const f = i.files[0]; if(!f) return; toast('Wird gespeichert …');
+      const bild = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => null); if(!bild) return toast('Das Bild ist nicht lesbar.', true);
+      const s = Math.min(1, 1600 / Math.max(bild.width, bild.height)), c = document.createElement('canvas'); c.width = Math.round(bild.width * s); c.height = Math.round(bild.height * s); c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)), { error } = await S.upload(`${k.uid}/${b.dataset.fascan}`, blob, { contentType: 'image/jpeg', upsert: true });
+      if(error) return toast(error.message, true); toast('Scan gespeichert.'); ausweis(k); };
+    i.click(); });
+  el.querySelectorAll('[data-faweg]').forEach(b => b.onclick = async () => { if(!confirm(`Diesen Scan vom Führerausweis von ${k.name} löschen?`)) return;
+    const { error } = await S.remove([`${k.uid}/${b.dataset.faweg}`]); if(error) return toast(error.message, true); toast('Scan gelöscht.'); ausweis(k); });
 }
 // Pläne nur ansehen (2026-12-17): PDF und Bilder aus «03-Pläne» im Kundenordner + Baugesuch, ohne eigene Google-Verbindung
 async function plaene(k){
