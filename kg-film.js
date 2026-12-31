@@ -114,6 +114,10 @@
       /* Nie das echte Mikrofon, kein Service Worker: film.sprich = Text, den die Spracheingabe «hört» */
       try { Object.defineProperty(w.navigator, 'serviceWorker', { configurable: true, value: { register: async () => ({}), addEventListener(){}, ready: new Promise(() => {}) } }); } catch(e){}
       if(film.sprich) w.SpeechRecognition = w.webkitSpeechRecognition = class { start(){ const t = film.sprich.split(' '); let i = 0; this.uhr = setInterval(() => { if(++i > t.length) return clearInterval(this.uhr); this.onresult && this.onresult({ results: [[{ transcript: t.slice(0, i).join(' ') }]] }); }, 260); } stop(){ clearInterval(this.uhr); this.onend && this.onend(); } };
+      /* Nie die echte Kamera: film.kamera = Bildname (wie film.bild), daraus wird ein stehendes Videobild. Die Seite gilt dann als Handy, auch wenn man den Film am PC ansieht */
+      if(film.kamera){ const c = document.createElement('canvas'), i = new Image(); c.width = 900; c.height = 1200; i.src = film.bild(film.kamera); const x = c.getContext('2d'), uhr = setInterval(() => { if(!fr || fr.contentWindow !== w) return clearInterval(uhr); if(i.complete) x.drawImage(i, 60, 0, 360, 480, 0, 0, 900, 1200); }, 120);
+        Object.defineProperty(w.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => c.captureStream(10) } }); try { w.navigator.vibrate = () => {}; } catch(e){}
+        const mm = w.matchMedia.bind(w); w.matchMedia = q => /pointer: ?coarse/.test(q) ? { matches: true, addEventListener(){}, removeEventListener(){} } : mm(q); }
       if(film.breit){ const mm = w.matchMedia.bind(w); w.matchMedia = q => /pointer: ?coarse|hover: ?none/.test(q) ? { matches: false, addEventListener(){}, addListener(){}, removeEventListener(){} } : mm(q); }
       Object.entries(film.lager || {}).forEach(([k, v]) => merk.set(k, v));
       // Eigener kleiner Verlauf: kein Film-Schritt im Verlauf der Anleitung, «Zurück» in der Seite geht trotzdem

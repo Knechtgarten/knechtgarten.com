@@ -352,10 +352,10 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
   KG.tools = TOOLS;
   KG.toolIcons = TI;
   KG.toolIcon = (k, size = 26) => {
-    const t = TOOLS.find(x => x.k === k) || (k === 'verwaltung' || k === 'anbindung' || k === 'versand' ? { farbe: PAL.grau[3] } : {}); const hell = t.farbe === '#FFFFFF' || t.farbe === PAL.grau[3];
+    const t = TOOLS.find(x => x.k === k) || (k === 'verwaltung' || k === 'anbindung' || k === 'versand' ? { farbe: PAL.grau[3] } : k === 'foto' ? { farbe: PAL.orange[1] } : {}); const hell = t.farbe === '#FFFFFF' || t.farbe === PAL.grau[3];
     const g = Math.round(size * 0.74);
     return `<span class="kg-ti" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.26)}px;background:${t.farbe || PAL.grau[1]};color:${hell ? '#323E4E' : '#FFFFFF'}">`
-      + `<svg width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TI[k] || ''}</svg></span>`;
+      + `<svg width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TI[k] || (k === 'foto' ? P.foto : '')}</svg></span>`;   // foto: kein Haupttool, nur für den Erklärfilm
   };
 
   /* ---------------------------------------------------------------------------
