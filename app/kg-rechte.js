@@ -34,6 +34,7 @@
       B('vorrat', 'Vorrat bearbeiten', 'Einträge im Vorrat erfassen, ändern, löschen. Eigene = selbst erfasste, Gruppe = Vorrat der eigenen Planer-Gruppe. Einplanen geht mit «Planen»', ['bearbeiten'], true),
       B('abwesenheit', 'Abwesenheiten & Ferien', '', ['bearbeiten'], true),
       S('reservieren', 'Anhänger selber reservieren', 'Anhänger mit Haken «selber reservierbar»: Handy › Reservieren und im Planer, nur eigene ändern'),
+      S('adressen', 'Kundenadressen am Handy', 'Für Temporäre: Handy › Kontakte zeigt Name, Adresse und Navigation, dazu Foto. Telefon, Mail, Notizen und Dokumente bleiben gesperrt'),
       S('einstellungen', 'Planer-Einstellungen', 'Personen, Fahrzeuge, Feiertage') ] },
     { k: 'zeit', n: 'Zeit', icon: 'zeit', bereiche: [
       S('verwalten', 'Zeiten aller Mitarbeitenden', 'Tool Zeit am Computer, Kontakte › Anstellung & Zeit: Zeiten für andere erfassen, Anstellung, Startsaldo, Korrekturen, Jahresabschluss. Ohne diesen Schalter: nur die eigene Zeit (Handy)') ] },

@@ -6,6 +6,7 @@
 // alten Offerten; geschätzte Preise werden markiert. Nur eingeloggte Benutzer
 // (verify_jwt). Modell: Claude Opus 5.5, bei Ablehnung automatischer Fallback.
 // ============================================================================
+import { istExtern } from '../_shared/nicht-extern.ts';
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as XLSX from 'npm:xlsx@0.18.5';
@@ -155,6 +156,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Nur POST.' }, 405);
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return json({ error: 'ANTHROPIC_API_KEY ist serverseitig nicht gesetzt.' }, 500);
 
+  if (await istExtern(req)) return json({ error: 'Kein Zugriff.' }, 403);
   let body: any;
   try { body = await req.json(); } catch { return json({ error: 'Ungültige Anfrage.' }, 400); }
   const nachricht = String(body?.nachricht || '').trim().slice(0, 6000);

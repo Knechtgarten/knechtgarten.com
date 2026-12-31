@@ -14,6 +14,7 @@
 // Aufruf: sb.functions.invoke('pflege-easybill', { body: { aktion: 'liste', customer_id: 123, typ: 'ORDER' } })
 // ============================================================================
 
+import { istExtern } from '../_shared/nicht-extern.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const EASYBILL_BASE_URL = 'https://api.easybill.de/rest/v1';
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await sbAlsAufrufer.auth.getUser();
     if (!user) return json({ error: 'Nicht angemeldet.' }, 401);
     const { data: b } = await sbAlsAufrufer.from('benutzer').select('rolle,aktiv').eq('id', user.id).maybeSingle();
-    if (!b?.rolle || !b.aktiv) return json({ error: 'Kein Zugriff.' }, 403);
+    if (!b?.rolle || !b.aktiv || await istExtern(req)) return json({ error: 'Kein Zugriff.' }, 403);
 
     const apiKey = Deno.env.get('EASYBILL_API_KEY');
     const email = Deno.env.get('EASYBILL_EMAIL');

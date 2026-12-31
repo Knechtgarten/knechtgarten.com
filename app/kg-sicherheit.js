@@ -108,7 +108,7 @@
     const H = mit.length ? ((await sb.from('planer_einsatz').select(f + ',person:person_id(name)').in('person_id', mit).in('art', ['baustelle', 'termin']).lt('beginn', m.toISOString()).gt('ende', h.toISOString())).data || []) : [];
     const Z = E.map(x => x.art === 'hilfe' ? H.find(y => y.person_id === x.mit_person_id) : x).filter(x => x && x.kunde_id);
     const ids = [...new Set(Z.map(x => x.kunde_id))]; if(!ids.length) return [];
-    const K = {}; ((await sb.from('kunde').select('id,name,firma,strasse,plz,ort,geo_lat,geo_lon').in('id', ids)).data || []).forEach(k => K[k.id] = k);
+    const K = {}; ((await (await KG.kundeLesen(sb)).select('id,name,firma,strasse,plz,ort,geo_lat,geo_lon').in('id', ids)).data || []).forEach(k => K[k.id] = k);
     const L = []; ids.forEach(id => { const k = K[id]; if(!k) return; const adr = [k.strasse, [k.plz, k.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       if(!L.some(o => o.adr === adr)) L.push({ name: k.name || k.firma || '', adr, lat: k.geo_lat != null ? +k.geo_lat : null, lon: k.geo_lon != null ? +k.geo_lon : null }); });
     return L; }

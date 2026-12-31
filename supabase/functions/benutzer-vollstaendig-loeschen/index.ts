@@ -70,6 +70,10 @@ Deno.serve(async (req) => {
     // loeschen) - bewusst erst NACH der Admin-Pruefung oben.
     const sbAdmin = createClient(supabaseUrl, serviceRoleKey);
 
+    // Scans vom Führerausweis mitlöschen
+    const { data: scans } = await sbAdmin.storage.from('ausweise').list(id);
+    if (scans?.length) await sbAdmin.storage.from('ausweise').remove(scans.map((f) => `${id}/${f.name}`));
+
     const { error: benutzerError } = await sbAdmin.from('benutzer').delete().eq('id', id);
     if (benutzerError) return json({ error: benutzerError.message }, 500);
 

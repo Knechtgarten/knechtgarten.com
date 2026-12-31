@@ -11,6 +11,7 @@
 // abgesichert - nicht oeffentlich ohne gueltigen Supabase-Schluessel aufrufbar.
 // ============================================================================
 
+import { istExtern } from '../_shared/nicht-extern.ts';
 const EASYBILL_BASE_URL = 'https://api.easybill.de/rest/v1';
 
 const corsHeaders = {
@@ -31,6 +32,7 @@ Deno.serve(async (req) => {
   }
 
   try {
+    if (await istExtern(req)) return json({ error: 'Kein Zugriff.' }, 403);
     const { q } = await req.json().catch(() => ({ q: '' }));
     const suchtext = (q || '').trim();
     if (suchtext.length < 3) {

@@ -11,6 +11,7 @@
 //   firma, anrede, strasse, plz, ort, telefon, mobil, email } })
 // ============================================================================
 
+import { istExtern } from '../_shared/nicht-extern.ts';
 const EASYBILL_BASE_URL = 'https://api.easybill.de/rest/v1';
 
 const corsHeaders = {
@@ -28,6 +29,7 @@ const ANREDE: Record<string, number> = { herr: 1, frau: 2, firma: 3, 'herr und f
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
+    if (await istExtern(req)) return json({ error: 'Kein Zugriff.' }, 403);
     const b = await req.json().catch(() => ({}));
     const t = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
     const vorname = t(b.vorname), nachname = t(b.nachname), firma = t(b.firma);

@@ -10,6 +10,7 @@
 //   typ: 'OFFER' (Standard) oder 'ORDER' = Auftragsbestätigungen (2026-12-19, Pendenzen › Projekt › AB versendet)
 // ============================================================================
 
+import { istExtern } from '../_shared/nicht-extern.ts';
 const EASYBILL_BASE_URL = 'https://api.easybill.de/rest/v1';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,6 +21,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
+    if (await istExtern(req)) return json({ error: 'Kein Zugriff.' }, 403);
     const { easybill_id, jahre, typ } = await req.json().catch(() => ({}));
     if (!easybill_id) return json({ offerten: [] });
     const apiKey = Deno.env.get('EASYBILL_API_KEY'), email = Deno.env.get('EASYBILL_EMAIL');

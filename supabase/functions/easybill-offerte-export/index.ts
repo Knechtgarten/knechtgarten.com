@@ -42,6 +42,7 @@
 // Antwort bei Erfolg: { document_id, document_number }
 // ============================================================================
 
+import { istExtern } from '../_shared/nicht-extern.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const EASYBILL_BASE_URL = 'https://api.easybill.de/rest/v1';
@@ -182,6 +183,7 @@ Deno.serve(async (req) => {
   }
 
   try {
+    if (await istExtern(req)) return json({ error: 'Kein Zugriff.' }, 403);
     const { offerte_id, modus } = await req.json().catch(() => ({}));
     if (!offerte_id) return json({ error: 'offerte_id fehlt.' }, 400);
     if (!['neu', 'ueberschreiben', 'status'].includes(modus)) return json({ error: 'modus muss "neu", "ueberschreiben" oder "status" sein.' }, 400);

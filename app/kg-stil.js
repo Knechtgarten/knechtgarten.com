@@ -542,6 +542,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
   // Gleichzeitige Aufrufe (Leiste + Seite) warten auf dieselbe Abfrage – vorher bekam der zweite Aufruf
   // ein halb geladenes Objekt ohne Rechte zurück (Büro sah dann keine Bearbeiten-Knöpfe).
   let sichtLaden = null;
+  const EXTERN = /^(temp|schnupper)$/;
   function ladeSichtbarkeit(){
     if(sicht && sicht.rolle) return Promise.resolve(sicht);   // vor dem Anmelden nichts merken
     if(!sichtLaden){ const p = ladeSichtbarkeitJetzt().then(s => { sicht = s; if(sichtLaden === p) sichtLaden = null; return s; }); sichtLaden = p; }
@@ -566,9 +567,10 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
       // Gruppen & Rechte: ohne Gruppe (alte Konten) gilt weiter die alte Rollen-Logik
       if(ben && ben.recht_gruppe_id){
         const [{ data: gr }, { data: ein }] = await Promise.all([
-          client.from('recht_gruppe').select('ist_admin').eq('id', ben.recht_gruppe_id).maybeSingle(),
+          client.from('recht_gruppe').select('ist_admin,schluessel').eq('id', ben.recht_gruppe_id).maybeSingle(),
           client.from('recht_eintrag').select('tool_key,bereich_key,aktion,wert').eq('gruppe_id', ben.recht_gruppe_id)
         ]);
+        sicht.extern_ma = sicht.rolle !== 'admin' && EXTERN.test((gr && gr.schluessel) || '');
         sicht.rechte = { admin: !!(gr && gr.ist_admin) || sicht.rolle === 'admin',
           werte: new Map((ein || []).map(e => [e.tool_key + '|' + e.bereich_key + '|' + e.aktion, e.wert])) };
         const { data: mitgl } = await client.rpc('meine_gruppen_mitglieder');
@@ -589,6 +591,9 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
      null = keine Gruppe zugeteilt (dann alte Rollen-Logik). Administrator: immer alles.
      --------------------------------------------------------------------------- */
   KG.ladeRechte = ladeSichtbarkeit;
+  // Temporäre und Schnupperlernende: von den Kunden nur Name und Adresse. Die Tabelle «kunde» ist für sie gesperrt (RLS), kunde_adressen liefert gleiche Zeilen ohne den Rest.
+  KG.istExtern = () => !!(sicht && sicht.extern_ma);
+  KG.kundeLesen = async sb => { await ladeSichtbarkeit(); const e = KG.istExtern(); return { select: f => e ? sb.rpc('kunde_adressen').select(f) : sb.from('kunde').select(f) }; };
   KG.toolSichtbar = t => sichtbar(t, sicht || { rolle: null, module: null, extern: [] });   // für Einstellungen (Tool-Auswahl)
   KG.darf = (tool, bereich, aktion) => {
     const r = sicht && sicht.rechte; if(!r) return null;
@@ -606,8 +611,8 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     'tool-a2-allgemein-live-v1': ['offerten', 'offerten'], 'tool-a3-artikel-live-v1': ['offerten', 'offerten'],
     'tool-b-live-v1': ['offerten', 'vorlagen'], 'einstellungen-live-v1': ['offerten', 'vorlagen|einstellungen'],
     'tool-c-live-v1': ['offerten', 'artikel'],
-    'tool-d-kunden-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'kontakte-handy-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], // Adressen oder Pflege genügt
-    'fotos-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'qr-bestellung-live-v1': ['best', '_tool'],
+    'tool-d-kunden-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'kontakte-handy-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden'], ['plan', 'adressen']], // Adressen oder Pflege genügt
+    'fotos-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden'], ['plan', 'adressen']], 'qr-bestellung-live-v1': ['best', '_tool'],
     'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'zeit-personal-live-v1': ['zeit', '_tool'], 'zeit-kalender': ['zeit', 'verwalten'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', 'reservieren'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
     'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'projekte'],
     'pool-konfigurator-live-v1': ['pool', '_tool'], 'bewilligungen-live-v1': ['bew', '_tool'],
@@ -871,6 +876,7 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
     await ladeSichtbarkeit();
     const [{ data: ein }, { data: gr }] = await Promise.all([KG._sb.from('recht_eintrag').select('tool_key,bereich_key,aktion,wert').eq('gruppe_id', gruppeId),
       KG._sb.from('recht_gruppe').select('schluessel,ist_admin').eq('id', gruppeId).maybeSingle()]);
+    sicht.extern_ma = EXTERN.test((gr && gr.schluessel) || '');
     sicht.vorBuero = !!gr && (gr.ist_admin || /^buero/.test(gr.schluessel || ''));
     sicht.rechte = { admin: !!(gr && gr.ist_admin), werte: new Map((ein || []).map(e => [e.tool_key + '|' + e.bereich_key + '|' + e.aktion, e.wert])) };
     vorschau = true; await rechteAnwenden();
@@ -1267,6 +1273,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       if(seite === 'einsatzplaner-live-v1') a.className = 'akt';
       n.querySelector('[data-hl="start"]').after(a);
     }
+    if(n.querySelectorAll('[data-hl]').length < 2) n.style.display = 'none';   // Schnupperlernende: nur «Start» braucht keine Leiste
   }
   function handyLeiste(){
     if(!document.body || document.querySelector('nav.unten, .mh-tabbar, [data-kg-ohne-leiste]')) return;
