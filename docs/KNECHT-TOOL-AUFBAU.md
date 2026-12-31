@@ -56,6 +56,8 @@ Hostinger-Cache zeigt manchmal noch die alte Version → Versionsnummer im Scrip
 
 Weitere Seiten: `anleitung-live-v1.html` (Erklärfilme), `einrichten.html` (persönlicher WhatsApp-Login), `zugang.html`, `versand-live-v1.html`, QR-Zielseiten (`artikel-qr`, `maschine-qr`, `plan-qr`, `sdb-qr`).
 
+**Fotos am Handy** (`fotos-live-v1.html`): Kamera direkt offen, Kategorie Vorher · Baustelle · Fertig (Start: Büro/Admin = Vorher, alle anderen = Baustelle). Jedes Foto geht an zwei Orte: Kachel «Fotos» (`pflege_foto`) und Drive über die Function `fotos` (20-Fotos Situation vorher, 21-Fotos Bauablauf, 22-Fotos Fertiggestellt). Ohne Netz wartet es auf dem Handy. Uploads in der Kachel gehen nur in die Kachel.
+
 ### Gemeinsame Skripte (Auswahl)
 - `kg-stil.js` – Pflicht auf jeder Seite: Icons (`KG.icon`), Knöpfe, Leiste/Tool-Umschalter, Palette, Telefonliste (`KG.telefone`), Notizfeld, Testphase-Sperre.
 - `kg-pw-schutz.js` – Pflicht: hält Passwort-Manager fern.
@@ -63,7 +65,7 @@ Weitere Seiten: `anleitung-live-v1.html` (Erklärfilme), `einrichten.html` (pers
 - `kg-zeit.js`, `kg-zeitkonto.js` – Zeitregeln und Saldo.
 - `kg-platz.js`, `kg-pflege.js` – Pflege-Planung, Ziehen-Regeln im Planer.
 - `kg-kunde.js`, `kg-kundenordner.js` – Kunde/Adresse/Objekte, Drive-Kundenordner.
-- `kg-film.js`, `kg-filme.js`, `kg-filme-sprachen.js` – Erklärfilme.
+- `kg-film.js`, `kg-filme.js`, `kg-filme-sprachen.js` – Erklärfilme. Film `foto` nutzt eine Schein-Kamera (`film.kamera`), nie die echte.
 - `kg-nachfassen.js`, `kg-offertmail.js` – Mailtexte für Pendenzen.
 - `kg-verlauf.js` – Zurück/Vorwärts (Tabelle `verlauf`).
 - `kg-bewaesserung.js` – Bewässerungsplan PDF/Excel.
