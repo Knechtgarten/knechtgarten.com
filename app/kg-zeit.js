@@ -282,17 +282,17 @@
 body{font:10.5pt/1.35 Arial,Helvetica,sans-serif;color:#323E4E;margin:0}
 h1{font-size:16pt;font-weight:600;margin:0 0 2px}
 .kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #323E4E;padding-bottom:6px;margin-bottom:10px}
-.kopf small{color:#8B9097}
+.kopf small{color:#5F6670}
 table{width:100%;border-collapse:collapse;font-size:9.5pt}
-th{text-align:left;font-weight:600;color:#8B9097;border-bottom:1px solid #C9CED4;padding:3px 4px}
+th{text-align:left;font-weight:600;color:#5F6670;border-bottom:1px solid #C9CED4;padding:3px 4px}
 td{padding:2.5px 4px;border-bottom:1px solid #EEF1F4;vertical-align:top}
 .r{text-align:right;font-variant-numeric:tabular-nums}
-tr.we td{color:#8B9097;background:#F5F7F9}
+tr.we td{color:#5F6670;background:#F5F7F9}
 tr.fehlt td{color:#9A3B2E}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:4px 28px;margin-top:12px;font-size:10pt}
 .sum div{display:flex;justify-content:space-between;border-bottom:1px solid #EEF1F4;padding:2px 0}
 .sum b{font-variant-numeric:tabular-nums}
-.fuss{margin-top:18px;font-size:8pt;color:#8B9097}
+.fuss{margin-top:18px;font-size:8pt;color:#5F6670}
 </style></head><body>
 <div class="kopf"><div><h1>Monatskarte ${MON[m]} ${y}</h1><b>${esc(Z.name(b))}</b></div><small>Knecht AG Naturnahe Gärten · Badhaus 42 · 3615 Heimenschwand</small></div>
 <table><thead><tr><th>Tag</th><th>Beginn</th><th>Ende</th><th>Znüni</th><th>Mittag</th><th class="r">Ist</th><th class="r">Soll</th><th class="r">+/−</th><th>Abwesenheit · Notiz</th></tr></thead>
@@ -317,9 +317,9 @@ tr.fehlt td{color:#9A3B2E}
 body{font:10.5pt/1.4 Arial,Helvetica,sans-serif;color:#323E4E;margin:0}
 h1{font-size:16pt;font-weight:600;margin:0 0 2px}
 .kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #323E4E;padding-bottom:6px;margin-bottom:12px}
-.kopf small{color:#8B9097}
+.kopf small{color:#5F6670}
 table{width:100%;border-collapse:collapse;font-size:9.5pt}
-th{text-align:right;font-weight:600;color:#8B9097;border-bottom:1px solid #C9CED4;padding:4px}
+th{text-align:right;font-weight:600;color:#5F6670;border-bottom:1px solid #C9CED4;padding:4px}
 th:first-child,td:first-child{text-align:left}
 td{padding:4px;border-bottom:1px solid #EEF1F4;text-align:right;font-variant-numeric:tabular-nums}
 tfoot td{font-weight:600;border-top:1px solid #C9CED4}

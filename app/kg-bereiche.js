@@ -12,27 +12,27 @@
   const ZWEI_JAHRE = 2 * 365 * 864e5;
   const css = `
 .kgb{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.kgb button.kgb-c{font:inherit;font-size:12.5px;border:1px solid var(--line,#E1E5E9);background:#fff;color:var(--primary,#323E4E);border-radius:999px;padding:4px 11px 4px 5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
+.kgb button.kgb-c{font:inherit;font-size:13px;border:1px solid var(--line,#E1E5E9);background:#fff;color:var(--primary,#323E4E);border-radius:999px;padding:4px 11px 4px 5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
 .kgb button.kgb-c.kein{padding-left:11px}
 .kgb button.kgb-c.on{background:var(--primary,#323E4E);color:#fff;border-color:var(--primary,#323E4E)}
 .kgb .kgb-l{width:20px;height:20px;border-radius:50%;background:#DCE2E8;color:#323E4E;font-weight:600;font-size:11px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .kgb button.kgb-c.on .kgb-l{background:#fff}
-.kgb .kgb-plus{border-style:dashed !important;color:#8B9097 !important;padding-left:11px !important}
-.kgb .kgb-alt{border:0;background:none;font:inherit;font-size:11.5px;color:#8B9097;cursor:pointer;padding:2px 4px;text-decoration:underline}
+.kgb .kgb-plus{border-style:dashed !important;color:#5F6670 !important;padding-left:11px !important}
+.kgb .kgb-alt{border:0;background:none;font:inherit;font-size:12px;color:#5F6670;cursor:pointer;padding:2px 4px;text-decoration:underline}
 .kgb .kgb-e{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line,#E1E5E9);border-radius:999px;padding:3px 5px 3px 4px;background:#fff}
 .kgb .kgb-e.neu{border-color:var(--primary,#323E4E)}
 .kgb .kgb-e.aus{opacity:.55}
-.kgb .kgb-e input{border:0;outline:none;background:transparent;font:inherit;font-size:12.5px;width:130px;color:var(--primary,#323E4E);padding:0}
-.kgb .kgb-i{width:24px;height:24px;border-radius:50%;border:1px solid var(--line,#E1E5E9);background:#fff;color:#8B9097;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex:none}
+.kgb .kgb-e input{border:0;outline:none;background:transparent;font:inherit;font-size:13px;width:130px;color:var(--primary,#323E4E);padding:0}
+.kgb .kgb-i{width:24px;height:24px;border-radius:50%;border:1px solid var(--line,#E1E5E9);background:#fff;color:#5F6670;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex:none}
 .kgb .kgb-i:hover{color:var(--primary,#323E4E);border-color:#8B9097}
 .kgb .kgb-i.danger:hover{color:#B4655F;border-color:#B4655F}
-.kgb .kgb-t{border:1px solid var(--line,#E1E5E9);background:#fff;font:inherit;font-size:11.5px;border-radius:6px;padding:3px 8px;cursor:pointer;color:var(--primary,#323E4E)}
+.kgb .kgb-t{border:1px solid var(--line,#E1E5E9);background:#fff;font:inherit;font-size:12px;border-radius:6px;padding:3px 8px;cursor:pointer;color:var(--primary,#323E4E)}
 .kgb .kgb-t.rot{color:#B4655F;border-color:#e7c3bf}
 .kgb .kgb-frage{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--primary,#323E4E);background:#F5F7F9;border-radius:8px;padding:6px 8px;width:100%}
-.kgb-badge{width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:1px solid var(--line,#E1E5E9);background:#fff;color:var(--muted,#8B9097);font-weight:600;font-size:11.5px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.kgb-badge{width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:1px solid var(--line,#E1E5E9);background:#fff;color:var(--muted,#8B9097);font-weight:600;font-size:12px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .kgb-badge:hover{border-color:var(--primary,#323E4E);color:var(--primary,#323E4E)}
 .kgb-badge.aus{opacity:.5}
-.kgb-badge.klein{width:18px;height:18px;font-size:10.5px}`;
+.kgb-badge.klein{width:18px;height:18px;font-size:11px}`;
   const st = document.createElement('style'); st.id = 'kg-bereiche-stil'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
 
@@ -64,7 +64,7 @@
       liste.push({ ...data, n: 0, letzte: '' }); wahl(data.id);
     };
     function zeichne(){
-      if(!kundeId){ el.innerHTML = '<span style="font-size:12px;color:#8B9097">Zuerst einen Kunden wählen.</span>'; return; }
+      if(!kundeId){ el.innerHTML = '<span style="font-size:12px;color:#5F6670">Zuerst einen Kunden wählen.</span>'; return; }
       const chip = b => `<button type="button" class="kgb-c${wert === b.id ? ' on' : ''}" data-id="${b.id}" title="${esc(titel(b))}"><span class="kgb-l">${esc(b.buchstabe)}</span>${esc(b.name || 'Bereich ' + b.buchstabe)}</button>`;
       if(modus === 'edit'){
         el.innerHTML = `<div class="kgb">${liste.map(b => `<span class="kgb-e${b.ausgeblendet ? ' aus' : ''}"><span class="kgb-l">${esc(b.buchstabe)}</span><input data-ren="${b.id}" value="${esc(b.name || '')}" placeholder="Bereich ${esc(b.buchstabe)}" autocomplete="off" data-lpignore="true" data-1p-ignore="true">`

@@ -30,22 +30,22 @@
     const T = KG.bwTabellen(info.kk), ed = (info.eckdaten || []).filter(([, w]) => w !== '' && w != null);
     const st = 'font-family:Arial,Helvetica,sans-serif;color:#323E4E;', td = 'padding:6px 8px;border-bottom:1px solid #E6EAEE;vertical-align:top;';
     const bloecke = [];
-    if(ed.length) bloecke.push({ h: 30 + Math.ceil(ed.length / 4) * 42, html: `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;margin-top:18px">${ed.map(([l, w]) => `<div><div style="font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:#6B7079">${esc(l)}</div><div style="font-size:13px;margin-top:2px;white-space:pre-line">${esc(w)}</div></div>`).join('')}</div>` });
-    T.forEach(t => { const kopf = `<div style="margin-top:22px;display:flex;align-items:baseline;gap:10px"><div style="font-size:15px;font-weight:700">${esc(t.titel)}</div><div style="font-size:11px;color:#6B7079">${esc(t.stand)}</div></div>`;
-      const th = `<thead><tr style="text-align:left;color:#6B7079;font-size:10px;letter-spacing:.05em;text-transform:uppercase">${t.spalten.map(s => `<th style="padding:5px 8px;border-bottom:1px solid #C9D0D8">${esc(s)}</th>`).join('')}</tr></thead>`;
+    if(ed.length) bloecke.push({ h: 30 + Math.ceil(ed.length / 4) * 42, html: `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;margin-top:18px">${ed.map(([l, w]) => `<div><div style="font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#5F6670">${esc(l)}</div><div style="font-size:13px;margin-top:2px;white-space:pre-line">${esc(w)}</div></div>`).join('')}</div>` });
+    T.forEach(t => { const kopf = `<div style="margin-top:22px;display:flex;align-items:baseline;gap:10px"><div style="font-size:16px;font-weight:700">${esc(t.titel)}</div><div style="font-size:11px;color:#5F6670">${esc(t.stand)}</div></div>`;
+      const th = `<thead><tr style="text-align:left;color:#5F6670;font-size:11px;letter-spacing:.05em;text-transform:uppercase">${t.spalten.map(s => `<th style="padding:5px 8px;border-bottom:1px solid #C9D0D8">${esc(s)}</th>`).join('')}</tr></thead>`;
       for(let i = 0; i < t.zeilen.length; i += 16){ const z = t.zeilen.slice(i, i + 16);
         bloecke.push({ h: 70 + z.length * 29, html: `${i ? '' : kopf}<table style="width:100%;border-collapse:collapse;margin-top:${i ? 18 : 8}px;font-size:12px">${th}<tbody>${z.map(r => `<tr>${r.map((c, j) => `<td style="${td}${j === 0 ? 'font-weight:600;' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` }); } });
-    if(!T.length) bloecke.push({ h: 40, html: '<div style="margin-top:22px;font-size:13px;color:#6B7079">Noch kein Bewässerungsplan erfasst.</div>' });
+    if(!T.length) bloecke.push({ h: 40, html: '<div style="margin-top:22px;font-size:13px;color:#5F6670">Noch kein Bewässerungsplan erfasst.</div>' });
     const seiten = [[]]; let h = 0; bloecke.forEach(b => { const max = seiten.length === 1 ? 500 : 560; if(h + b.h > max && seiten[seiten.length - 1].length){ seiten.push([]); h = 0; } seiten[seiten.length - 1].push(b); h += b.h; });
     return seiten.map((s, si) => `<div class="bw-a4" style="${st}width:1123px;height:794px;box-sizing:border-box;padding:44px 56px 34px;background:#fff;display:flex;flex-direction:column">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #323E4E;padding-bottom:12px">
         <img src="logo-gruen-blau.png" alt="Knechtgarten" style="height:48px">
-        <div style="text-align:right;font-size:11px;line-height:1.5;color:#6B7079">Knechtgarten<br>Badhaus 42, 3615 Heimenschwand<br>033 453 10 20 · info@knechtgarten.ch</div></div>
+        <div style="text-align:right;font-size:11px;line-height:1.5;color:#5F6670">Knechtgarten<br>Badhaus 42, 3615 Heimenschwand<br>033 453 10 20 · info@knechtgarten.ch</div></div>
       ${si === 0 ? `<div style="margin-top:22px;font-size:24px;font-weight:700">Bewässerungsplan</div>
       <div style="margin-top:4px;font-size:14px">${esc(info.kunde?.name || '')}${info.kunde?.adresse ? ' · ' + esc(info.kunde.adresse) : ''}</div>
-      <div style="margin-top:2px;font-size:11px;color:#6B7079">Stand ${datum()}</div>` : `<div style="margin-top:18px;font-size:12px;color:#6B7079">Bewässerungsplan · ${esc(info.kunde?.name || '')} · Fortsetzung</div>`}
+      <div style="margin-top:2px;font-size:11px;color:#5F6670">Stand ${datum()}</div>` : `<div style="margin-top:18px;font-size:12px;color:#5F6670">Bewässerungsplan · ${esc(info.kunde?.name || '')} · Fortsetzung</div>`}
       ${s.map(b => b.html).join('')}
-      <div style="margin-top:auto;display:flex;justify-content:space-between;font-size:10px;color:#8B9097;border-top:1px solid #E6EAEE;padding-top:7px">
+      <div style="margin-top:auto;display:flex;justify-content:space-between;font-size:11px;color:#5F6670;border-top:1px solid #E6EAEE;padding-top:7px">
         <span>Grenzwert = Bodenfeuchte, ab der der Sensor die Bewässerung auslässt.</span><span>Seite ${si + 1} von ${seiten.length}</span></div></div>`).join('');
   }
   KG.bwHtml = seitenHtml;

@@ -151,7 +151,7 @@ tr:hover .kg-hover,tr:focus-within .kg-hover,.kg-zeile:hover .kg-hover,.kg-zeile
 /* Gemeinsame Kacheln (wie die Kacheln beim Kunden in Kontakte): farbiger Kopf mit Icon, Titel, Links rechts; Inhalt scrollt.
    KG.kacheln(html) = Raster, KG.kachel({ titel, farbe, icon, links, inhalt, klick }) = eine Kachel */
 .kg-kacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start;}
-.kg-kachel{background:#fff;border:1px solid var(--line,#E1E5E9);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;height:230px;font-size:12.5px;line-height:1.5;min-width:0;}
+.kg-kachel{background:#fff;border:1px solid var(--line,#E1E5E9);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;height:230px;font-size:13px;line-height:1.5;min-width:0;}
 .kg-kachel.frei{height:auto;}
 .kg-kachel-kopf{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;padding:6px 8px 6px 10px;min-height:34px;}
 button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:hover,a.kg-kachel-kopf:hover{filter:brightness(1.08);}
@@ -165,8 +165,8 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
 .kg-kzeile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;padding:4px 6px;border-radius:6px;color:#232B35;text-decoration:none;min-height:30px;}
 .kg-kzeile:hover{background:#F5F7F9;} div.kg-kzeile{cursor:default;} div.kg-kzeile:hover{background:none;}
 .kg-kzeile .t{flex:1;min-width:0;display:flex;flex-direction:column;} .kg-kzeile .t b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.kg-kzeile .t small{color:#8B9097;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.kg-kleer{color:#8B9097;font-size:12px;}
+.kg-kzeile .t small{color:#5F6670;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.kg-kleer{color:#5F6670;font-size:12px;}
 @media (max-width:620px){ .kg-kacheln{grid-template-columns:minmax(0,1fr);} .kg-kachel{height:auto;max-height:320px;} }`;
   const st = document.createElement('style'); st.id = 'kg-stil'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
@@ -390,7 +390,7 @@ header.app .wrap{min-height:46px;}
 .kg-tw[aria-expanded="true"] .kg-chev{transform:rotate(180deg);}
 .kg-twmenu{position:fixed;z-index:9999;width:560px;max-width:calc(100vw - 24px);box-sizing:border-box;background:#fff;color:#232B35;
   border:1px solid #E1E5E9;border-radius:12px;box-shadow:0 16px 40px rgba(35,43,53,.18);padding:14px;font-size:13px;}
-.kg-twmenu .kg-h{font-size:11px;font-weight:600;letter-spacing:.06em;color:#6B7079;text-transform:uppercase;padding:0 6px 8px;}
+.kg-twmenu .kg-h{font-size:11px;font-weight:600;letter-spacing:.06em;color:#5F6670;text-transform:uppercase;padding:0 6px 8px;}
 .kg-twmenu .kg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
 .kg-twmenu .kg-it{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none;color:#232B35;font-weight:600;}
 .kg-twmenu .kg-it:hover{background:#F5F7F9;}
@@ -401,35 +401,35 @@ header.app .wrap{min-height:46px;}
 .kg-twmenu .kg-links summary{cursor:pointer;list-style:none;} .kg-twmenu .kg-links summary::-webkit-details-marker{display:none;} .kg-twmenu .kg-links summary::after{content:" ›";} .kg-twmenu .kg-links[open] summary::after{content:" ‹";} .kg-twmenu .kg-links[open] .kg-ext{padding-bottom:6px;}
 .kg-twmenu .kg-ext a{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border:1px solid #E1E5E9;border-radius:13px;font-size:12px;color:#232B35;text-decoration:none;}
 .kg-twmenu .kg-ext a:hover{border-color:#323E4E;}
-.kg-twmenu .kg-ext svg{width:12px;height:12px;color:#6B7079;}
+.kg-twmenu .kg-ext svg{width:12px;height:12px;color:#5F6670;}
 @media (max-width:600px){.kg-twmenu .kg-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* Tool-Menü: «Meine Tools» gross (Name darunter, nicht fett, Reihenfolge per Ziehen), «Weitere Tools» klein (4 pro Zeile) */
 .kg-twmenu.kg-toolmenu{width:620px;padding:14px 16px 10px;}
 .kg-toolmenu .kg-mk{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 6px;}
 .kg-toolmenu .kg-mk .kg-h{padding:0;}
-.kg-toolmenu .kg-start{display:inline-flex;align-items:center;gap:6px;color:#323E4E;font-size:12.5px;text-decoration:none;padding:3px 8px;border-radius:7px;}
+.kg-toolmenu .kg-start{display:inline-flex;align-items:center;gap:6px;color:#323E4E;font-size:13px;text-decoration:none;padding:3px 8px;border-radius:7px;}
 .kg-toolmenu .kg-start:hover{background:#EEF3F7;} .kg-toolmenu .kg-start svg{width:15px;height:15px;}
 .kg-toolmenu .kg-meine{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px;min-height:96px;border-radius:10px;padding:2px;}
-.kg-toolmenu .kg-gr{display:flex;flex-direction:column;align-items:center;gap:7px;padding:11px 6px 9px;border-radius:10px;text-decoration:none;color:#232B35;font-weight:400;font-size:12.5px;text-align:center;line-height:1.25;position:relative;}
+.kg-toolmenu .kg-gr{display:flex;flex-direction:column;align-items:center;gap:7px;padding:11px 6px 9px;border-radius:10px;text-decoration:none;color:#232B35;font-weight:400;font-size:13px;text-align:center;line-height:1.25;position:relative;}
 .kg-toolmenu .kg-gr:hover{background:#F5F7F9;} .kg-toolmenu .kg-gr.on{background:#EEF3F7;}
 .kg-toolmenu .kg-weitere{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 6px;min-height:36px;border-radius:10px;padding:2px;}
-.kg-toolmenu .kg-kl{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;text-decoration:none;color:#232B35;font-size:12.5px;min-width:0;position:relative;}
+.kg-toolmenu .kg-kl{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;text-decoration:none;color:#232B35;font-size:13px;min-width:0;position:relative;}
 .kg-toolmenu .kg-kl:hover{background:#F5F7F9;} .kg-toolmenu .kg-kl.on{background:#EEF3F7;}
 .kg-toolmenu .kg-kl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.kg-toolmenu .kg-kl small{margin-left:auto;color:#8B9097;font-size:10.5px;font-variant-numeric:tabular-nums;}
+.kg-toolmenu .kg-kl small{margin-left:auto;color:#5F6670;font-size:11px;font-variant-numeric:tabular-nums;}
 .kg-toolmenu .kg-kl .kg-ti{flex:none;}
-.kg-toolmenu .kg-schalter{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#6B7079;cursor:pointer;user-select:none;}
+.kg-toolmenu .kg-schalter{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#5F6670;cursor:pointer;user-select:none;}
 .kg-toolmenu .kg-schalter input{appearance:none;-webkit-appearance:none;width:28px;height:16px;border-radius:8px;background:#C9CED4;position:relative;margin:0;cursor:pointer;transition:background .15s;}
 .kg-toolmenu .kg-schalter input::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s;}
 .kg-toolmenu .kg-schalter input:checked{background:#323E4E;} .kg-toolmenu .kg-schalter input:checked::after{left:14px;}
-.kg-toolmenu .kg-alle{border:0;background:none;color:#323E4E;font:600 12.5px inherit;font-family:inherit;cursor:pointer;padding:4px 8px;border-radius:6px;margin:4px 0 0 2px;}
+.kg-toolmenu .kg-alle{border:0;background:none;color:#323E4E;font:600 13px inherit;font-family:inherit;cursor:pointer;padding:4px 8px;border-radius:6px;margin:4px 0 0 2px;}
 .kg-toolmenu .kg-alle:hover{background:#EEF3F7;}
-.kg-toolmenu .kg-leer{grid-column:1/-1;color:#8B9097;font-size:12.5px;padding:12px;text-align:center;border:1px dashed #E1E5E9;border-radius:10px;}
+.kg-toolmenu .kg-leer{grid-column:1/-1;color:#5F6670;font-size:13px;padding:12px;text-align:center;border:1px dashed #E1E5E9;border-radius:10px;}
 .kg-toolmenu .kg-zieht{opacity:.35;} .kg-toolmenu .kg-ziel{outline:2px dashed #323E4E;outline-offset:-2px;background:#EEF3F7;}
 /* Beim Ziehen: beide Ablageflächen gestrichelt, die andere Fläche mit «Hier ablegen» (2026-12-08) */
 .kg-ziehmodus .kg-meine,.kg-ziehmodus .kg-weitere{outline:2px dashed #C9D2DC;outline-offset:-2px;background:#F5F7F9;}
 .kg-ziehmodus .kg-meine.kg-ziel,.kg-ziehmodus .kg-weitere.kg-ziel{outline-color:#323E4E;background:#D6E7F4;}
-.kg-ziehmodus.kg-von-meine .kg-weitere::after,.kg-ziehmodus.kg-von-weitere .kg-meine::after{content:'Hier ablegen';grid-column:1/-1;text-align:center;font-size:12.5px;font-weight:600;color:#4C5C70;padding:10px 0;pointer-events:none;}
+.kg-ziehmodus.kg-von-meine .kg-weitere::after,.kg-ziehmodus.kg-von-weitere .kg-meine::after{content:'Hier ablegen';grid-column:1/-1;text-align:center;font-size:13px;font-weight:600;color:#4C5C70;padding:10px 0;pointer-events:none;}
 .kg-ziehmodus .kg-leer{display:none;}
 .kg-toolmenu .kg-ml{box-shadow:inset 3px 0 0 #323E4E;} .kg-toolmenu .kg-mr{box-shadow:inset -3px 0 0 #323E4E;}
 @media (max-width:600px){.kg-toolmenu .kg-weitere{grid-template-columns:repeat(2,minmax(0,1fr));}}
@@ -472,10 +472,10 @@ header.app.kg-leiste .userbar.hidden{display:none!important;}
 .kg-pmenu{width:260px;padding:8px;}
 .kg-pmenu .kg-pkopf{padding:8px 10px 10px;border-bottom:1px solid #E1E5E9;margin-bottom:6px;}
 .kg-pmenu .kg-pkopf b{display:block;font-size:13px;color:#232B35;}
-.kg-pmenu .kg-pkopf span{font-size:12px;color:#6B7079;}
+.kg-pmenu .kg-pkopf span{font-size:12px;color:#5F6670;}
 .kg-pmenu button,.kg-pmenu a{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:#232B35;}
 .kg-pmenu button:hover,.kg-pmenu a:hover{background:#F5F7F9;}
-.kg-pmenu svg{width:16px;height:16px;color:#6B7079;flex-shrink:0;}
+.kg-pmenu svg{width:16px;height:16px;color:#5F6670;flex-shrink:0;}
 .kg-pmenu .kg-sep{margin:6px 0;}
 header.app.kg-leiste .kg-reiter a.kg-ohne{display:none!important;}
 /* aktiver Reiter in der Tool-Farbe */
@@ -499,38 +499,38 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
 .kg-seite .kg-r{margin-left:auto;}
 .kg-seite .kg-r .kg-haupt{order:9;}
 .kg-seite .kg-m input[type="text"],.kg-seite .kg-m input[type="search"]{height:32px!important;box-sizing:border-box;border:1px solid #D5DBE1!important;border-radius:8px!important;
-  padding-top:0!important;padding-bottom:0!important;font:inherit!important;font-size:12.5px!important;width:100%;max-width:360px;margin:0!important;background:#fff;}
+  padding-top:0!important;padding-bottom:0!important;font:inherit!important;font-size:13px!important;width:100%;max-width:360px;margin:0!important;background:#fff;}
 .kg-seite .kg-m > *{margin-bottom:0!important;}
 .kg-seite input[type="text"]{background:#fff!important;}
 .kg-seite .kg-m > .filterbar{display:flex;align-items:center;gap:8px;flex:1;min-width:0;margin:0!important;flex-wrap:wrap;}
 .kg-seite .kundensearch-wrap{position:relative;flex:1 1 220px;max-width:380px;margin:0!important;}
 .kg-seite .kg-m > input[type="text"]{flex:1 1 220px;}
-.kg-seite select{height:32px;box-sizing:border-box;border:1px solid #D5DBE1;border-radius:8px;padding:0 8px;font:inherit;font-size:12.5px;background:#fff;color:#323E4E;margin:0;max-width:240px;}
-.kg-seite .kg-m input[type="date"]{height:32px;box-sizing:border-box;border:1px solid #D5DBE1;border-radius:8px;padding:0 8px;font:inherit;font-size:12.5px;}
+.kg-seite select{height:32px;box-sizing:border-box;border:1px solid #D5DBE1;border-radius:8px;padding:0 8px;font:inherit;font-size:13px;background:#fff;color:#323E4E;margin:0;max-width:240px;}
+.kg-seite .kg-m input[type="date"]{height:32px;box-sizing:border-box;border:1px solid #D5DBE1;border-radius:8px;padding:0 8px;font:inherit;font-size:13px;}
 .kg-seite .kg-seg,.kg-seg{display:inline-flex!important;border:1px solid #D5DBE1!important;border-radius:8px!important;overflow:hidden;height:32px;box-sizing:border-box;background:#fff;padding:0!important;gap:0!important;width:auto!important;margin:0!important;}
-.kg-seg > button,.kg-seg > a{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 13px;font-size:12.5px;font-weight:600;color:#4C5C70;cursor:pointer;
+.kg-seg > button,.kg-seg > a{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 13px;font-size:13px;font-weight:600;color:#4C5C70;cursor:pointer;
   border-left:1px solid #D5DBE1;white-space:nowrap;}
 .kg-seg > :first-child{border-left:0;}
 .kg-seg svg,.kg-seite .kg-haupt svg,.kg-seite .kg-neben svg{width:14px;height:14px;flex-shrink:0;}
 .kg-seg > button:hover,.kg-seg > a:hover{color:#232B35;background:#F5F7F9;}
 .kg-seg > .on,.kg-seg > [aria-pressed="true"]{background:var(--kg-tool,#323E4E)!important;color:#fff!important;}
 .kg-seite .kg-haupt{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 20px;border-radius:8px;background:#323E4E;color:#fff;
-  font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(35,43,53,.18);}
+  font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(35,43,53,.18);}
 .kg-seite .kg-haupt:hover{background:#4C5C70;}
 .kg-seite .kg-neben{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:8px;border:1px solid #D5DBE1;background:#fff;
-  color:#323E4E;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  color:#323E4E;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}
 .kg-seite .kg-neben:hover{border-color:#323E4E;}
 .kg-seite .kg-haupt:disabled,.kg-seite .kg-neben:disabled{opacity:.45;cursor:not-allowed;}
 .kg-seite #kundeSucheWrap{flex:1 1 300px;max-width:480px;margin:0!important;}
 .kg-seite #kundeSucheWrap input{padding-left:10px!important;padding-right:10px!important;}
-.kg-seite .pathline{font-size:12.5px;color:#4C5C70;margin:0!important;}
+.kg-seite .pathline{font-size:13px;color:#4C5C70;margin:0!important;}
 .kg-seite .pathline a{color:#323E4E;font-weight:600;}
-#kg-nurlesen{display:flex;align-items:center;gap:8px;padding:9px 16px;background:#D6E7F4;color:#24405E;font-size:12.5px;font-weight:600;
+#kg-nurlesen{display:flex;align-items:center;gap:8px;padding:9px 16px;background:#D6E7F4;color:#24405E;font-size:13px;font-weight:600;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;border-bottom:1px solid #C3D7E8;}
 #kg-nurlesen svg{width:16px;height:16px;flex-shrink:0;}
 #kg-sperre{position:fixed;left:0;right:0;top:46px;bottom:0;z-index:9000;background:#F5F7F9;display:flex;align-items:flex-start;justify-content:center;padding-top:80px;}
 #kg-sperre > div{background:#fff;border:1px solid #E1E5E9;border-radius:12px;padding:28px 32px;max-width:420px;text-align:center;font-size:14px;color:#232B35;}
-#kg-sperre b{font-size:18px;color:#323E4E;}
+#kg-sperre b{font-size:19px;color:#323E4E;}
 #kg-sperre p{color:#4C5C70;line-height:1.5;margin:10px 0 18px;}
 #kg-sperre a{display:inline-block;background:#323E4E;color:#fff;text-decoration:none;border-radius:8px;padding:9px 18px;font-weight:600;}`;
   const st2 = document.createElement('style'); st2.id = 'kg-leiste'; st2.textContent = cssLeiste;
@@ -713,7 +713,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     box._liste = liste; box._zeichne = zeichne; zeichne();
     return { zeichne, neu: () => { liste.push(tel ? { art: neuArt ? neuArt() : 'mobil_privat', nummer: '', wer: '', _neu: true } : ''); zeichne(); const w = box.querySelectorAll('.kg-kl-wert'); w[w.length - 1]?.focus(); } };
   };
-  { const st = document.createElement('style'); st.textContent = '.kg-kl{display:flex;gap:6px;align-items:center;margin-bottom:6px;} .kg-kl select,.kg-kl input{border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;font:inherit;font-size:12.5px;background:#fff;min-width:0;box-sizing:border-box;} .kg-kl>select{width:138px!important;flex:none!important;} .kg-kl>.kg-kl-wert{flex:1 1 auto!important;width:auto!important;} .kg-kl>.kg-kl-wer{width:130px!important;flex:none!important;} .kg-kl-erst{background:rgba(214,231,244,.55);border-radius:8px;margin-left:-4px;margin-right:-4px;padding:3px 4px;} .kg-kl-erst input,.kg-kl-erst select{border-color:#D6E7F4!important;} .kg-kl-griff{cursor:grab;touch-action:none;color:var(--muted,#8B9097);display:inline-flex;flex:none;} .kg-kl.zieht{opacity:.55;} .kg-kl-std{font-size:10.5px;color:var(--muted,#8B9097);flex:none;}'; document.head.appendChild(st); }
+  { const st = document.createElement('style'); st.textContent = '.kg-kl{display:flex;gap:6px;align-items:center;margin-bottom:6px;} .kg-kl select,.kg-kl input{border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;font:inherit;font-size:13px;background:#fff;min-width:0;box-sizing:border-box;} .kg-kl>select{width:138px!important;flex:none!important;} .kg-kl>.kg-kl-wert{flex:1 1 auto!important;width:auto!important;} .kg-kl>.kg-kl-wer{width:130px!important;flex:none!important;} .kg-kl-erst{background:rgba(214,231,244,.55);border-radius:8px;margin-left:-4px;margin-right:-4px;padding:3px 4px;} .kg-kl-erst input,.kg-kl-erst select{border-color:#D6E7F4!important;} .kg-kl-griff{cursor:grab;touch-action:none;color:var(--muted,#8B9097);display:inline-flex;flex:none;} .kg-kl.zieht{opacity:.55;} .kg-kl-std{font-size:11px;color:var(--muted,#8B9097);flex:none;}'; document.head.appendChild(st); }
   // Notiz mit Leuchtstift und Checkliste (2026-12-18). Gespeichert bleibt Text: ==markiert==, Zeilen «[ ] …» / «[x] …» = Checkliste.
   // KG.notizHtml(text, { haken }) zeigt an (haken: Kästchen klickbar → Ereignis «kg-haken» mit detail.zeile), KG.notizHaken(text, zeile) kippt eine Zeile,
   // KG.notizText(text) = ohne Zeichen (Suche, Mauszeiger), KG.notizFeld(el, text, { placeholder, aus }) macht aus el ein Eingabefeld mit .value, input/change.
@@ -778,7 +778,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
 .kg-nz-ck{display:flex;gap:7px;align-items:flex-start;} .kg-nz-ck.ok>span:last-child,.kg-nz-ed .kg-nz-ck[data-ck="1"]{color:var(--muted,#8B9097);text-decoration:line-through;}
 .kg-nz-box{flex:none;width:14px;height:14px;margin-top:2px;border:1.5px solid var(--muted,#8B9097);border-radius:3px;box-sizing:border-box;background:#fff;cursor:default;display:inline-block;}
 .kg-nz-box.klick,.kg-nz-ed .kg-nz-box{cursor:pointer;} .kg-nz-ck.ok .kg-nz-box,.kg-nz-ed .kg-nz-ck[data-ck="1"] .kg-nz-box{background:#323E4E url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat;border-color:#323E4E;}
-.kg-nz{position:relative;} .kg-nz-ed{min-height:64px;border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;background:#fff;font:inherit;font-size:12.5px;line-height:1.45;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;}
+.kg-nz{position:relative;} .kg-nz-ed{min-height:64px;border:1px solid var(--line,#E1E5E9);border-radius:6px;padding:6px 8px;background:#fff;font:inherit;font-size:13px;line-height:1.45;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;}
 .kg-nz-ed:focus{border-color:var(--primary,#323E4E);} .kg-nz-ed[contenteditable="false"]{background:#F5F7F9;} .kg-nz-ed.leer:before{content:attr(data-ph);color:var(--muted,#8B9097);position:absolute;pointer-events:none;}
 .kg-nz-leiste{position:absolute;top:-28px;right:0;display:flex;gap:4px;opacity:.6;} .kg-nz:focus-within .kg-nz-leiste,.kg-nz-leiste:hover{opacity:1;}`; document.head.appendChild(st); }
   // Kalenderwoche und Uhrzeit: eintippen oder aus der Liste wählen (statt langem Dropdown, 2026-12-18).
@@ -815,7 +815,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     if(document.getElementById('kg-sperre')) return true;
     const d = document.createElement('div'); d.id = 'kg-sperre'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Noch nicht freigeschaltet');
     d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:20px';
-    d.innerHTML = `<div style="background:#fff;border-radius:14px;padding:20px;max-width:340px;width:100%;text-align:left;color:#323E4E;font-size:16px;line-height:1.45;box-shadow:0 18px 50px rgba(35,43,53,.3)"><b style="display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:8px">${KG.icon('lock', 18)}Noch nicht freigeschaltet</b>Diese Funktion schalten wir nach der Instruktion frei. Bis dann kannst du hier alles ansehen.<button type="button" style="all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;margin-top:16px;padding:12px;border-radius:10px;background:#323E4E;color:#fff;font-weight:600;text-align:center">Verstanden</button></div>`;
+    d.innerHTML = `<div style="background:#fff;border-radius:14px;padding:20px;max-width:340px;width:100%;text-align:left;color:#323E4E;font-size:16px;line-height:1.45;box-shadow:0 18px 50px rgba(35,43,53,.3)"><b style="display:flex;align-items:center;gap:8px;font-size:16px;margin-bottom:8px">${KG.icon('lock', 18)}Noch nicht freigeschaltet</b>Diese Funktion schalten wir nach der Instruktion frei. Bis dann kannst du hier alles ansehen.<button type="button" style="all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;margin-top:16px;padding:12px;border-radius:10px;background:#323E4E;color:#fff;font-weight:600;text-align:center">Verstanden</button></div>`;
     const zu = () => d.remove(); d.addEventListener('click', e => { if(e.target === d || e.target.closest('button')) zu(); }); d.addEventListener('keydown', e => { if(e.key === 'Escape') zu(); });
     document.body.appendChild(d); d.querySelector('button').focus(); return true;
   };
@@ -1206,7 +1206,7 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
   // Infos vom Büro (Balken auf der Startseite, Pop-ups in jedem Tool) – eigene Datei, hier für alle Seiten geladen.
   // Seiten, die KG.infos selbst brauchen (Startseite, Verwaltung): await KG.infosBereit
   KG.infosBereit = new Promise(ok => {
-    const s = document.createElement('script'); s.src = '/kg-infos.js?v=7';
+    const s = document.createElement('script'); s.src = '/kg-infos.js?v=8';
     s.onload = () => ok(KG.infos); s.onerror = () => ok(null);
     (document.head || document.documentElement).appendChild(s);
   });
@@ -1224,18 +1224,18 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
 .kg-handyleiste.kg-hl-immer{display:block}
 body.kg-tippt .kg-handyleiste{display:none !important}
 .kg-hl-haupt{display:flex;justify-content:space-around;padding-top:8px}
-.kg-handyleiste a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#6B7079;text-decoration:none;padding:4px 0}
+.kg-handyleiste a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#5F6670;text-decoration:none;padding:4px 0}
 .kg-handyleiste a.akt{color:#323E4E;font-weight:600}
 .kg-handyleiste a.kam span{width:52px;height:52px;margin-top:-22px;border-radius:50%;background:#323E4E;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(50,62,78,.25)}
 
 .kg-lb{position:fixed;inset:0;z-index:120;background:rgba(35,43,53,.45);display:flex;align-items:flex-end;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
 .kg-lb-in{background:#fff;width:100%;max-width:560px;margin:0 auto;max-height:85vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:10px 14px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
 .kg-lb-in .gr{width:40px;height:4px;border-radius:2px;background:#D5DBE1;align-self:center}
-.kg-lb-in b{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#8B9097;font-weight:600}
+.kg-lb-in b{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#5F6670;font-weight:600}
 .kg-lbk{display:grid;grid-template-columns:2fr 1fr;align-items:center;gap:10px;height:52px;padding:0 12px;border:1px solid #E1E5E9;border-radius:12px;text-decoration:none;color:#232B35}
 .kg-lbk .lg{display:flex;align-items:center;height:36px;min-width:0} .kg-lbk .lg img{max-height:36px;max-width:100%;object-fit:contain}
-.kg-lbk .tx{font-size:13.5px;font-weight:600;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kg-lb-leer{font-size:14px;color:#8B9097;padding:8px 2px}`;
+.kg-lbk .tx{font-size:14px;font-weight:600;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kg-lb-leer{font-size:14px;color:#5F6670;padding:8px 2px}`;
     document.head.appendChild(st);
   }
   function leisteHtml(akt){
@@ -1320,8 +1320,8 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     const b = document.getElementById('loginBtn'); if(!b || document.getElementById('kgGoogleBtn')) return;
     const st = document.createElement('style');
     st.textContent = '.kg-lg-google>:not(h1):not(h2):not(h3):not(b):not(img):not(#loginStatus):not(#kgGoogleBtn):not(#kgLgWechsel):not(#kgLgHinweis){display:none!important}.kg-lg-pw>#kgGoogleBtn{display:none!important}'
-      + '#kgGoogleBtn{display:block;box-sizing:border-box;width:100%;margin:8px 0 0;padding:13px;font:inherit;font-size:15px;font-weight:600;line-height:1.2;text-align:center;background:#323E4E;color:#fff;border:1px solid #323E4E;border-radius:8px;cursor:pointer}'
-      + '#kgLgWechsel{display:block;width:100%;margin:12px 0 0;padding:4px;border:0;background:none;font:inherit;font-size:12.5px;font-weight:400;text-align:center;color:#6B7079;text-decoration:underline;cursor:pointer}';
+      + '#kgGoogleBtn{display:block;box-sizing:border-box;width:100%;margin:8px 0 0;padding:13px;font:inherit;font-size:16px;font-weight:600;line-height:1.2;text-align:center;background:#323E4E;color:#fff;border:1px solid #323E4E;border-radius:8px;cursor:pointer}'
+      + '#kgLgWechsel{display:block;width:100%;margin:12px 0 0;padding:4px;border:0;background:none;font:inherit;font-size:13px;font-weight:400;text-align:center;color:#5F6670;text-decoration:underline;cursor:pointer}';
     document.head.append(st);
     const karte = b.parentElement, g = document.createElement('button'), w = document.createElement('button');
     g.type = w.type = 'button'; g.id = 'kgGoogleBtn'; w.id = 'kgLgWechsel'; g.textContent = 'Mit Google anmelden'; g.onclick = KG.googleAnmelden;
@@ -1329,7 +1329,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     w.onclick = () => { if(karte.classList.contains('kg-lg-pw')) return KG.googleAnmelden(); zeig(true); karte.querySelector('input')?.focus(); };
     b.after(g); karte.append(w);
     if(matchMedia('(max-width:760px)').matches){ const h = document.createElement('p'); h.id = 'kgLgHinweis'; h.textContent = 'Arbeitest du draussen? Dann verlange im Büro einen neuen Link.';
-      h.style.cssText = 'margin:14px 0 0;font-size:13.5px;line-height:1.4;text-align:center;color:#6B7079'; karte.append(h); }
+      h.style.cssText = 'margin:14px 0 0;font-size:14px;line-height:1.4;text-align:center;color:#5F6670'; karte.append(h); }
     let art = null; try { art = localStorage.getItem('kg_login_art'); } catch(_){}
     zeig(art === 'passwort');
     if(!window.IntersectionObserver) return;
@@ -1363,8 +1363,8 @@ body.kg-tippt .kg-handyleiste{display:none !important}
     const handy = matchMedia('(max-width:760px)').matches || matchMedia('(pointer:coarse)').matches, mon = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][+f.von.slice(5, 7) - 1];
     const d = document.createElement('div'); d.id = 'kgMonFen'; d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
     d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${mon} korrigieren" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
-      <div style="font-size:18px;font-weight:600">${mon} ${f.von.slice(0, 4)} korrigieren</div><div data-n style="white-space:pre-line;line-height:1.45"></div>
-      ${handy ? `<a href="/zeit-live-v1.html?v=monat&d=${f.von}" style="background:#323E4E;color:#fff;border-radius:8px;padding:13px;font-size:15px;font-weight:600;text-align:center;text-decoration:none">Jetzt korrigieren</a>` : '<div style="font-size:13px;color:#5f646b">Öffne dafür «Zeit» auf dem Handy.</div>'}
+      <div style="font-size:19px;font-weight:600">${mon} ${f.von.slice(0, 4)} korrigieren</div><div data-n style="white-space:pre-line;line-height:1.45"></div>
+      ${handy ? `<a href="/zeit-live-v1.html?v=monat&d=${f.von}" style="background:#323E4E;color:#fff;border-radius:8px;padding:13px;font-size:16px;font-weight:600;text-align:center;text-decoration:none">Jetzt korrigieren</a>` : '<div style="font-size:13px;color:#5f646b">Öffne dafür «Zeit» auf dem Handy.</div>'}
       <button type="button" style="border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Später</button></div>`;
     d.querySelector('[data-n]').textContent = f.notiz; d.querySelector('button').onclick = () => { localStorage.setItem('kg-korr-' + f.id, Date.now() + 432e5); d.remove(); }; document.body.appendChild(d); return true; }
   async function monatsFenster(){
@@ -1378,7 +1378,7 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       const jetzt = new Date(), kand = rows.filter(r => !r.spaeter_bis || new Date(r.spaeter_bis) < jetzt); if(!kand.length) return;
       const { data: vis } = await c.from('zeit_visum').select('monat,am').eq('benutzer_id', uid);
       const r = kand.find(x => !(vis || []).some(v => v.monat === x.monat && new Date(v.am) > new Date(x.frei_am))); if(!r) return;
-      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=27'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      if(!window.KGZeit) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/kg-zeit.js?v=28'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
       const Z = window.KGZeit, mo = String(r.monat).slice(0, 10), y = +mo.slice(0, 4), m = +mo.slice(5, 7) - 1, e = Z.ds(new Date(y, m + 1, 0));
       const D = await Z.lade(c, [uid], [mo, Z.VISUM_AB].sort()[0], e), V = Z.verlauf(D, uid, e), M = Z.monat(D, uid, V, y, m), wa = Z.wiederAuf(D, uid, mo);   // wa: abgeschlossen und vom Büro wieder geöffnet
       if(document.getElementById('kgMonFen')) return;
@@ -1388,16 +1388,16 @@ body.kg-tippt .kg-handyleiste{display:none !important}
       const d = document.createElement('div'); d.id = 'kgMonFen';
       d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(35,43,53,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif';
       d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${Z.MON[m]} visieren" style="background:#fff;color:#323E4E;border-radius:14px;padding:18px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(35,43,53,.25);display:flex;flex-direction:column;gap:12px;font-size:14px">
-        <div style="font-size:18px;font-weight:600">${Z.MON[m]} ${y} ${wa ? 'nochmals ' : ''}visieren</div>
+        <div style="font-size:19px;font-weight:600">${Z.MON[m]} ${y} ${wa ? 'nochmals ' : ''}visieren</div>
         ${wa ? `<div style="background:#F5F7F9;border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.45"><span style="white-space:pre-line">${esc(wa.notiz)}</span>${Z.monDiff(wa.vorher, Z.monBild(D, uid, V, mo)).map(q => `<br>${esc(q[0])}: ${q[1]} → <b>${q[2]}</b>`).join('')}</div>` : ''}
         <div style="display:flex;flex-direction:column;gap:5px">${zl('Gearbeitet', Z.hm(M.ist) || '0 Std.', true)}${zl('Soll', Z.hm(M.soll) || '0 Std.')}${zl('Monat', Z.hm(M.diff, true) || '0 Std.')}${korr}
           <div style="border-top:1px solid #EEF1F4;padding-top:5px;margin-top:3px">${zl('Saldo Ende ' + Z.MON[m], Z.hm(M.saldo1, true) || '0 Std.', true)}</div>${zl('Ferien übrig', Z.tg(M.ferien1) + ' T', true)}
-          ${M.fehlt ? `<div style="color:#C0392B;font-size:12.5px">${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
+          ${M.fehlt ? `<div style="color:#C0392B;font-size:13px">${M.fehlt} Arbeitstag${M.fehlt > 1 ? 'e' : ''} ohne Eintrag.</div>` : ''}
           <a href="/zeit-live-v1.html?v=monat&d=${mo}" style="font-size:13px;color:#323E4E">Tage ansehen</a></div>
-        <div id="kgMfE" style="display:none;flex-direction:column;gap:6px"><label style="font-size:13px">Was stimmt nicht?<textarea id="kgMfT" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:15px;border:1px solid #D9DEE3;border-radius:8px;padding:8px;margin-top:4px"></textarea></label>
+        <div id="kgMfE" style="display:none;flex-direction:column;gap:6px"><label style="font-size:13px">Was stimmt nicht?<textarea id="kgMfT" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;border:1px solid #D9DEE3;border-radius:8px;padding:8px;margin-top:4px"></textarea></label>
           <button type="button" data-kgm="senden" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:12px;font:inherit;font-weight:600">Ans Büro senden</button></div>
         <div id="kgMfK" style="display:flex;flex-direction:column;gap:8px">
-          <button type="button" data-kgm="ok" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:13px;font:inherit;font-size:15px;font-weight:600">Visieren</button>
+          <button type="button" data-kgm="ok" style="border:0;background:#323E4E;color:#fff;border-radius:8px;padding:13px;font:inherit;font-size:16px;font-weight:600">Visieren</button>
           <div style="display:flex;gap:8px"><button type="button" data-kgm="spaeter" style="flex:1;border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Später</button>
           <button type="button" data-kgm="nein" style="flex:1;border:1px solid #D9DEE3;background:#fff;color:#323E4E;border-radius:8px;padding:11px;font:inherit">Stimmt nicht</button></div></div>
         <div id="kgMfM" style="font-size:13px;color:#C0392B"></div></div>`;

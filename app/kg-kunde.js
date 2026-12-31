@@ -54,46 +54,46 @@
     st.textContent = `
 .kgk-ovl{position:fixed;inset:0;background:rgba(50,62,78,.35);z-index:3000;display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto;}
 .kgk-box{background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(50,62,78,.25);width:100%;max-width:620px;padding:20px 22px;color:#323E4E;font-size:13px;box-sizing:border-box;}
-.kgk-box h3{margin:0 0 4px;font-size:15px;font-weight:700;}
-.kgk-box .kgk-sub{color:#8B9097;font-size:12px;margin-bottom:12px;}
-.kgk-box h4{margin:16px 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#8B9097;}
+.kgk-box h3{margin:0 0 4px;font-size:16px;font-weight:700;}
+.kgk-box .kgk-sub{color:#5F6670;font-size:12px;margin-bottom:12px;}
+.kgk-box h4{margin:16px 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#5F6670;}
 .kgk-wahl{display:flex;flex-direction:column;gap:6px;}
 .kgk-wahl label{display:flex;gap:10px;align-items:flex-start;border:1px solid #DCE1E6;border-radius:8px;padding:8px 10px;cursor:pointer;line-height:1.35;}
 .kgk-wahl label:hover{border-color:#8B9097;} .kgk-wahl label.an{border-color:#323E4E;background:#F5F7F9;}
-.kgk-wahl label small{display:block;color:#8B9097;font-size:11.5px;}
+.kgk-wahl label small{display:block;color:#5F6670;font-size:12px;}
 .kgk-wahl input{margin-top:2px;accent-color:#323E4E;}
 .kgk-of{border:1px solid #DCE1E6;border-radius:8px;max-height:260px;overflow:auto;}
-.kgk-of label{display:grid;grid-template-columns:18px 58px minmax(0,1fr) 74px 82px;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid #EEF1F4;cursor:pointer;font-size:12.5px;}
+.kgk-of label{display:grid;grid-template-columns:18px 58px minmax(0,1fr) 74px 82px;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid #EEF1F4;cursor:pointer;font-size:13px;}
 .kgk-of label:last-child{border-bottom:0;} .kgk-of input{accent-color:#323E4E;margin:0;}
-.kgk-of .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .kgk-of .d,.kgk-of .n{color:#8B9097;font-variant-numeric:tabular-nums;}
-.kgk-st{font-size:10.5px;font-weight:600;border-radius:10px;padding:1px 8px;text-align:center;background:#EEF1F4;color:#4C5C70;}
+.kgk-of .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .kgk-of .d,.kgk-of .n{color:#5F6670;font-variant-numeric:tabular-nums;}
+.kgk-st{font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;text-align:center;background:#EEF1F4;color:#4C5C70;}
 .kgk-st.zugesagt,.kgk-st.bestaetigt{background:#D1DB5F;color:#323E4E;} .kgk-st.abgelehnt{background:#E8C9C5;color:#7A3A33;}
 .kgk-alle{font-size:12px;color:#323E4E;font-weight:600;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;margin:0 0 6px;}
-.kgk-hin{font-size:11.5px;color:#8B9097;margin-top:8px;line-height:1.4;}
+.kgk-hin{font-size:12px;color:#5F6670;margin-top:8px;line-height:1.4;}
 .kgk-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;align-items:center;}
 .kgk-btns .kgk-links{margin-right:auto;}
 .kgk-b{height:34px;padding:0 16px;border-radius:8px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;border:1px solid #323E4E;background:#323E4E;color:#fff;}
 .kgk-b:disabled{opacity:.45;cursor:default;} .kgk-b.g{background:#fff;color:#323E4E;border-color:#D5DBE1;}
 .kgk-b.l{border:0;background:none;color:#323E4E;padding:0 4px;text-decoration:underline;font-weight:500;}
 .kgk-row{display:flex;gap:8px;margin-bottom:8px;} .kgk-fld{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
-.kgk-fld label{font-size:11px;color:#8B9097;}
+.kgk-fld label{font-size:11px;color:#5F6670;}
 .kgk-fld input,.kgk-fld select{height:32px;border:1px solid #D5DBE1;border-radius:8px;padding:0 9px;font:inherit;font-size:13px;color:#323E4E;background:#fff;box-sizing:border-box;width:100%;}
 .kgk-fld input:focus,.kgk-fld select:focus{outline:none;border-color:#323E4E;}
 .kgk-err{color:#B4655F;font-size:12px;margin-top:8px;min-height:1px;}
-.kgk-fix{background:#F5F7F9;border:1px solid #DCE1E6;border-radius:8px;padding:8px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.kgk-fix{background:#F5F7F9;border:1px solid #DCE1E6;border-radius:8px;padding:8px 10px;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;}
 .kgk-liste{display:flex;flex-direction:column;}
-.kgk-z{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #EEF1F4;font-size:12.5px;}
+.kgk-z{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #EEF1F4;font-size:13px;}
 .kgk-z:last-child{border-bottom:0;} .kgk-z .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.kgk-z .t b{font-weight:600;} .kgk-z .t span{color:#8B9097;} .kgk-z .kg-ibtn{flex:none;}
+.kgk-z .t b{font-weight:600;} .kgk-z .t span{color:#5F6670;} .kgk-z .kg-ibtn{flex:none;}
 .kgk-z a{color:#323E4E;}
-.kgk-leer{color:#8B9097;font-size:12px;padding:4px 0;}
-.kgk-plus{font-size:12.5px;color:#323E4E;font-weight:600;background:none;border:0;padding:6px 0 0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;}
+.kgk-leer{color:#5F6670;font-size:12px;padding:4px 0;}
+.kgk-plus{font-size:13px;color:#323E4E;font-weight:600;background:none;border:0;padding:6px 0 0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;}
 .kgk-form{border:1px solid #DCE1E6;border-radius:8px;padding:10px;margin-top:6px;background:#FBFCFD;}
 .kgk-treffer{border:1px solid #DCE1E6;border-radius:8px;max-height:180px;overflow:auto;margin-top:4px;background:#fff;}
-.kgk-treffer button{display:flex;width:100%;gap:8px;justify-content:space-between;border:0;border-bottom:1px solid #EEF1F4;background:#fff;padding:6px 9px;font:inherit;font-size:12.5px;color:#323E4E;cursor:pointer;text-align:left;}
-.kgk-treffer button:hover,.kgk-treffer button.an{background:#F5F7F9;} .kgk-treffer button span{color:#8B9097;}
-.kgk-chk{display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:8px;} .kgk-chk input{accent-color:#323E4E;}
-.kgk-inaktiv{font-size:10.5px;color:#8B9097;border:1px solid #DCE1E6;border-radius:10px;padding:0 6px;margin-left:4px;}
+.kgk-treffer button{display:flex;width:100%;gap:8px;justify-content:space-between;border:0;border-bottom:1px solid #EEF1F4;background:#fff;padding:6px 9px;font:inherit;font-size:13px;color:#323E4E;cursor:pointer;text-align:left;}
+.kgk-treffer button:hover,.kgk-treffer button.an{background:#F5F7F9;} .kgk-treffer button span{color:#5F6670;}
+.kgk-chk{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px;} .kgk-chk input{accent-color:#323E4E;}
+.kgk-inaktiv{font-size:11px;color:#5F6670;border:1px solid #DCE1E6;border-radius:10px;padding:0 6px;margin-left:4px;}
 `;
     document.head.appendChild(st);
   }
@@ -227,8 +227,8 @@
     const zeichne = async () => {
       const { data } = await sb.from('kunde_objekt').select('*').eq('kunde_id', kundeId).order('reihenfolge').order('erstellt_am');
       const liste = data || [];
-      el.innerHTML = `<div class="kgk-liste">${liste.map(o => `<div class="kgk-z" data-id="${o.id}"><span class="t"><b>${esc(o.name || 'Objekt')}</b> <span>${esc(adrText(o))}</span>${o.notiz ? `<small style="display:block;color:#8B9097">${esc(o.notiz)}</small>` : ''}</span>
-          <button type="button" class="kgk-b g" data-ohaupt="${o.id}" style="padding:3px 9px;font-size:11.5px" title="Diese Liegenschaft wird die Hauptadresse (z. B. Umzug ins Ferienhaus), die bisherige Hauptadresse wird ein Objekt">Zur Hauptadresse</button>
+      el.innerHTML = `<div class="kgk-liste">${liste.map(o => `<div class="kgk-z" data-id="${o.id}"><span class="t"><b>${esc(o.name || 'Objekt')}</b> <span>${esc(adrText(o))}</span>${o.notiz ? `<small style="display:block;color:#5F6670">${esc(o.notiz)}</small>` : ''}</span>
+          <button type="button" class="kgk-b g" data-ohaupt="${o.id}" style="padding:3px 9px;font-size:12px" title="Diese Liegenschaft wird die Hauptadresse (z. B. Umzug ins Ferienhaus), die bisherige Hauptadresse wird ein Objekt">Zur Hauptadresse</button>
           <button type="button" class="kg-ibtn" data-oed="${o.id}" title="Bearbeiten" aria-label="Bearbeiten">${ic('edit', 13)}</button>
           <button type="button" class="kg-ibtn danger" data-oweg="${o.id}" title="Löschen" aria-label="Löschen">${ic('trash', 13)}</button></div>`).join('')
         || '<div class="kgk-leer">Noch kein Objekt.</div>'}</div>

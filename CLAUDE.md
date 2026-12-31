@@ -8,7 +8,7 @@ Gesamtüberblick (Tools, Anbindungen, Datenbank, Neustart auf neuem PC): `docs/K
 ## Pflicht in jeder Seite (`<head>`, direkt nach `<meta charset>`)
 ```html
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=189"></script>
+<script src="/kg-stil.js?v=190"></script>
 ```
 - `kg-pw-schutz.js`: hält Passwort-Manager (Dashlane …) von allen Feldern ausser dem Login fern.
 - `kg-stil.js`: gemeinsame Icons und Knopfstil (siehe unten).
@@ -32,6 +32,10 @@ Gesamtüberblick (Tools, Anbindungen, Datenbank, Neustart auf neuem PC): `docs/K
 ## Kacheln (Kunde, Mitarbeitende, Startseite)
 - Kopf weiss mit feiner Linie, nur das Icon farbig (22px, gefüllt, Farbe aus `KG.palette`). Keine vollen Farbbalken; Ausnahme: Listen im Pendenzen-Tool.
 - Alle Kacheln immer zeigen, jede am gleichen Platz. Ohne Inhalt: Text mit `nixT(…)` → Kachel tritt optisch zurück; «Lädt …» und Fehler mit `leerT(…)`.
+
+## Schrift
+- Nur diese Grössen: 11 (Beschriftung), 12 (Nebentext), 13 (Text, Tabellen), 14, 16 (Titel, Eingaben am Handy), 19 (Seitentitel); 22 und mehr nur für grosse Zahlen/Titel. Keine halben Pixel. Ausnahme: Druckblätter.
+- Graue Schrift immer `#5F6670` (`--muted`). `#8B9097` ist zu hell für Text, nur für Linien, Flächen und Platzhalter in Feldern.
 
 ## Gemeinsame Leiste & Tool-Icons
 - `kg-stil.js` ersetzt in jedem `<header class="app">` «Zurück» + Titel durch den Tool-Umschalter (Icon + Name + Menü aller Tools).

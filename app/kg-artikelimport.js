@@ -22,46 +22,46 @@
 .kai-box{background:#fff;border-radius:12px;width:min(1080px,calc(100vw - 32px));max-height:90vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:13px;color:#232B35;}
 .kai-kopf{display:flex;align-items:center;gap:14px;padding:16px 20px 0;}
-.kai-titel{font-size:15px;font-weight:700;color:#323E4E;}
+.kai-titel{font-size:16px;font-weight:700;color:#323E4E;}
 .kai-reiter{display:flex;gap:2px;background:#F5F7F9;border:1px solid #E1E5E9;border-radius:8px;padding:2px;}
 .kai-reiter[hidden]{display:none;}
-.kai-reiter button{all:unset;cursor:pointer;padding:5px 12px;border-radius:6px;font-size:12.5px;font-weight:600;color:#6B7079;}
+.kai-reiter button{all:unset;cursor:pointer;padding:5px 12px;border-radius:6px;font-size:13px;font-weight:600;color:#5F6670;}
 .kai-reiter button.on{background:#fff;color:#323E4E;box-shadow:0 1px 2px rgba(35,43,53,.12);}
 .kai-zu{margin-left:auto;}
 .kai-inhalt{padding:14px 20px;overflow:auto;flex:1;min-height:0;}
 .kai-zeile{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;}
 .kai-fld{display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%;}
 .kai-fld[hidden]{display:none;}
-.kai-fld label{font-size:10.5px;font-weight:700;color:#6B7079;text-transform:uppercase;letter-spacing:.03em;}
-.kai-fld select,.kai-fld input,.kai-inhalt textarea{font:inherit;font-size:12.5px;border:1px solid #E1E5E9;border-radius:6px;padding:7px 9px;color:#232B35;background:#fff;}
+.kai-fld label{font-size:11px;font-weight:700;color:#5F6670;text-transform:uppercase;letter-spacing:.03em;}
+.kai-fld select,.kai-fld input,.kai-inhalt textarea{font:inherit;font-size:13px;border:1px solid #E1E5E9;border-radius:6px;padding:7px 9px;color:#232B35;background:#fff;}
 .kai-fld input.kurz{width:70px;}
-.kai-drop{border:1.5px dashed #C9CED4;border-radius:10px;padding:18px;text-align:center;color:#6B7079;cursor:pointer;background:#FAFBFC;}
+.kai-drop{border:1.5px dashed #C9CED4;border-radius:10px;padding:18px;text-align:center;color:#5F6670;cursor:pointer;background:#FAFBFC;}
 .kai-drop.aktiv{border-color:#323E4E;background:#F5F7F9;}
 .kai-drop b{color:#323E4E;}
 .kai-datei{display:inline-flex;align-items:center;gap:6px;margin-top:8px;background:#EEF1F4;border-radius:6px;padding:3px 6px 3px 10px;font-size:12px;color:#323E4E;}
 .kai-hinweis{width:100%;box-sizing:border-box;margin-top:10px;}
-.kai-status{font-size:12px;color:#6B7079;min-height:16px;margin:8px 0;}
+.kai-status{font-size:12px;color:#5F6670;min-height:16px;margin:8px 0;}
 .kai-status.err{color:#B3261E;}
-.kai-tab{width:100%;border-collapse:collapse;font-size:12.5px;}
-.kai-tab th{text-align:left;font-size:10.5px;font-weight:700;color:#6B7079;text-transform:uppercase;letter-spacing:.03em;padding:6px 6px;border-bottom:1px solid #E1E5E9;position:sticky;top:-14px;background:#fff;}
+.kai-tab{width:100%;border-collapse:collapse;font-size:13px;}
+.kai-tab th{text-align:left;font-size:11px;font-weight:700;color:#5F6670;text-transform:uppercase;letter-spacing:.03em;padding:6px 6px;border-bottom:1px solid #E1E5E9;position:sticky;top:-14px;background:#fff;}
 .kai-tab td{padding:4px 6px;border-bottom:1px solid #F0F2F4;vertical-align:middle;}
 .kai-tab td.r,.kai-tab th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
-.kai-tab input[type=text]{font:inherit;font-size:12.5px;border:1px solid transparent;border-radius:5px;padding:4px 6px;width:100%;box-sizing:border-box;background:transparent;}
+.kai-tab input[type=text]{font:inherit;font-size:13px;border:1px solid transparent;border-radius:5px;padding:4px 6px;width:100%;box-sizing:border-box;background:transparent;}
 .kai-tab input[type=text]:hover,.kai-tab input[type=text]:focus{border-color:#E1E5E9;background:#fff;outline:none;}
 .kai-tab input.zahl{text-align:right;width:90px;}
 .kai-tab tr.grau td{color:#9AA0A7;}
 .kai-tab tr.grau input{color:#9AA0A7;}
-.kai-tag{font-size:10px;font-weight:700;border-radius:5px;padding:1px 6px;background:#EEF1F4;color:#6B7079;white-space:nowrap;}
+.kai-tag{font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;background:#EEF1F4;color:#5F6670;white-space:nowrap;}
 .kai-tag.s1{background:#D6E7F4;color:#323E4E;}
 .kai-tag.s2{background:#F4E7E6;color:#B3261E;}
 .kai-gruppe{display:flex;align-items:center;gap:10px;margin:18px 0 6px;font-size:12px;font-weight:700;color:#323E4E;}
-.kai-gruppe .kai-link{all:unset;cursor:pointer;font-weight:600;color:#6B7079;text-decoration:underline;}
+.kai-gruppe .kai-link{all:unset;cursor:pointer;font-weight:600;color:#5F6670;text-decoration:underline;}
 .kai-fuss{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 20px;border-top:1px solid #E1E5E9;}
-.kai-fuss .kai-info{font-size:12px;color:#6B7079;margin-right:auto;}
-.kai-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:7px;font-size:12.5px;font-weight:600;border:1px solid #E1E5E9;background:#fff;color:#323E4E;}
+.kai-fuss .kai-info{font-size:12px;color:#5F6670;margin-right:auto;}
+.kai-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:7px;font-size:13px;font-weight:600;border:1px solid #E1E5E9;background:#fff;color:#323E4E;}
 .kai-btn.haupt{background:#323E4E;border-color:#323E4E;color:#fff;}
 .kai-btn:disabled{opacity:.45;cursor:default;}
-.kai-btn.klein{height:24px;padding:0 9px;font-size:11.5px;}
+.kai-btn.klein{height:24px;padding:0 9px;font-size:12px;}
 `;
   // Stil gleich beim Laden: die Reiter «Von Hand | Aus Liste oder Bild» braucht auch das Artikel-Fenster der Seite
   if(!document.getElementById('kai-stil')){ const st = document.createElement('style'); st.id = 'kai-stil'; st.textContent = CSS; document.head.appendChild(st); }
@@ -331,7 +331,7 @@
       const fehlend = bestand.filter(b => !getroffen.has(b.id));
       const n = geaendert.filter(a => a.an).length;
       el.innerHTML = `
-        <div class="kai-gruppe" style="margin-top:0;">Preis geändert (${geaendert.length})${gleich ? `<span style="font-weight:400;color:#6B7079;">· ${gleich} unverändert</span>` : ''}</div>
+        <div class="kai-gruppe" style="margin-top:0;">Preis geändert (${geaendert.length})${gleich ? `<span style="font-weight:400;color:#5F6670;">· ${gleich} unverändert</span>` : ''}</div>
         ${geaendert.length ? `<table class="kai-tab"><thead><tr><th style="width:24px;"></th><th style="width:130px;">Nr. Lieferant</th><th>Bezeichnung</th><th class="r">Bisher</th><th class="r">Liste</th>${umgerechnet() ? '<th class="r">Neu</th>' : ''}<th class="r"></th><th class="r">VP Knecht</th></tr></thead><tbody>
           ${geaendert.map(a => {
             const i = z.gelesen.indexOf(a), t = a.treffer, [feld, neu] = vergleich(a);
@@ -340,7 +340,7 @@
             return `<tr data-i="${i}"><td><input type="checkbox" ${a.an ? 'checked' : ''}></td><td>${esc(t.artikelnummer_lieferant)}</td><td>${esc(t.bezeichnung)}${feld === 'vp_lieferant' ? ' <span class="kai-tag">Listenpreis</span>' : ''}</td>
               <td class="r">${fmt(t[feld])}</td><td class="r">${eingabe(a, 'preis', 'zahl')}</td>${umgerechnet() ? `<td class="r">${fmt(neu)}</td>` : ''}<td class="r">${tag(t[feld], neu)}</td>
               <td class="r">${t.preis_gesperrt ? `<span title="VP Knecht gesperrt">${I('lock', 12)}</span> ` : ''}${fmt(t.vp_knecht)}${!t.preis_gesperrt && vk !== t.vp_knecht ? ' → ' + fmt(vk) : ''}</td></tr>`;
-          }).join('')}</tbody></table>` : '<div style="color:#6B7079;font-size:12px;">Keine geänderten Preise.</div>'}
+          }).join('')}</tbody></table>` : '<div style="color:#5F6670;font-size:12px;">Keine geänderten Preise.</div>'}
         ${neuBeim.length ? `<div class="kai-gruppe">Neu beim Lieferanten (${neuBeim.length}) <button type="button" class="kai-btn klein" data-act="alleNeu">${I('plus', 12)} Alle anlegen</button></div>
           <table class="kai-tab"><tbody>${neuBeim.map(a => `<tr data-i="${z.gelesen.indexOf(a)}"><td style="width:130px;">${esc(a.nr)}</td><td>${esc(a.bezeichnung)}</td><td style="width:70px;">${esc(a.einheit)}</td><td class="r">${fmt(a.preis)}</td>
             <td class="r" style="width:90px;"><button type="button" class="kai-btn klein" data-neu="${z.gelesen.indexOf(a)}">${I('plus', 12)} Anlegen</button></td></tr>`).join('')}</tbody></table>` : ''}
