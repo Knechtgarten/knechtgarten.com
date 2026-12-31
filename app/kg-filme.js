@@ -82,13 +82,13 @@
         { t: 'Der Einsatzplaner zeigt, wer heute wo arbeitet.', f: async a => { await a.warte(700); } },
         { t: 'Du stehst immer zuoberst.', f: async a => { await a.zeig('.mq-z.ich', 1600); } },
         { t: 'Darunter kommt das ganze Team.', f: async a => { await a.zeig('.mq-body', 1600); } },
-        { t: 'Tippe auf einen Balken.', f: async a => { await a.tipp('.mq-z.ich .mq-b'); await a.warte(900); } },
-        { t: 'Hier siehst du Adresse und Notiz. Auch die Navigation startest du hier.', f: async a => { await a.zeig('.m-det-in', 1600); await a.leise(() => a.tipp('.m-det [data-zu]')); } },
         { t: 'Wische nach links für den nächsten Tag.', f: async a => { await a.wisch('#mqWisch', -190); await a.warte(1200); await a.wisch('#mqWisch', -190); await a.warte(800); } },
         { t: '«Heute» bringt dich wieder zurück.', f: async a => { await a.tipp('#mqHeute'); await a.warte(700); } },
         { t: 'Drehe das Handy quer. Dann siehst du die ganze Woche.', f: async a => { await a.drehen(true); await a.warte(1800); } },
         { t: 'Hier wechselst du zwischen Tag, Woche und Monat.', f: async a => { await a.tipp('[data-mqz="monat"]'); await a.warte(1500); await a.tipp('[data-mqz="woche"]'); await a.warte(700); await a.leise(() => a.drehen(false)); } },
-        { t: '«Mein Einsatz» zeigt nur deine eigene Tagesliste.', f: async a => { await a.tipp('#mqEin'); await a.warte(1600); await a.leise(() => a.tipp('#mZurPlan')); } },
+        { t: '«Mein Einsatz» zeigt nur deine eigene Tagesliste.', f: async a => { await a.tipp('#mqEin'); await a.warte(1600); } },
+        { t: 'Der kleine Pfeil öffnet die Details.', f: async a => { await a.tipp('[data-mzd]'); await a.warte(900); } },
+        { t: 'Hier siehst du Adresse und Notiz. Auch die Navigation startest du hier.', f: async a => { await a.zeig('.m-det-in', 1600); await a.leise(async () => { await a.tipp('.m-det [data-zu]'); await a.tipp('#mZurPlan'); }); } },
         { t: 'Unter «Magazin» findest du Arbeiten für zwischendurch.', f: async a => { await a.tipp('#mqMag'); await a.warte(900); } },
         { t: 'Wähle, wie viel Zeit du hast.', f: async a => { await a.tipp('[data-mk="mittel"]'); await a.warte(1300); await a.leise(() => a.tipp('#magZur')); } },
         { t: 'Das Haus bringt dich zurück zur Startseite.', f: async a => { await a.zeig('.mq-home', 1600); } }
@@ -163,6 +163,19 @@
         { t: 'Wähle den Zeitpunkt und das Thema.', f: async a => { await a.tipp('[data-hz="bau"]'); await a.tipp('[data-hb="c2"]'); await a.warte(500); } },
         { t: 'Jetzt hochladen. Das Foto liegt gleich beim richtigen Kunden.', f: async a => { await a.tipp('[data-hok]'); await a.warte(1800); await a.still('[data-gzu]'); await a.still('[data-zu]'); } },
         { t: 'In der Liste wechselst du hier zu den Lieferanten.', f: async a => { await a.tipp('[data-art="lief"]'); await a.warte(1200); } }
+      ] },
+    foto: { titel: 'Fotos aufnehmen', blase: true, stimme: 'Sulafat', tool: 'foto', seite: 'fotos-live-v1.html', heute: HEUTE + 'T10:15:00', ich: ICH, bereit: '#cAus:not([disabled])', bild: gartenbild, kamera: 'bau-1', rpc: { recht_darf: () => false },
+      daten: () => ({ benutzer: [{ id: ICH, anzeigename: 'Anna Muster', email: 'anna@muster.ch', rolle: 'mitarbeitende', aktiv: true }], pflege_foto: [] }),
+      fn: { fotos: b => b.aktion === 'ziele' ? { ziele: [{ kunde_id: 'k1', name: 'Muster Maria, Thun', info: 'Einsatz heute', distanz: 20 }, { kunde_id: 'k2', name: 'Beispiel Bruno, Steffisburg', info: 'Einsatz heute', distanz: 4200 }], naechste: 'k1' } : { ok: true } },
+      schritte: [
+        { t: 'Tippst du unten auf «Foto», ist die Kamera gleich offen.', f: async a => { await a.warte(1200); } },
+        { t: 'Hier wählst du, was du fotografierst: Vorher, Baustelle oder Fertig.', f: async a => { await a.tipp('#cam [data-zp="fertig"]'); await a.warte(700); await a.tipp('#cam [data-zp="bau"]'); await a.warte(700); } },
+        { t: 'Jetzt nur noch abdrücken. Du kannst mehrere Fotos machen.', f: async a => { await a.tipp('#cAus'); await a.warte(900); await a.tipp('#cAus'); await a.warte(900); } },
+        { t: 'Tippe auf «Weiter».', f: async a => { await a.tipp('#cWeiter button'); await a.warte(1200); } },
+        { t: 'Liegt ein Foto quer, drehst du es hier.', f: async a => { await a.zeig('[data-dreh="0"]', 1200); } },
+        { t: 'Die Baustelle ist nach deinem Standort gewählt. Stimmt sie nicht, tippe eine andere an oder suche den Kunden.', f: async a => { await a.zeig('[data-z="k1"]', 1500); } },
+        { t: 'Jetzt ablegen. Die Fotos liegen beim Kunden und im Google Drive.', f: async a => { await a.tipp('#bAblegen'); await a.warte(2600); } },
+        { t: 'Weitere Fotos gehen zwei Stunden lang an die gleiche Baustelle.', f: async a => { await a.tipp('#bWeiter'); await a.warte(900); await a.zeig('#cZiel', 1300); } }
       ] },
     doku: { titel: 'Dokumente: GAV und Reglement', blase: true, stimme: 'Sulafat', tool: 'doku', seite: 'doku-live-v1.html', heute: HEUTE + 'T09:30:00', ich: ICH, bereit: '.kg-kzeile',
       // Erfundene, neutrale Texte: der Film läuft ohne Anmeldung, darum nie das echte Reglement
