@@ -8,7 +8,7 @@ Gesamtüberblick (Tools, Anbindungen, Datenbank, Neustart auf neuem PC): `docs/K
 ## Pflicht in jeder Seite (`<head>`, direkt nach `<meta charset>`)
 ```html
 <script src="/kg-pw-schutz.js?v=5"></script>
-<script src="/kg-stil.js?v=188"></script>
+<script src="/kg-stil.js?v=189"></script>
 ```
 - `kg-pw-schutz.js`: hält Passwort-Manager (Dashlane …) von allen Feldern ausser dem Login fern.
 - `kg-stil.js`: gemeinsame Icons und Knopfstil (siehe unten).
@@ -28,6 +28,10 @@ Gesamtüberblick (Tools, Anbindungen, Datenbank, Neustart auf neuem PC): `docs/K
 - In Listen: reine Aktions-Knöpfe (Bearbeiten, Kopieren, Löschen …) bekommen `kg-hover` → erscheinen erst beim Darüberfahren über die Zeile (`tr` oder `.kg-zeile`), ohne Maus immer sichtbar.
   Zustands-Anzeigen (Status, EB, Foto vorhanden …) bleiben immer sichtbar. Öffnen = Klick auf die ganze Zeile statt Stift.
 - Text-Knöpfe wie im Offerten-Tool: `btn btn-primary` (dunkelblau), `btn btn-ghost` (weiss mit Rand).
+
+## Kacheln (Kunde, Mitarbeitende, Startseite)
+- Kopf weiss mit feiner Linie, nur das Icon farbig (22px, gefüllt, Farbe aus `KG.palette`). Keine vollen Farbbalken; Ausnahme: Listen im Pendenzen-Tool.
+- Alle Kacheln immer zeigen, jede am gleichen Platz. Ohne Inhalt: Text mit `nixT(…)` → Kachel tritt optisch zurück; «Lädt …» und Fehler mit `leerT(…)`.
 
 ## Gemeinsame Leiste & Tool-Icons
 - `kg-stil.js` ersetzt in jedem `<header class="app">` «Zurück» + Titel durch den Tool-Umschalter (Icon + Name + Menü aller Tools).

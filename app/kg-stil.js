@@ -438,7 +438,7 @@ header.app .wrap{min-height:46px;}
 header.app.kg-leiste .wrap{display:flex!important;align-items:center!important;max-width:none!important;padding:0 16px!important;margin:0!important;gap:14px!important;flex-wrap:nowrap!important;height:auto!important;}
 header.app.kg-leiste .kg-reiter{display:flex!important;align-items:stretch;gap:2px;flex:1 1 auto;min-width:0;margin:0!important;background:transparent!important;border:0!important;overflow-x:auto;scrollbar-width:none;}
 header.app.kg-leiste .kg-reiter.hidden{visibility:hidden;}
-header.app.kg-leiste .kg-schnell{position:absolute;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;z-index:3;} .kg-schnell a{display:flex;border-radius:8px;opacity:.8;transition:opacity .12s,transform .12s;} .kg-schnell a:hover{opacity:1;transform:translateY(-1px);} .kg-schnell .kg-ti{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:transparent;color:var(--sf,#fff);box-shadow:inset 0 0 0 1.5px var(--sf,#fff);} .kg-schnell a.on{opacity:1;} .kg-schnell a.on .kg-ti{background:rgba(255,255,255,.14);} /* Strich und Rahmen in der Tool-Farbe (2026-12-01) */
+header.app.kg-leiste .kg-schnell{position:absolute;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;z-index:3;} .kg-schnell a{display:flex;border-radius:8px;transition:transform .12s;} .kg-schnell a:hover{transform:translateY(-1px);} .kg-schnell .kg-ti{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:transparent;color:var(--sf,#fff);box-shadow:inset 0 0 0 1.5px var(--sf,#fff);} .kg-schnell a.on .kg-ti{background:rgba(255,255,255,.14);} /* Strich und Rahmen in der Tool-Farbe (2026-12-01) */
 header.app.kg-leiste .kg-reiter::-webkit-scrollbar,header.app.kg-leiste .kg-reiter .wrap::-webkit-scrollbar{display:none;}
 header.app.kg-leiste .kg-reiter .wrap{display:flex!important;align-items:stretch;gap:2px;flex:1;padding:0!important;min-height:0!important;max-width:none!important;margin:0!important;
   background:transparent!important;overflow:visible!important;}
@@ -1090,7 +1090,7 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
      immer SCHNELL_R px vom rechten Rand (Platz für alle Knöpfe rechts: Telefon, Hilfe, Mitteilungen, Zahnrad, Person) – steht in jedem Tool gleich.
      Hat es nicht genug Platz (schmales Fenster, lange Reiter), bleibt er weg. */
   const SCHNELL_R = 300;
-  const schnellFarbe = t => { if(t.k === 'offerten' || t.k === 'artikel') return '#FFFFFF'; const f = Object.values(PAL).find(a => a.includes(t.farbe)); return f ? f[2] : '#FFFFFF'; };
+  const schnellFarbe = t => { if(t.k === 'offerten' || t.k === 'artikel') return '#FFFFFF'; const f = Object.values(PAL).find(a => a.includes(t.farbe)); return f ? f[3] : '#FFFFFF'; };   // Stufe 4: hell genug für die dunkle Leiste (2026-12-31)
   function schnellzugriff(head, btn, reiter, ub){
     if(document.querySelector('.kg-schnell')) return;
     const sz = document.createElement('div'); sz.className = 'kg-schnell'; sz.setAttribute('role', 'navigation'); sz.setAttribute('aria-label', 'Meine Tools'); sz.style.visibility = 'hidden';
