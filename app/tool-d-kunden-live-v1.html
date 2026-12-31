@@ -378,7 +378,7 @@ td.kats{white-space:normal;}
 .det section.kk.anl .kki{overflow-y:auto;} .det .kga-k:not(:first-child){margin-top:8px;}
 .det section.kk.fk .kki{display:flex;flex-direction:column;gap:5px;overflow:hidden;}
 .fkz{display:flex;gap:5px;} .fkz button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-width:0;background:#F5F7F9;border-radius:6px;padding:2px 4px;text-align:center;font-size:11px;line-height:1.25;color:#4C5C70;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.fkz button b{display:block;font-size:13.5px;color:#232B35;font-variant-numeric:tabular-nums;} .fkz button:hover{background:#E9EEF2;} .fkz button.leer{opacity:.55;} .fkz button:focus-visible,.fkt:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}
+.fkz button b{display:block;font-size:13.5px;color:#232B35;font-variant-numeric:tabular-nums;} .fkz button:hover{background:#E9EEF2;} .fkz button.leer{opacity:.55;} .fkz button[aria-pressed=true]{background:var(--primary);color:#fff;opacity:1;} .fkz button[aria-pressed=true] b{color:#fff;} .fkz button:focus-visible,.fkt:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}
 .fkg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
 .fkt{all:unset;box-sizing:border-box;cursor:pointer;position:relative;height:40px;border-radius:4px;background:#E3E7EB;overflow:hidden;display:flex;align-items:center;justify-content:center;}
 .fkt img,.fvimg img{width:100%;height:100%;object-fit:cover;display:block;} .fkt:hover img{filter:brightness(1.06);}
@@ -1784,11 +1784,12 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   const k = KUNDEN.find(x => x.id === b.dataset.ordneu); if(k) ordnerAnlegen(k); }, true);
 // ---------------------------------------------------------------------------
 // Kachel «Fotos» (2026-12-06): alle Fotos des Kunden (Tabelle pflege_foto, Ablage pflege-fotos, hängen am Kunden).
-// Zeitpunkt (Situation vorher / Bauablauf / Fertiggestellt), Jahr = Aufnahmedatum, Bereich = Pflege-Kategorie (pflege_foto_kategorie).
+// Zeitpunkt (Vorher / Baustelle / Fertig; Drive-Ordner 20 / 21 / 22; die Handy-Kamera fotos-live-v1 legt in beide ab), Jahr = Aufnahmedatum, Bereich = Pflege-Kategorie (pflege_foto_kategorie).
 // Grosse Ansicht mit Filter, Auswahl (Bereich, Zeitpunkt, Herunterladen, Löschen) und Grossbild. Mockup: claude.ai/artifact/FLt1DJmGdWGQod8N2b88L6
 // ---------------------------------------------------------------------------
 const FOTO_BUCKET = 'pflege-fotos', fVorschau = p => String(p || '').replace(/\.jpg$/, '_t.jpg');
-const FZP = [['vorher', 'Situation vorher'], ['bau', 'Bauablauf'], ['fertig', 'Fertiggestellt']], fzpName = z => (FZP.find(x => x[0] === z) || FZP[2])[1];
+const FK_ZP = {};   // Kachel: gewählte Kategorie pro Kunde
+const FZP = [['vorher', 'Vorher'], ['bau', 'Baustelle'], ['fertig', 'Fertig']], fzpName = z => (FZP.find(x => x[0] === z) || FZP[2])[1];
 const FOTO_K = {}, FURL = {}; let FURL_T = Date.now(), FKAT = null, FZP_LETZT = 'fertig';
 const fKats = () => (PF.kat && PF.kat.length ? PF.kat : FKAT || []);
 // Thema (Stefan 2026-12-06): nur Bewässerung und Pool; Gartenpflege und ohne Thema zeigen sich als «Allgemein» (Daten bleiben, Gartenpflege braucht das Pflege-Tool)
@@ -1805,7 +1806,7 @@ async function fotoLaden(id){
     const ids = (fo || []).map(f => f.id); let fk = [];
     for(let i = 0; i < ids.length; i += 200){ const { data } = await sb.from('pflege_foto_kategorie').select('foto_id,kategorie_id').in('foto_id', ids.slice(i, i + 200)); fk = fk.concat(data || []); }
     FOTO_K[id] = { ...FOTO_K[id], laedt: false, fotos: (fo || []).map(f => ({ ...f, kats: fk.filter(x => x.foto_id === f.id).map(x => x.kategorie_id) })), fehler: null };
-    await fotoUrls(FOTO_K[id].fotos.slice(0, 6).map(f => fVorschau(f.storage_pfad)));
+    const fz0 = FK_ZP[id] || FOTO_K[id].fotos[0]?.zeitpunkt; await fotoUrls(FOTO_K[id].fotos.filter(f => f.zeitpunkt === fz0).slice(0, 6).map(f => fVorschau(f.storage_pfad)));
   } catch(e){ FOTO_K[id] = { ...FOTO_K[id], laedt: false, fotos: FOTO_K[id].fotos || [], fehler: e.message || String(e) }; }
   if(geoeffneterKunde === id) renderKundenTable();
   if(FV && FV.k.id === id) fvZeichne();
@@ -1824,10 +1825,11 @@ function fotoKachel(k){
   if(o.fehler && !fs.length) return leerT(escHtml(o.fehler));
   if(!fs.length) return hoch + leerT('Noch keine Fotos. «Neu» lädt Fotos hoch – Zeitpunkt und Bereich wählst du dabei.');
   const n = z => fs.filter(f => f.zeitpunkt === z).length;
-  return hoch + `<div class="fkz">${FZP.map(([z, t]) => `<button type="button" data-fotoauf="${k.id}" data-fz="${z}"${n(z) ? '' : ' class="leer"'}><b>${n(z)}</b>${t}</button>`).join('')}</div>`
-    + `<div class="fkg">${fs.slice(0, 6).map((f, i) => i === 5 && fs.length > 6 ? `<button type="button" class="fkt mehr" data-fotoauf="${k.id}" aria-label="Alle ${fs.length} Fotos zeigen">+${fs.length - 5}</button>`
-      : `<button type="button" class="fkt" data-fotoauf="${k.id}" data-fid="${f.id}" aria-label="Foto vom ${kDat(f.aufgenommen_am)} gross zeigen">${fImg(f.storage_pfad)}${fChips(f)}</button>`).join('')}</div>`
-    + `<div class="fkn">Neustes: ${kDat(fs[0].aufgenommen_am)}</div>`;
+  const zp = FK_ZP[k.id] || fs[0].zeitpunkt, l = fs.filter(f => f.zeitpunkt === zp);   // Start: Kategorie des neusten Fotos
+  return hoch + `<div class="fkz">${FZP.map(([z, t]) => `<button type="button" data-fkzp="${z}" aria-pressed="${z === zp}"${n(z) ? '' : ' class="leer"'}><b>${n(z)}</b>${t}</button>`).join('')}</div>`
+    + `<div class="fkg">${l.slice(0, 6).map((f, i) => i === 5 && l.length > 6 ? `<button type="button" class="fkt mehr" data-fotoauf="${k.id}" data-fz="${zp}" aria-label="Alle ${l.length} Fotos zeigen">+${l.length - 5}</button>`
+      : `<button type="button" class="fkt" data-fotoauf="${k.id}" data-fz="${zp}" data-fid="${f.id}" aria-label="Foto vom ${kDat(f.aufgenommen_am)} gross zeigen">${fImg(f.storage_pfad)}${fChips(f)}</button>`).join('')}</div>`
+    + `<div class="fkn">${l.length ? `Neustes: ${kDat(l[0].aufgenommen_am)}` : 'Hier gibt es noch keine Fotos.'}</div>`;
 }
 // Hochladen: Dateien wählen (oder in die grosse Ansicht ziehen) → Fenster Zeitpunkt + Bereich → verkleinern (1920 px + Vorschau 480 px, wie Pflege-Tool)
 function fotoWaehlen(k){ const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = () => { if(i.files.length) fotoHochDlg(k, [...i.files]); }; i.click(); }
@@ -1948,6 +1950,7 @@ async function fvAktion(a){
     const ids = new Set(fs.map(f => f.id)); o.fotos = o.fotos.filter(f => !ids.has(f.id)); FV.sel.clear(); showToast(`${fs.length} ${fs.length === 1 ? 'Foto' : 'Fotos'} gelöscht.`); fvZeichne(); return; }
 }
 document.addEventListener('click', async e => {
+  const fk = e.target.closest('[data-fkzp]'); if(fk){ const id = geoeffneterKunde; FK_ZP[id] = fk.dataset.fkzp; renderKundenTable(); await fotoUrls((FOTO_K[id]?.fotos || []).filter(f => f.zeitpunkt === FK_ZP[id]).slice(0, 6).map(f => fVorschau(f.storage_pfad))); if(geoeffneterKunde === id) renderKundenTable(); return; }
   const k0 = e.target.closest('[data-fotoneu],[data-fotoauf]');
   if(k0){ e.preventDefault(); e.stopPropagation(); const k = KUNDEN.find(x => x.id === (k0.dataset.fotoneu || k0.dataset.fotoauf)); if(!k) return;
     if(k0.dataset.fotoneu) fotoWaehlen(k); else fvOeffnen(k, { zp: k0.dataset.fz || '', lb: k0.dataset.fid || null }); return; }
