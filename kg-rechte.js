@@ -21,7 +21,7 @@
       J('vorlagen', 'Vorlagen bearbeiten', 'Vorlagen & Berechnung: Vorlagen, Preise, Formeln/Felder ändern, Vorauswahlen, Berechnungsregeln; Tool B'),
       S('einstellungen', 'Sonderpositionen & neue Formeln/Felder', 'Sonderpositionen ändern; Eingabefelder und Formeln anlegen oder löschen. Alles andere in Vorlagen & Berechnung geht mit «Vorlagen bearbeiten»'),
       S('easybill', 'Export nach Easybill', 'Offerte als Angebot übertragen'),
-      S('projekte', 'Projekte führen', 'Projekte anlegen, ändern, abschliessen, dazu Projekt-Einstellungen') ] },
+      S('projekte', 'Projekte führen', 'Projekte anlegen, ändern, abschliessen') ] },
     { k: 'pool', n: 'Pool-Konfigurator', icon: 'pool', bereiche: [] },
     { k: 'bew', n: 'Bewilligung', icon: 'bew', bereiche: [] },
     { k: 'pend', n: 'Pendenzen', icon: 'pend', bereiche: [

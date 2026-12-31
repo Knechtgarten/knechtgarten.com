@@ -347,7 +347,7 @@ button.kg-kachel-kopf,a.kg-kachel-kopf{cursor:pointer;} button.kg-kachel-kopf:ho
     // QR-Bestellung: Artikel per Lager-Kleber bestellen, Büro legt es über die Erweiterung in den Shop-Warenkorb (nur angebundene Shops)
     { k: 'qrbest', n: 'QR-Bestellung', url: 'qr-bestellung-live-v1.html', farbe: PAL.petrol[2], akzent: PAL.petrol[4], seiten: ['qr-bestellung-live-v1'] },
     { k: 'verw', n: 'Einstellungen', url: 'einstellungen-uebersicht-live-v1.html', farbe: '#FFFFFF', akzent: PAL.grau[3], admin: true,
-      seiten: ['einstellungen-uebersicht-live-v1', 'handy-ansichten-live-v1', 'verwaltung-live-v1', 'tools-live-v1', 'mailassistent-verwaltung-live-v1', 'dokumentensuche-verwaltung-live-v1', 'zoll-live-v1', 'etiketten-live-v1', 'pflege-kategorien-live-v1', 'projekt-einstellungen-live-v1', 'zeit-einstellungen-live-v1', 'testphase-live-v1', 'versand-live-v1'] }
+      seiten: ['einstellungen-uebersicht-live-v1', 'handy-ansichten-live-v1', 'verwaltung-live-v1', 'tools-live-v1', 'mailassistent-verwaltung-live-v1', 'dokumentensuche-verwaltung-live-v1', 'zoll-live-v1', 'etiketten-live-v1', 'pflege-kategorien-live-v1', 'zeit-einstellungen-live-v1', 'testphase-live-v1', 'versand-live-v1'] }
   ];
   KG.tools = TOOLS;
   KG.toolIcons = TI;
@@ -614,7 +614,7 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     'tool-d-kunden-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden']], 'kontakte-handy-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden'], ['plan', 'adressen']], // Adressen oder Pflege genügt
     'fotos-live-v1': [['offerten', 'kunden'], ['pflege', 'kunden'], ['plan', 'adressen']], 'qr-bestellung-live-v1': ['best', '_tool'],
     'pendenzen-live-v1': ['pend', '_tool'], 'zeit-live-v1': ['zeit', '_tool'], 'zeit-personal-live-v1': ['zeit', '_tool'], 'zeit-kalender': ['zeit', 'verwalten'], 'einsatzplaner-live-v1': ['plan', '_tool'], 'reservieren-live-v1': ['plan', 'reservieren'], 'kalender-live-v1': ['plan', '_tool'], 'bauprogramm-live-v1': ['plan', '_tool'],
-    'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'], 'projekt-einstellungen-live-v1': ['offerten', 'projekte'],
+    'pflege-kunden-live-v1': ['pflege', 'kunden'], 'pflege-kategorien-live-v1': ['pflege', 'kategorien'],
     'pool-konfigurator-live-v1': ['pool', '_tool'], 'bewilligungen-live-v1': ['bew', '_tool'],
     'pflege-handy-live-v1': ['pflege', 'jahresplan'], 'wissen-live-v1': ['wissen', '_tool'], 'maschinen-live-v1': ['wissen', '_tool'],
     'mailassistent-verwaltung-live-v1': ['mail', '_tool'],
