@@ -601,8 +601,8 @@ html:not(.kg-voll) header.app.kg-leiste .wrap{padding-left:var(--kg-rand)!import
     if(r.admin) return jn ? 'J' : 'A';
     return r.werte.get(tool + '|' + bereich + '|' + aktion) || (jn ? 'N' : 'K');
   };
-  // Schalter «Am Handy» pro Gruppe (Einstellungen › Gruppen & Rechte › Handy): offerten, kontakte, wissen (ändern) · pool (öffnen). Gilt auch für Admins.
-  KG.handyDarf = was => !!(sicht && sicht.rechte && sicht.rechte.werte.get('handy|' + was + '|an') === 'J');
+  // Schalter «Am Handy» pro Gruppe (Einstellungen › Gruppen & Rechte › Handy): kontakte, wissen (ändern) · pool (öffnen). Gilt auch für Admins.
+  KG.handyDarf = was => was !== 'offerten' /* Offerten am Handy nur ansehen, für alle, auch Büro (Stefan 2027-01-02) */ && !!(sicht && sicht.rechte && sicht.rechte.werte.get('handy|' + was + '|an') === 'J');
   // Darf diese Person das Tool öffnen? (Seitenschutz in Tools ohne Bereiche: pool, bew)
   KG.toolErlaubt = async (tool, rolle) => { await ladeSichtbarkeit(); const w = KG.darf(tool, '_tool', 'sichtbar'); return w === null ? ['admin', 'buero_team'].includes(rolle) : w === 'J'; };
   // Welche Seite gehört zu welchem Tool/Bereich (für Menü, Reiter und Seitenschutz)
@@ -863,13 +863,9 @@ html.kg-ansehen :is(.kg-ibtn,.danger,.icobtn,[draggable=true] .griff){display:no
     const los = () => { KG.nurAnsehen('Am Handy nur ansehen. Ändern geht am Computer.'); nurHandy = true; handyAnwenden(); };
     if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
   }
-  // Nach dem Laden der Rechte: Klassen kg-handy-… am <html> und Sperre lösen, wenn die Gruppe am Handy ändern darf
+  // Nach dem Laden der Rechte: Klassen kg-handy-… am <html>
   function handyAnwenden(){
-    ['offerten', 'kontakte', 'wissen'].forEach(k => document.documentElement.classList.toggle('kg-handy-' + k, KG.handyDarf(k)));
-    if(nurHandy && KG.handyDarf('offerten') && document.documentElement.classList.contains('handyans')){   // Leseansicht am Handy: Ändern in der Computer-Ansicht
-      const h = document.querySelector('#kg-nurlesen span'), q = new URLSearchParams(location.search); q.delete('handy'); q.set('voll', '1');
-      if(h && !h.querySelector('a')) h.innerHTML = `<a href="?${esc(q.toString())}" style="color:inherit">Offerte bearbeiten</a> (Computer-Ansicht)`;
-    } else if(nurHandy && KG.handyDarf('offerten')){ ansehen = nurHandy = false; document.documentElement.classList.remove('kg-ansehen'); const h = document.getElementById('kg-nurlesen'); if(h) h.remove(); }
+    ['kontakte', 'wissen'].forEach(k => document.documentElement.classList.toggle('kg-handy-' + k, KG.handyDarf(k)));
   }
   // Vorschau «Ansicht als Gruppe» (zum Prüfen, z. B. in der Konsole): KG.rechteVorschau('<gruppe-id>')
   KG.rechteVorschau = async gruppeId => {
