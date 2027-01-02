@@ -128,6 +128,7 @@ Regeln: Sicherungstabellen (`create table … as`) sofort mit RLS. Personendaten
 - Vorarbeiter = draussen, bearbeiten keine Offerten. Büro = Projektleiter.
 - «Baustelle» umfasst immer auch Pflege-Einsätze.
 - Kundendaten am Handy nur lesen; Ändern (Pflegekarte, Fotos löschen) im Browser am PC.
+- Offerten am Handy nur ansehen, für alle inkl. Büro und Admin (Liste nach Kunden → Blatt wie ein PDF, `handyans` in `tool-start-live-v1.html` und `tool-a-live-v1.html`).
 - Erklärfilme spielen die echte Seite mit erfundenen Daten ab, nie echte Namen.
 - Testphase bis 10.1.2027, Live-Start 11.1.2027. Danach aufräumen: Testphase-Cron/Kachel, Ausnahmen `testphase_frei`, Sperre.
 
